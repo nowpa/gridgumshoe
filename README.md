@@ -296,6 +296,11 @@ Honest list, not fine print:
   value there can still check clean; `INDIRECT`/`OFFSET`,
   array formulas and data tables that cannot be resolved earn
   an `unresolved-reference` warning instead of a silent pass.
+  Cross-sheet aggregates are likewise not recomputed (hidden
+  rows on another sheet therefore surface only as
+  `unresolved-reference`), and a filtered `SUBTOTAL(9,…)`
+  whose filter state cannot be told from manual hiding is
+  disclosed the same way rather than guessed.
   There is no formula-pattern analysis yet (inconsistent
   formulas down a column, a constant interrupting a formula
   run, ranges stopping one row short — tracked in
@@ -359,8 +364,9 @@ Honest list, not fine print:
   `NETWORKDAYS`/`WORKDAY`/`VALUE`/`TEXT` and by `DATE`
   overflow (`DATE(1900,1,60)` is serial 60;
   `DATE(99,1,1)` is 1999-01-01). `COUNTIF` wildcard
-  criteria match numbers as text (`"5*"` counts 55), as
-  Excel does. A single-part percent KPI total written in
+  criteria match text only, as Excel does (`"5*"` counts
+  text `5x` and CSV text cells, never the number 55;
+  LibreOffice differs here). A single-part percent KPI total written in
   percent points (`Margin %` 40%, `Total` 100) is a
   disclosed non-check: the scale alone cannot convict it. One external
   cause is reported once, not once per check code.

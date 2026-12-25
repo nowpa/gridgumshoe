@@ -105,13 +105,11 @@ gh label list --repo nowpa/gridgumshoe --limit 50  # 17 labels
 gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git rev-parse HEAD)  # exact SHA, CI 9/9
 ```
 
-Dry-run ledger (entries below cover only the named old
-commits — 151 tests at e85eea6 — and do NOT cover the
-current working tree or any later commit; the freeze
-commit needs its own entry): each pre-tag rehearsal
-records date
-(Asia/Taipei), commit SHA, CI run URL and fresh-clone
-result here.
+Dry-run ledger (each entry covers only its named commit
+and does NOT cover any later commit; the freeze commit
+needs its own entry): each pre-tag rehearsal records
+date (Asia/Taipei), commit SHA, CI run URL, fresh-clone
+result, zip allowlist and gitleaks version/command here.
 - 2026-12-26 (Asia/Taipei), commit d9c843b: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51838447400
   on exact commit d9c843b59e222e611c765273d15d7188c08d554b:
@@ -119,8 +117,8 @@ result here.
   skill-copy cmp identical, demo messy exit 1 / clean exit 0
   (20 checks), release zip listing is exactly the 19-file
   allowlist above with gridgumshoe_precommit.py mode
-  100755. Local suite 191 tests OK. Gitleaks 8.30.1 full
-  history scan (30 commits): no leaks found. Covers
+  100755. Local suite 191 tests OK. Gitleaks 8.30.1 (`gitleaks git --redact`) full
+  history scan on 2026-12-26 (30 commits): no leaks found. Covers
   d9c843b only; any later commit needs its own exact CI +
   fresh-clone entry before tagging. Commit identities are
   noreply-only, with one recorded exemption: Dependabot

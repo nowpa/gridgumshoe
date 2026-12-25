@@ -45,9 +45,9 @@ ERROR_TOKENS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!",
 # colon) so prose like "Total items shipped yesterday" in a
 # notes column is not mistaken for a total row.
 TOTAL_LABEL = re.compile(
-    r"^(?:(?:grand|net|gross|invoice|order)[\s-]*)?"
+    r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|share|%|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -58,7 +58,7 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+and\s+(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
-    r"|^(?:amount\s+total|line\s+total|share\s+total|extended\s+price|"
+    r"|^(?:amount\s+total|line\s+total|share\s+total|extended\s+price|balance\s+payable|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
     r"(?:\s+(?:amount|sum|value|cost|price|due|payable|"
     r"USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|NTD|RMB))?"
@@ -102,7 +102,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|"
     r"應付總金額|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
+    r"銷售總額|收入總計|支出總計|總數量|总数量|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
     r"流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增|自由現金流|營業現金流)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity)|total\s+revenue|net\s+pay|amount\s+payable|balance|"
@@ -256,8 +256,8 @@ _CLOSING_LABEL = re.compile(
     r"liabilities|capital|allowance|provision|"
     r"retained\s+earnings|fixed\s+assets?|"
     r"accumulated\s+depreciation|points?|backlog|wip|"
-    r"mrr|arr|usd|eur|gbp|jpy|twd|cny|hkd)|"
-    r"month[-\s]end(?:\s+balance)?|"
+    r"mrr|arr|orders?|cash\s+balance|bank\s+balance|usd|eur|gbp|jpy|twd|cny|hkd)|"
+    r"(?:month|quarter|year)[-\s]end(?:\s+(?:balance|cash|bank))?|balance\s+at\s+(?:the\s+)?end|"
     r"(?:期末|月末|季末|年末)" + _CLOSING_NOUN_ZH +
     r"(?:總額|總計|合計)?|"
     r"本期結餘|結存|今年" + _CLOSING_NOUN_ZH + r"|本期營收|"
@@ -273,7 +273,7 @@ _OPENING_LABEL = re.compile(
     r"headcount|users?|customers?|points?|debt|loan|"
     r"receivables?|payables?|assets?|liabilities|capital|"
     r"allowance|wip|backlog|mrr|arr|members?|"
-    r"fixed\s+assets?))?|"
+    r"fixed\s+assets?|orders?))?|balance\s+at\s+(?:the\s+)?beginning|"
     r"beginning(?:\s+(?:balance|equity|inventory|stock|cash|"
     r"headcount|users?|customers?|members?|subscribers?|"
     r"retained\s+earnings|of\s+(?:period|year|month)))?|"
@@ -404,8 +404,23 @@ def _expense_deducts(total_text, row_text) -> bool:
     if _is_opening_label(row_text.strip()):
         return False
     if re.search(r"dividends?\s+(?:received|income)|"
-                 r"股利收入|股息收入", row_text, re.IGNORECASE):
-        return False  # received, not paid out
+                 r"股利收入|股息收入|退款入帳|退款入賬|"
+                 r"退款到帳|退款到账|"
+                 r"(?:rebate|cashback)\s+received|回扣收入|"
+                 r"折讓收入|loan\s+repayments?\s+received|"
+                 r"chargeback\s+reversal|purchase\s+discount|"
+                 r"discount\s+earned|supplier\s+rebate|"
+                 r"^收款$|^收回$|收款入帳",
+                 row_text, re.IGNORECASE):
+        return False  # received/earned inflows
+    if re.search(r"(?:interest|penalties|late\s+fees?)\s+"
+                 r"charged|利息費用|罰息", row_text,
+                 re.IGNORECASE):
+        # Charged interest grows a loan/debt closing balance;
+        # it drains a cash closing balance.
+        return not re.search(
+            r"loan|debt|借款|負債|负债", total_text,
+            re.IGNORECASE)
     # A contra account deducts from its gross asset, but not
     # from itself: 期末累計折舊 = 期初累計折舊 + 本期折舊,
     # and a 流出合計 sums its 流出 lines.
@@ -552,9 +567,16 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"retired|shipped|paid\s+out|payouts?|"
             r"settlements?|expired|expirations?|forfeited|"
             r"refunds?|chargebacks?|matured|exercised|"
-            r"disbursements?|separations?|"
+            r"disbursements?|separations?|unsubscribes?|"
+            r"deactivations?|removals?|lapsed|expiries|"
+            r"fulfilled|delivered|consumed|goods\s+issued|"
+            r"collections?|disbursed|remittances?|outgoing|"
+            r"spending|settled|defaults?|voided|drawings?|"
+            r"cleared\s+checks?|"
+            r"^(?:sales|tax|wages|rent\s+paid|paid|"
+            r"amount\s+paid|cash\s+paid)$|"
             r"withdrawn|spent)(?![a-z])|"
-            r"退休|付款|售出|退貨|退款|結清|清償|償付|支付|辭職|資遣|"
+            r"退休|付款|售出|退貨|退款|結清|清償|償付|支付|辭職|資遣|還款|發貨|交付|失效|解約|終止|刪除|移除|繳稅|納稅|匯款|提現|兌現|撥付|完工|結業|繳款|"
             r"領取|提領|出清|核退",
             row_text, re.IGNORECASE):
         return True
@@ -731,8 +753,15 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
                  r"收到退款|退款收到", text, re.I):
         return False  # a refund received is an inflow
     if re.search(r"dividends?\s+(?:received|income)|"
-                 r"股利收入|股息收入", text, re.I):
-        return False  # dividends received are income, not paid
+                 r"股利收入|股息收入|退款入帳|退款入賬|"
+                 r"退款到帳|退款到账|"
+                 r"(?:rebate|cashback)\s+received|回扣收入|"
+                 r"折讓收入|loan\s+repayments?\s+received|"
+                 r"chargeback\s+reversal|purchase\s+discount|"
+                 r"discount\s+earned|supplier\s+rebate|"
+                 r"^收款$|^收回$|收款入帳",
+                 text, re.I):
+        return False  # received/earned inflows, not deductions
     if total_text and _is_closing_label(total_text) and \
             re.search(
                 r"^(?:credits?|payments?\s+received|"
@@ -762,6 +791,19 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
         return False  # pay-component allowance adds to gross pay
     if salary_ok and _SALARY_DEDUCTION.search(text):
         return True
+    if re.fullmatch(r"paid|amount\s+paid|已付",
+                    text.strip(), re.IGNORECASE):
+        return not (total_text
+                    and _is_closing_label(total_text))
+    if re.fullmatch(r"deposit|訂金|定金",
+                    text.strip(), re.IGNORECASE):
+        # A deposit deducts only in an invoice summary
+        # (Balance/payable); it adds to a closing balance
+        # and to a plain Total (opening+deposit-withdrawal).
+        return bool(total_text and re.search(
+            r"balance|payable|invoice|應付|餘額|余额",
+            total_text, re.IGNORECASE)
+            and not _is_closing_label(total_text))
     return bool(_SUBTRACTIVE.search(text))
 
 
@@ -2738,7 +2780,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 any(tok in _scrub.upper()
                                for tok in ERROR_TOKENS) \
                                 or re.search(
-                                r"\b(?:INDIRECT|OFFSET)\s*\(|"
+                                r"\b(?:INDIRECT|OFFSET|NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|CELL|INFO|HYPERLINK|WEBSERVICE)\s*\(|"
                                 r"\[(?:\d+|[^\]]*\."
                                 r"(?:xlsx|xlsm|xlsb|xls|csv))\]|"
                                 r"/\s*0(?:\.0+)?(?![\d.])",
@@ -3458,6 +3500,18 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
             r"\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
             r"(?:[eE][+-]?\d+)?%?\s*", formula):
         return []  # =1E5 is the value itself, not magic
+    # A numeric string used as a number is still magic:
+    # ="0.9"*A1 and =VALUE("0.9")*A1 hard-code the rate.
+    _string_magic = []
+    for _m in re.finditer(r'"([+-]?(?:\d+(?:\.\d*)?|\.\d+)%?)"',
+                          formula):
+        _before = formula[:_m.start()].rstrip()
+        _after = formula[_m.end():].lstrip()
+        if _before.endswith(("VALUE(", "*", "/", "+", "-",
+                             "^", "(", ",")) or \
+                _after[:1] in ("*", "/", "+", "-", "^"):
+            if float(_m.group(1).rstrip("%")) not in (0.0, 1.0):
+                _string_magic.append(_m.group(1))
     scrubbed = _scrub_strings(formula)
     if decimal_comma:
         # ';' files write =B1*0,9; read the decimal comma as a
@@ -3549,7 +3603,8 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
     scrubbed = re.sub(r"[A-Za-z_][A-Za-z0-9_.]*", "", scrubbed)
     found = re.findall(r"(?<![\w.])(?:\d+(?:\.\d*)?|\.\d+)", scrubbed)
     found += protected
-    return [n for n in found if float(n) not in (0.0, 1.0)]
+    return _string_magic + [n for n in found
+                            if float(n) not in (0.0, 1.0)]
 
 _AGG_CALL = re.compile(
     r"\b(SUMIFS|SUMIF|COUNTIFS|COUNTIF|AVERAGEIFS|AVERAGEIF|"
@@ -4314,6 +4369,8 @@ class _Evaluator:
                 raise _KnownError("division by zero")
             return left / right
         if op == "^":
+            if left == 0 and right <= 0:
+                raise _KnownError("power error")  # 0^0 is #NUM!
             try:
                 result = left ** right
             except (OverflowError, ZeroDivisionError):
@@ -5226,7 +5283,7 @@ def _wildcard_match(pattern: str, value: str) -> bool:
         else:
             tokens.append(("=", ch.lower()))
             i += 1
-    text = list(value.lower())
+    text = [c.lower() for c in value]
     p = t = 0
     star_p = star_t = -1
     while t < len(text):
@@ -5318,10 +5375,14 @@ def _criteria_match(cell, criteria) -> bool:
                             else str(value), numeric)
         if value is None:
             return op == "<>"
-        matched = _wildcard_match(
-            rest,
-            _fmt(value) if isinstance(value, float)
-            else str(value))
+        # Excel wildcard criteria match text only: COUNTIF
+        # "5*" counts text "5x" (and CSV cells, which are
+        # text) but never the number 55. LibreOffice counts
+        # the number too; this checker follows Excel.
+        _text_cell = cell is not None and (
+            cell.is_text or isinstance(cell.value, str))
+        matched = _text_cell and _wildcard_match(
+            rest, str(cell.value))
         if op == "=":
             return matched
         if op == "<>":
@@ -6591,7 +6652,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 _ast = None
             if _ast is not None:
                 _leaf = [0]
-                def _collect(node, sign):
+                def _collect(node, sign, aggregate=False):
                     if not isinstance(node, tuple) or not node:
                         return
                     if node[0] == "bin" and node[1] in "+-":
@@ -6601,9 +6662,25 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     elif node[0] == "un":
                         _collect(node[2],
                                  -sign if node[1] == "-" else sign)
-                    elif node[0] == "call" and node[1] == "SUM":
-                        for _a in node[2]:
-                            _collect(_a, sign)
+                    elif node[0] == "call" and node[1] in (
+                            "SUM", "MAX", "MIN", "ABS",
+                            "SUMPRODUCT", "SUBTOTAL"):
+                        _args = node[2]
+                        if node[1] == "SUBTOTAL":
+                            _args = _args[1:]
+                        for _a in _args:
+                            if _a[0] == "num":
+                                continue
+                            _collect(_a, sign, aggregate=True)
+                    elif node[0] == "bin" and node[1] in "*/":
+                        # SUM(B3)*1 is still adding B3.
+                        for _side, _other in (
+                                (node[2], node[3]),
+                                (node[3], node[2])):
+                            if _other[0] == "num" and \
+                                    _other[1] == 1:
+                                _collect(_side, sign)
+                                break
                     elif sign > 0 and node[0] in (
                             "ref", "name", "table"):
                         _text = node[1]
@@ -6617,9 +6694,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         _b = _arg_bounds(_text, sheet)
                         if _b:
                             _leaf[0] += 1
-                            _terms.append((_b, _leaf[0]))
+                            _terms.append((
+                                _b, _leaf[0],
+                                aggregate or _b[0] != _b[1]
+                                or _b[2] != _b[3]))
                 _collect(_ast, 1)
-            if not _terms:
+            if _ast is None:
                 for (_b, _st, _en, _arg) in _sum_bounds:
                     _pre = scrubbed[:_st].rstrip()
                     if _pre.endswith("-"):
@@ -6627,9 +6707,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     _terms.append((_b, _st))
                 _terms.extend(_bare_bounds)
             def _term_ids(row, col):
-                return {tid for (b, tid) in _terms
-                        if b[0] <= row <= b[1]
-                        and b[2] <= col <= b[3]}
+                return {t[1] for t in _terms
+                        if t[0][0] <= row <= t[0][1]
+                        and t[0][2] <= col <= t[0][3]}
             _dc_labelled = None
             for _row in total_label_rows:
                 for _sub in by_row.get(_row, ()):
@@ -6708,6 +6788,31 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             break
                     if _dc_labelled:
                         break
+            if _dc_labelled is None:
+                for _i in range(len(_terms)):
+                    for _j in range(_i + 1, len(_terms)):
+                        _a, _b = _terms[_i][0], _terms[_j][0]
+                        if _terms[_i][1] == _terms[_j][1]:
+                            continue
+                        if not (_terms[_i][2]
+                                if len(_terms[_i]) > 2 else True) \
+                                and not (_terms[_j][2]
+                                         if len(_terms[_j]) > 2
+                                         else True):
+                            continue  # A1+A1 is doubling
+                        if _a[0] <= _b[1] and _b[0] <= _a[1] \
+                                and _a[2] <= _b[3] \
+                                and _b[2] <= _a[3]:
+                            _dc_labelled = cell
+                            break
+                    if _dc_labelled:
+                        break
+                if _dc_labelled is not None:
+                    add("warning", "double-counted-subtotal",
+                        cell.ref,
+                        "formula adds overlapping ranges, "
+                        "counting the overlap twice")
+                    _dc_labelled = None
             if _dc_labelled is not None:
                 add("warning", "double-counted-subtotal",
                     cell.ref,
@@ -9652,14 +9757,37 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                     r"\b(?:IMAGE|RTD|CALL|EVALUATE|WEBSERVICE|"
                     r"IMPORTXML|IMPORTDATA|IMPORTRANGE|"
                     r"REGISTER\.ID)\s*\(|[A-Za-z][\w.]*\|[^!]*!|"
-                    r"\bHYPERLINK\s*\(\s*\"(?:[a-z][a-z0-9+.-]*:"
-                    r"|\\\\|//|[^\"#]*\.(?:xlsx|xlsm|xlsb|xls|csv))",
+                    r"\bHYPERLINK\s*\(\s*(?!\"#)",
                     target, re.IGNORECASE):
                 findings.append(Finding(
                     "warning", "external-link", sheet.name,
                     "(sheet)",
                     f"defined name '{name}' reads another "
                     f"workbook or reaches outside it and is not "
+                    f"used by any formula: {target}"))
+            elif re.search(
+                    r"\b(?:NOW|TODAY|RAND|RANDBETWEEN|"
+                    r"RANDARRAY|CELL|INFO)\s*\(",
+                    target, re.IGNORECASE):
+                findings.append(Finding(
+                    "warning", "volatile-function", sheet.name,
+                    "(sheet)",
+                    f"defined name '{name}' hides a volatile "
+                    f"function and is not used by any formula: "
+                    f"{target}"))
+            elif re.search(
+                    r"\b(?:INDIRECT|OFFSET)\s*\(",
+                    target, re.IGNORECASE) or any(
+                    fn.upper().removeprefix("_XLFN.")
+                    not in _EXCEL_FUNCTIONS
+                    for fn in re.findall(
+                        r"\b([A-Za-z_][A-Za-z0-9_.]*)\s*\(",
+                        _scrub_strings(target))):
+                findings.append(Finding(
+                    "warning", "unresolved-reference",
+                    sheet.name, "(sheet)",
+                    f"defined name '{name}' uses INDIRECT/"
+                    f"OFFSET or an unknown function and is not "
                     f"used by any formula: {target}"))
             else:
                 for qm in re.finditer(

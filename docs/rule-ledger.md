@@ -22,7 +22,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R002 name/trademark collision check: applies — README comparison + name check recorded in QUEUE.md freeze item (PyPI/npm availability).
 - R003 original code only: applies — gridgumshoe.py original single file; no third-party code (zero dependencies).
 - R004 LICENSE attribution nowpa: applies — LICENSE (MIT, nowpa).
-- R005 no secrets or personal data: applies — gitleaks history scan is a publish-day gate in QUEUE.md (not yet run); noreply-only identity checked there.
+- R005 no secrets or personal data: applies — gitleaks history scan recorded in QUEUE.md dry-run ledger (8.30.1, 2026-12-26, no leaks; re-run at freeze); noreply-only identity checked there (Dependabot bot exemption recorded).
 - R006 noreply commit identity: applies — `git log --format='%ae %ce' | sort -u` noreply-only, publish-day gate in QUEUE.md.
 - R007 README demo verified: applies — README demo block + examples/messy.csv exit 1 / clean.csv exit 0, CI demo step in ci.yml.
 - R008 install path verified: applies — README Install (git clone, one file); fresh-clone gate in QUEUE.md.

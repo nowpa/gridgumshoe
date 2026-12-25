@@ -108,8 +108,9 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   in Excel's calendar (`DATE(1900,1,60)` = serial 60,
   `DATE(1900,2,30)` = 61, `DATE(1900,3,0)` = 60,
   `DATE(99,1,1)` = 1999-01-01); `COUNTIF` wildcard
-  criteria (`"5*"`, `"*5"`) match numbers as text and are
-  never parsed as numbers; labelled-subtotal double
+  criteria (`"5*"`, `"*5"`) match text only (Excel
+  semantics; CSV text cells count, the number 55 does
+  not) and are never parsed as numbers; labelled-subtotal double
   counting across additive terms (`SUM(B1:B2)+SUM(B3)`,
   `SUM(B1:B2)+B3`, nested `SUM`, subtotal above/left of
   its inputs) while subtractions and next-segment sums

@@ -3644,7 +3644,7 @@ class AbcRound3_20261226(unittest.TestCase):
 
 class AbcRound4_20261226(unittest.TestCase):
     """Fourth round: DATE overflow, COUNTIF wildcards over
-    numbers, cross-SUM labelled double count, external
+    text only, cross-SUM labelled double count, external
     one-cause, lazy string selectors, closing outflows,
     wrapper canonicalisation. Paired flag/clean."""
     run_csv = CsvChecks.run_csv
@@ -3681,13 +3681,17 @@ class AbcRound4_20261226(unittest.TestCase):
                 "stale-or-wrong-total",
                 {c for c, _ in codes(
                     self.xlsx_formula(formula, bad))}, formula)
-        # COUNTIF wildcards match numbers as text too.
+        # Excel COUNTIF wildcards match text only: "5*"
+        # counts text "5x" (and CSV text cells), never the
+        # number 55. (LibreOffice differs; Excel wins.)
         for crit in ("5*", "*5"):
             cell = cs.Cell(1, 1, value=55)
-            self.assertTrue(cs._criteria_match(cell, crit))
+            self.assertFalse(cs._criteria_match(cell, crit))
             cell = cs.Cell(1, 1, value="5x", is_text=True)
             self.assertEqual(
                 cs._criteria_match(cell, crit), crit == "5*")
+            cell = cs.Cell(1, 1, value="55", is_text=True)
+            self.assertTrue(cs._criteria_match(cell, crit))
         # ß is one character for ? and is not ss.
         self.assertTrue(cs._wildcard_match("?", "ß"))
         self.assertFalse(cs._wildcard_match("ss", "ß"))
@@ -3741,7 +3745,12 @@ class AbcRound4_20261226(unittest.TestCase):
                      "Resolved", "Closed", "完成",
                      "Retirements", "Shipped", "Paid out",
                      "退休", "付款", "售出", "Disbursements",
-                     "Separations", "辭職", "資遣"):
+                     "Separations", "辭職", "資遣", "Unsubscribes",
+                     "Removals", "Fulfilled", "Delivered",
+                     "Collections", "Outgoing", "Settled",
+                     "Defaults", "Voided", "Drawings",
+                     "還款", "發貨", "解約", "繳稅", "匯款",
+                     "撥付", "繳款"):
             text = ("Item,Amount\nOpening headcount,100\n"
                     f"Hires,20\n{word},15\n"
                     "Ending headcount,105\n")
