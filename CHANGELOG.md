@@ -38,12 +38,16 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   hard-coded magic numbers, hidden rows/columns inside
   aggregates, hidden sheets, values hidden by `;;;` number
   formats, external workbook links (including `[1]Sheet!A1`
-  indexed links), numbers stored as text, and aggregates over
+  indexed links), numbers stored as text, totals that mix
+  currencies (`mixed-currency`), and aggregates over
   references that cannot be resolved (never silently clean).
 - Markdown/JSON reports, `--fail-on` severity gate, exit codes
   0/1/2 for CI, and a self-contained bundled agent skill
   (`skills/grid-gumshoe/`, checker included and kept identical
   to the root copy by a test and a CI `cmp` guard).
+- `CITATION.cff`, `security.txt`, `ACCESSIBILITY.md`, and a
+  Traditional Chinese README summary (`README.zh-TW.md`), linked
+  from the README.
 - Aggregates over defined names (`SUM(Sales)`) and Excel table
   columns (`SUM(Table1[Amount])`) resolve to their ranges;
   multi-argument, whole-column/row, same-sheet-qualified, and

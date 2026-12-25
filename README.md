@@ -186,8 +186,12 @@ python3 -m unittest discover -s tests   # 88 tests
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)
 and the [code of conduct](CODE_OF_CONDUCT.md). Release history:
 [CHANGELOG.md](CHANGELOG.md). Security reports:
-[SECURITY.md](SECURITY.md). Questions and support:
-[SUPPORT.md](SUPPORT.md).
+[SECURITY.md](SECURITY.md) (machine-readable contact:
+[security.txt](security.txt)). Questions and support:
+[SUPPORT.md](SUPPORT.md). Accessibility:
+[ACCESSIBILITY.md](ACCESSIBILITY.md). 繁體中文摘要：
+[README.zh-TW.md](README.zh-TW.md). Citation:
+[CITATION.cff](CITATION.cff).
 
 ## License
 
