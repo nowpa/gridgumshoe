@@ -142,7 +142,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 47 tests
+python3 -m unittest discover -s tests   # 48 tests
 ```
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).

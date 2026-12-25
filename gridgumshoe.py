@@ -870,6 +870,13 @@ def _fail(path: Path, fmt: str, message: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Reports contain ✅, — and sheet names in any language; a
+    # Windows console defaulting to cp1252 must not crash on them.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError, OSError):
+            pass
     try:
         # `gridgumshoe.py big.csv | head` must not end in a
         # BrokenPipeError traceback with exit 1 (== "findings").

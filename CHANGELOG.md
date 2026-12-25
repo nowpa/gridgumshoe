@@ -41,6 +41,9 @@ First public release.
   whole-column/row aggregates (`SUM(A1,B1)`, `SUM(A:A)`) are
   re-evaluated; scientific-notation and leading-dot magic numbers
   (`1e3`, `.5`) are flagged.
+- Reports are written as UTF-8 even on a Windows console
+  defaulting to cp1252, which cannot encode the ✅ in a clean
+  report.
 - Sparse-sheet performance: checks iterate only cells that exist,
   so a stray value in the far corner of the grid (XFD1048576) or a
   `SUM` over the whole sheet does not hang the tool scanning

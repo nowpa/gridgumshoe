@@ -36,7 +36,7 @@ class CsvChecks(unittest.TestCase):
     def run_csv(self, text):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.csv"
-            p.write_text(text)
+            p.write_text(text, encoding="utf-8")
             return cs.check(cs.load(p))
 
     def test_clean_total_passes(self):
@@ -133,7 +133,7 @@ class Cli(unittest.TestCase):
     def cli(self, *args):
         return subprocess.run(
             [sys.executable, str(ROOT / "gridgumshoe.py"), *args],
-            capture_output=True, text=True)
+            capture_output=True, text=True, encoding="utf-8")
 
     def test_messy_example_exit_1(self):
         r = self.cli(str(ROOT / "examples" / "messy.csv"))
@@ -158,7 +158,7 @@ class Cli(unittest.TestCase):
     def test_unsupported_type_exit_2(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.txt"
-            p.write_text("hi")
+            p.write_text("hi", encoding="utf-8")
             r = self.cli(str(p))
             self.assertEqual(r.returncode, 2)
 
@@ -234,7 +234,7 @@ class WeirdFormats(unittest.TestCase):
             p.write_bytes(b"not a zip at all")
             r = subprocess.run(
                 [sys.executable, str(ROOT / "gridgumshoe.py"), str(p)],
-                capture_output=True, text=True)
+                capture_output=True, text=True, encoding="utf-8")
             self.assertEqual(r.returncode, 2)
             self.assertNotIn("Traceback", r.stderr)
 
@@ -296,10 +296,10 @@ class FirstContact(unittest.TestCase):
             elif isinstance(data, bytes):
                 p.write_bytes(data)
             else:
-                p.write_text(data)
+                p.write_text(data, encoding="utf-8")
             return subprocess.run(
                 [sys.executable, str(ROOT / "gridgumshoe.py"),
-                 *args, str(p)], capture_output=True, text=True)
+                 *args, str(p)], capture_output=True, text=True, encoding="utf-8")
 
     def test_empty_csv_is_not_false_clean(self):
         for data in ("", "\n\n,,\n"):
@@ -407,7 +407,7 @@ class PreReleaseProbes(unittest.TestCase):
     def run_csv(self, text):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.csv"
-            p.write_text(text)
+            p.write_text(text, encoding="utf-8")
             return cs.check(cs.load(p))
 
     def run_xlsx(self, sheet_xml, shared=None):
@@ -493,3 +493,17 @@ class PreReleaseProbes(unittest.TestCase):
                            '</sheetData></worksheet>')
             f = cs.check(cs.load(p))
         self.assertIn("hidden-sheet", {c for c, _ in codes(f)})
+
+
+class WindowsConsole(unittest.TestCase):
+    def test_report_survives_cp1252_stdout(self):
+        # A Windows console defaults to cp1252, which cannot encode
+        # the ✅ in a clean report; the tool must not crash there.
+        import os
+        env = dict(os.environ, PYTHONIOENCODING="cp1252")
+        r = subprocess.run(
+            [sys.executable, str(ROOT / "gridgumshoe.py"),
+             str(ROOT / "examples" / "clean.csv")],
+            capture_output=True, text=True, encoding="utf-8", env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("No problems found", r.stdout)
