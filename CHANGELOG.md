@@ -31,6 +31,27 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 
 ### Added
 
+- Sixth probe round (A/B): 淨流出/淨流入/淨減少 and
+  `Net outflow`/`Net decrease in cash` are positive
+  magnitudes (inflow deducts inside a net-outflow total;
+  a signed negative under a decrease label flags), in both
+  column and row orientations; excluded components
+  generalise (小計（未含運費）, 未含稅總計, compound
+  未含運費及稅金, `Subtotal before tax`,
+  `Total before shipping`); cash-flow activity labels
+  (operating/investing/financing × word order × plural ×
+  from/provided by/used in, 營業/投資/籌資活動現金流量)
+  and `Subtotal before tax`/淨營業收入/總運費/學費總計/
+  總產量/總用電量/自付總額 are anchored total labels with
+  prose guards; string criteria `"TRUE"` match boolean
+  and text TRUE (boolean criteria match booleans only);
+  `TEXT` quoted literals keep their place, strictly
+  numeric strings coerce, `General`/`@`/`h:mm`/
+  `[Red]0.00`/`TEXT(TRUE,"0")` render; `XLOOKUP`
+  approximate modes order text; relative defined names
+  disclose instead of judging as absolute; `SUMPRODUCT`
+  array conditions re-evaluate.
+
 - Composite GitHub Action (`action.yml`, inputs
   file/format/fail-on/python-executable, `exit-code`
   output, Marketplace-length description, Windows

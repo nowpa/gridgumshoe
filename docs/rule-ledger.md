@@ -96,7 +96,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R073 mutation threshold: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R074 critical-path coverage: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R075 SBOM/provenance verification: deferred — SBOM deferred (zero dependencies); release attestation + SHA-256 apply via .github/workflows/release.yml.
-- R076 reproducible zip: applies — release.yml draft-first zip + .sha256 + attestation; QUEUE.md rollback note.
+- R076 reproducible zip: applies — release.yml draft-first `git archive` zip + .sha256 + attestation (archive + checksum verified; no byte-for-byte reproducibility claim); QUEUE.md rollback note.
 - R077 yank/rollback: applies — release.yml draft-first zip + .sha256 + attestation; QUEUE.md rollback note.
 - R078 support matrix/EOL: applies — SUPPORT.md (supported versions, Python 3.9+) + README CI matrix note (3.9/3.12/3.13 tested).
 - R079 dependency age: applies — zero runtime dependencies; GitHub Actions SHA-pinned in .github/workflows/ + Dependabot (.github/dependabot.yml) with QUEUE.md SLA item.
@@ -120,7 +120,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R094 elimination criteria: applies — docs/promotion-baseline.md elimination criteria (+90d).
 - R095 north-star metric: applies — docs/promotion-baseline.md north-star metric.
 - R096 10-second demo: applies — README first-screen demo + examples/ CI step.
-- R097 one-command install: applies — README Install is git clone + run one file; not on PyPI/uvx yet (Q13 deferred), stated plainly so no fake pip install.
+- R097 one-command install: applies — README Install is clone/cd/run (three commands, not literally one) of a single file; not on PyPI/uvx yet (Q13 deferred), stated plainly so no fake pip install.
 - R098 first-run experience: applies — README demo; empty file exits 2 (never clean).
 - R099 dry-run/undo: not-applicable — checker never modifies input (nothing to undo); release dry-run is in QUEUE.md.
 - R100 config precedence: not-applicable — no config file; CLI flags only (README Usage).

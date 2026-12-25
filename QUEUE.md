@@ -174,7 +174,9 @@ result, zip allowlist and gitleaks version/command here.
   a pre-freeze rehearsal, not the release dry-run.
 
 - [ ] Confirm queue position: coordinator assigns the date;
-      no other project publishes that day.
+      no other project publishes that day. Security-patch
+      exception: an urgent security patch may break the
+      one-per-day queue, recorded here with the reason.
 - [ ] Dependabot: PR #1 (actions/checkout 4.4.0 → 7.0.1)
       merged 2026-12-26 after rebasing onto current main
       and a green 9/9 matrix (dependency-review failing
@@ -188,7 +190,8 @@ result, zip allowlist and gitleaks version/command here.
       exists, dependency-review's private-staging `Forbidden`
       is exempted for that release only, for the reason above;
       the first post-public PR run URL must be recorded here
-      when it exists. Dependency-review cannot go green while
+      by the earlier of that first post-public PR or 7 days
+      after going public. Dependency-review cannot go green while
       private (`Forbidden` staging issue), so its green
       evidence is the first post-public pull request run
       against the same tree; if the first release must ship

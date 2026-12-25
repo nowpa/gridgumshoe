@@ -4073,3 +4073,267 @@ class AbcRound5_20261226(unittest.TestCase):
             "Item,Amount\nOpening cash,100\n"
             "Gift cards sold,20\nFees,15\n"
             "Closing cash,105\n")
+
+
+class AbcRound6_20261226(unittest.TestCase):
+    """B direction/exclusion/cashflow-label round plus A
+    criteria-boolean/TEXT/XLOOKUP/relative-name/SUMPRODUCT
+    array round. Paired clean/flag throughout; sign policy:
+    淨流出/淨減少/Net outflow/Net decrease are positive
+    magnitudes."""
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def test_net_flow_and_decrease_magnitudes(self):
+        for good, bad in [
+                ("現金流出,1000\n現金流入,400\n淨流出,600\n",
+                 "現金流出,1000\n現金流入,400\n淨流出,1400\n"),
+                ("Cash outflow,1000\nCash inflow,400\n"
+                 "Net outflow,600\n",
+                 "Cash outflow,1000\nCash inflow,400\n"
+                 "Net outflow,1400\n"),
+                ("現金支出,1000\n現金收入,400\n淨流出,600\n",
+                 "現金支出,1000\n現金收入,400\n淨流出,1400\n"),
+                ("現金流出,現金流入,淨流出\n1000,400,600\n",
+                 "現金流出,現金流入,淨流出\n1000,400,1400\n"),
+                ("營業活動現金流量,-1000\n投資活動現金流量,400\n"
+                 "現金淨減少,600\n",
+                 "營業活動現金流量,-1000\n投資活動現金流量,400\n"
+                 "現金淨減少,-600\n"),
+                ("Operating cash flow,-1000\n"
+                 "Investing cash flow,400\n"
+                 "Net decrease in cash,600\n",
+                 "Operating cash flow,-1000\n"
+                 "Investing cash flow,400\n"
+                 "Net decrease in cash,-600\n"),
+                ("營業活動現金流量,投資活動現金流量,現金淨減少\n"
+                 "-1000,400,600\n",
+                 "營業活動現金流量,投資活動現金流量,現金淨減少\n"
+                 "-1000,400,-600\n"),
+                ("資本支出,1000\n出售資產,400\n"
+                 "投資活動現金流量,-600\n",
+                 "資本支出,1000\n出售資產,400\n"
+                 "投資活動現金流量,1400\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
+
+    def test_excluded_components_generalised(self):
+        for good, bad in [
+                ("商品A,100\n商品B,200\n運費,50\n"
+                 "小計（未含運費）,300\n",
+                 "商品A,100\n商品B,200\n運費,50\n"
+                 "小計（未含運費）,350\n"),
+                ("商品A,100\n商品B,200\n運費,50\n"
+                 "未含運費總計,300\n",
+                 "商品A,100\n商品B,200\n運費,50\n"
+                 "未含運費總計,350\n"),
+                ("商品A,100\n商品B,200\n稅額,50\n"
+                 "未含稅總計,300\n",
+                 "商品A,100\n商品B,200\n稅額,50\n"
+                 "未含稅總計,350\n"),
+                ("商品A,100\n運費,50\n稅金,30\n"
+                 "小計（未含運費及稅金）,100\n",
+                 "商品A,100\n運費,50\n稅金,30\n"
+                 "小計（未含運費及稅金）,180\n"),
+                ("商品A,商品B,運費,小計（不含運費）\n"
+                 "100,200,50,300\n",
+                 "商品A,商品B,運費,小計（不含運費）\n"
+                 "100,200,50,350\n"),
+                ("A,100\nB,200\nTax,50\n"
+                 "Subtotal before tax,300\n",
+                 "A,100\nB,200\nTax,50\n"
+                 "Subtotal before tax,350\n"),
+                ("A,100\nB,200\nShipping,50\n"
+                 "Total before shipping,300\n",
+                 "A,100\nB,200\nShipping,50\n"
+                 "Total before shipping,350\n"),
+                ("A,100\nTax,50\nShipping,30\n"
+                 "Subtotal before tax and shipping,100\n",
+                 "A,100\nTax,50\nShipping,30\n"
+                 "Subtotal before tax and shipping,180\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
+
+    def test_cashflow_and_new_labels(self):
+        for lab in ("Cash flow from investing activities",
+                    "Financing cash flow",
+                    "Cash flows from operating activities",
+                    "Net cash flow from operating activities",
+                    "Net cash provided by investing activities",
+                    "Investing cash flows",
+                    "投資活動現金流量", "籌資活動現金流量",
+                    "營業活動現金流量", "融資活動現金流量",
+                    "營業活動之淨現金流入", "投資活動現金流出",
+                    "Subtotal before tax", "淨營業收入",
+                    "Net operating revenue", "總運費",
+                    "學費總計", "總產量", "總用電量",
+                    "自付總額", "報廢總額", "保險給付總額"):
+            self.assert_clean(f"A,100\nB,200\n{lab},300\n")
+            self.assert_flags(f"A,100\nB,200\n{lab},999\n")
+        # Prose guards stay clean even with a wrong number.
+        for lab in ("Cash flow from investing activities rose",
+                    "營業活動現金流量說明", "淨營業收入說明",
+                    "Subtotal before tax explained", "總計畫",
+                    "小計畫", "學費總計說明"):
+            self.assert_clean(f"A,100\nB,200\n{lab},999\n")
+        for good, bad in [
+                ("Receipts,1000\nPayments,400\n"
+                 "Net cash provided by operating activities,600\n",
+                 "Receipts,1000\nPayments,400\n"
+                 "Net cash provided by operating activities,1400\n"),
+                ("Payments received,1000\nPayments,400\n"
+                 "Net cash provided by operating activities,600\n",
+                 "Payments received,1000\nPayments,400\n"
+                 "Net cash provided by operating activities,-600\n"),
+                ("Borrowings,1000\nBorrowings repaid,400\n"
+                 "Net cash provided by financing activities,600\n",
+                 "Borrowings,1000\nBorrowings repaid,400\n"
+                 "Net cash provided by financing activities,1400\n"),
+                ("Proceeds from sale,1000\n"
+                 "Purchase of equipment,400\n"
+                 "Net cash provided by investing activities,600\n",
+                 "Proceeds from sale,1000\n"
+                 "Purchase of equipment,400\n"
+                 "Net cash provided by investing activities,1400\n"),
+                ("A,100\nB,200\nFees,50\n"
+                 "Subtotal before fees,300\n",
+                 "A,100\nB,200\nFees,50\n"
+                 "Subtotal before fees,350\n"),
+                ("A,100\nB,200\nTax,50\n"
+                 "Total before taxes,300\n",
+                 "A,100\nB,200\nTax,50\n"
+                 "Total before taxes,350\n"),
+                ("Credits applied,100\nCredits earned,200\n"
+                 "Total credits,300\n",
+                 "Credits applied,100\nCredits earned,200\n"
+                 "Total credits,100\n"),
+                ("現金流出,-1000\n現金流入,400\n淨流出,600\n",
+                 "現金流出,-1000\n現金流入,400\n淨流出,1400\n"),
+                ("商品A,100\n稅務諮詢費,50\n"
+                 "小計（未含稅）,150\n",
+                 "商品A,100\n稅務諮詢費,50\n"
+                 "小計（未含稅）,100\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
+        self.assert_clean(
+            "營業收入,1000\n銷貨退回,200\n淨營業收入,800\n")
+        self.assert_flags(
+            "營業收入,1000\n銷貨退回,200\n淨營業收入,1200\n")
+
+    def _formula_book(self, rows, formula, cached,
+                      wb="", text_cache=False):
+        t = ' t="str"' if text_cache else ""
+        xml = ('<worksheet><sheetData>' + rows +
+               f'<row r="9"><c r="Z9"{t}><f>{formula}</f>'
+               f'<v>{cached}</v></c></row>'
+               '</sheetData></worksheet>')
+        return self.book(xml, wb)
+
+    def assert_formula(self, rows, formula, good, bad,
+                       wb="", text_cache=False):
+        for cached, clean in ((good, True), (bad, False)):
+            f = self._formula_book(
+                rows, formula, cached, wb, text_cache)
+            errors = {x.code for x in f
+                      if x.severity == "error"}
+            self.assertEqual(not errors, clean,
+                             (formula, cached, f))
+
+    def test_criteria_boolean_string(self):
+        rows = (
+            '<row r="1"><c r="A1" t="b"><v>1</v></c>'
+            '<c r="B1"><v>10</v></c></row>'
+            '<row r="2"><c r="A2" t="inlineStr"><is><t>TRUE'
+            '</t></is></c><c r="B2"><v>20</v></c></row>'
+            '<row r="3"><c r="A3" t="b"><v>0</v></c>'
+            '<c r="B3"><v>30</v></c></row>'
+            '<row r="4"><c r="A4" t="inlineStr"><is><t>FALSE'
+            '</t></is></c><c r="B4"><v>40</v></c></row>')
+        # "TRUE" string: boolean + text; TRUE: boolean only.
+        self.assert_formula(
+            rows, 'COUNTIF(A1:A4,"TRUE")', 2, 1)
+        self.assert_formula(rows, "COUNTIF(A1:A4,TRUE)", 1, 2)
+        self.assert_formula(
+            rows, 'SUMIF(A1:A4,"TRUE",B1:B4)', 30, 10)
+        self.assert_formula(
+            rows, 'COUNTIFS(A1:A4,"TRUE",B1:B4,"&gt;15")',
+            1, 0)
+        self.assert_formula(
+            rows, 'AVERAGEIF(A1:A4,"FALSE",B1:B4)', 35, 30)
+
+    def test_xlookup_text_approx_and_relative_name(self):
+        rows = "".join(
+            f'<row r="{i}"><c r="A{i}" t="inlineStr"><is>'
+            f'<t>{k}</t></is></c><c r="B{i}"><v>{i}</v></c>'
+            '</row>'
+            for i, k in enumerate(
+                ["apple", "banana", "cherry"], 1))
+        self.assert_formula(
+            rows, 'XLOOKUP("blue",A1:A3,B1:B3,0,-1)', 2, 3)
+        self.assert_formula(
+            rows, 'XLOOKUP("blue",A1:A3,B1:B3,0,1)', 3, 2)
+        # Relative defined name discloses, never hard-judges.
+        rows = ('<row r="1"><c r="A1"><v>10</v></c></row>'
+                '<row r="2"><c r="A2"><v>20</v></c></row>')
+        wb = ('<definedNames><definedName name="Rel">'
+              'Data!$A1</definedName></definedNames>')
+        for cached in (10, 20):
+            f = self._formula_book(rows, "Rel", cached, wb)
+            self.assertIn("unresolved-reference",
+                          {c for c, _ in codes(f)})
+            self.assertNotIn(
+                "error", {x.severity for x in f})
+
+    def test_text_literals_and_shapes(self):
+        for formula, good, bad in [
+                ('TEXT("5","000")', "005", "5"),
+                ('TEXT(A1,"$""x""0")', "$x5", "$5"),
+                ('TEXT(A1,"""@""")', "@", "5"),
+                ('TEXT(TRUE,"0")', "1", "TRUE"),
+                ('TEXT(A1,"General")', "5", "5.0"),
+                ('TEXT(A1,"@")', "5", "@")]:
+            rows = ('<row r="1"><c r="A1"><v>5</v></c>'
+                    '</row>')
+            self.assert_formula(
+                rows, formula, good, bad, text_cache=True)
+        rows = ('<row r="1"><c r="A1"><v>0.5</v></c></row>')
+        self.assert_formula(
+            rows, 'TEXT(A1,"h:mm")', "12:00", "0.5",
+            text_cache=True)
+        rows = ('<row r="1"><c r="A1"><v>1.5</v></c></row>')
+        self.assert_formula(
+            rows, 'TEXT(A1,"[Red]0.00")', "1.50", "1.5",
+            text_cache=True)
+        # Non-numeric strings never coerce.
+        self.assertEqual(
+            cs._text_format("一千二百", "000"), "一千二百")
+        self.assertEqual(
+            cs._text_format("$1.2K", "000"), "$1.2K")
+
+    def test_sumproduct_array_conditions(self):
+        rows = "".join(
+            f'<row r="{i}"><c r="A{i}"><v>{a}</v></c>'
+            f'<c r="B{i}"><v>{b}</v></c></row>'
+            for i, (a, b) in enumerate(
+                [(1, 10), (3, 20), (5, 30)], 1))
+        self.assert_formula(
+            rows, "SUMPRODUCT(--(A1:A3&gt;2))", 2, 3)
+        self.assert_formula(
+            rows, "SUMPRODUCT((A1:A3&gt;2)*B1:B3)", 50, 60)
+        self.assert_formula(
+            rows, "SUMPRODUCT(--(A1:A3&gt;2),B1:B3)", 50, 0)
+        self.assert_formula(
+            rows,
+            "SUMPRODUCT((A1:A3&gt;2)*(B1:B3&lt;30))", 1, 2)
+        # LET is lazy; "TRUE"+1 is #VALUE!, not 2.
+        self.assert_formula(rows, "LET(x,1/0,5)", 5, 0)
+        f = self._formula_book(rows, '"TRUE"+1', 2)
+        self.assertIn("error", {x.severity for x in f})

@@ -343,8 +343,17 @@ Honest list, not fine print:
   is explicit; a discount shrinks the tax base; shipping/fee
   may be taxed or tax-exempt (both bases accepted, compounding
   is not); cumulative subtotals replace earlier subtotals;
-  `Total excl. tax/VAT/shipping/discount` excludes that
-  component; COGS/cost of sales deduct only under a gross
+  `Total excl. tax/VAT/shipping/discount`,
+  `Subtotal before tax/shipping` and 小計（未含運費）/
+  未含稅總計 exclude that component (compound 未含運費及稅金
+  excludes both); 淨流出/淨流入 and 淨減少/`Net outflow`/
+  `Net decrease in cash` are positive magnitudes
+  (淨流出 = 流出 − 流入; a signed negative under a decrease
+  label flags), and cash-flow activity bottom lines
+  (`Cash flows from operating activities`,
+  `Net cash provided by investing activities`,
+  營業/投資/籌資活動現金流量) are total labels whose
+  activity lines are parallel sections; COGS/cost of sales deduct only under a gross
   profit/net income total; bare `Credit`/`Payment` deduct
   (credits *earned* add); returns add back into inventory but
   deduct from gross sales; interest/markup/surcharge *rate*
@@ -358,7 +367,18 @@ Honest list, not fine print:
   in a dead branch — an undefined name, `#REF!`, an
   external link, a volatile function — is still reported.
   Wildcard criteria follow Excel (`~*`/`~?`/`~~` are
-  literals, including in `XLOOKUP` exact mode), and the
+  literals, including in `XLOOKUP` exact mode); string
+  criteria `"TRUE"` match boolean and text TRUE while a
+  boolean `TRUE` criteria matches booleans only;
+  `XLOOKUP` approximate modes order text case-insensitively;
+  `SUMPRODUCT` array conditions (`--(range>2)`,
+  `(range>2)*range`) are re-evaluated; a relative defined
+  name (`Data!$A1`) is disclosed `unresolved-reference`
+  rather than treated as absolute, since its anchor is not
+  in the file; `TEXT` honours quoted literals in place,
+  coerces strictly numeric strings (`TEXT("5","000")` is
+  `005`, 一千二百 does not coerce), and renders
+  `General`/`@`/`h:mm`/`[Red]0.00`/`TEXT(TRUE,"0")`; and the
   1900 leap bug (serial 60 = fictitious 1900-02-29) is
   honoured by `WEEKDAY`/`EDATE`/`EOMONTH`/`DATEDIF`/
   `NETWORKDAYS`/`WORKDAY`/`VALUE`/`TEXT` and by `DATE`
@@ -376,7 +396,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 193 tests
+python3 -m unittest discover -s tests   # 200 tests
 ```
 
 ## Documentation index

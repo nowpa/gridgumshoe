@@ -53,7 +53,10 @@ anyone's data — synthetic examples only.
   plus dependency review) must pass. While the repo is private
   staging, dependency review is expected to fail with
   `Forbidden` (the dependency graph is unavailable); that one
-  failure is waived pre-publication and required green after.
+  failure is waived pre-publication; dependency review is
+  not a required status check (it runs only on pull
+  requests), and its first green post-public run is
+  recorded in QUEUE.md instead.
 - Dependabot: minor/patch action updates are grouped weekly.
   Major-version PRs are reviewed individually against the
   upstream changelog within 7 days (security updates within
@@ -62,3 +65,12 @@ anyone's data — synthetic examples only.
 - By contributing, you agree that your contribution is licensed
   under the same MIT License as the project (inbound = outbound).
   Only submit code and text you have the right to license that way.
+
+## Succession and archive plan
+
+GridGumshoe is maintained by nowpa. If it becomes
+unmaintained, the repository will be marked archived on
+GitHub (read-only) rather than left silently stale, and the
+README will say so; the MIT licence lets anyone fork and
+continue it. A successor maintainer, if one is appointed,
+will be named here and in the README before any transfer.
