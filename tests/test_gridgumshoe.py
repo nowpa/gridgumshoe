@@ -1569,3 +1569,20 @@ class ProbeRound20261225Late(unittest.TestCase):
             self.assertIn("total-mismatch",
                           {c for c, _ in codes(self.run_csv(text))},
                           text)
+
+    def test_summary_signed_and_rate_signs(self):
+        for text in [
+                "item,amount\nA,100\nSubtotal,100\nDiscount,10\n"
+                "Total,90\n",
+                "Price,Tax %,Total\n100,10%,110\n",
+                "Qty,Price,Shipping,Total\n2,50,10,110\n"]:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in [
+                "item,amount\nA,100\nSubtotal,100\nDiscount,10\n"
+                "Total,110\n",
+                "Price,Tax %,Total\n100,10%,90\n",
+                "Price,Discount %,Total\n100,10%,110\n",
+                "Qty,Price,Shipping,Total\n2,50,10,90\n"]:
+            self.assertIn("total-mismatch",
+                          {c for c, _ in codes(self.run_csv(text))},
+                          text)

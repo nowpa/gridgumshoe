@@ -99,7 +99,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `stale-or-wrong-total` | error | A re-evaluable formula (`SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX`/`PRODUCT`/`SUMPRODUCT`, the `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family, `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`INDEX`/`MATCH`, `SUBTOTAL`, or plain arithmetic such as `=A1-B1`/`=A1*B1`/`=A1`) disagrees with the value stored in the file (edited without recalculation) |
 | `double-counted-subtotal` | warning | A `SUM` range includes a labelled subtotal/total row and the rows it already totals, counting them twice |
 | `volatile-function` | warning | `NOW`/`TODAY`/`RAND` and friends: the stored value changes on every recalculation and is not a record |
-| `unread-content` | warning | The workbook contains a pivot cache, VBA macros, a dormant external-link part, or drawings whose contents were not checked |
+| `unread-content` | warning | The workbook contains parts whose contents were not checked, including pivot caches/tables, VBA macros, dormant external links, drawings, charts, comments, embedded objects and external connections |
 | `missing-value` | warning | A `-`/`N/A`/`TBD`-style marker inside a numeric column, silently excluded from totals |
 | `ragged-row` | warning | A CSV row with a different field count than the rest; amounts may sit in the wrong column |
 | `formula-error` | error | Cell contains `#DIV/0!`, `#VALUE!`, `#REF!`, … |
@@ -107,9 +107,9 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `circular-reference` | error | Formula refers to its own cell, directly or through a range |
 | `division-by-zero` | error | Formula divides by a literal `0` (including `0.0` and `(0)`) |
 | `hardcoded-in-formula` | warning | Magic numbers inside a formula (`=B2*0.9+50`) instead of auditable cells |
-| `hidden-in-aggregate` | warning | `SUM`/`AVERAGE` range includes hidden rows/columns — hidden values still count |
+| `hidden-in-aggregate` | warning | An aggregate range (or an autoFilter with criteria but no hidden rows, or a labelled total matching only visible rows) includes hidden rows/columns — hidden values still count |
 | `hidden-sheet` | warning | A hidden/very-hidden worksheet still holds cells that can feed totals |
-| `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`) |
+| `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`), including `WEBSERVICE` and external `HYPERLINK` targets |
 | `number-as-text` | warning | A number stored as text (`"1,200"`), which `SUM` silently skips |
 | `hidden-by-format` | warning | A number whose `;;;` number format hides it from view while it still feeds totals |
 | `mixed-currency` | warning | A total mixes currencies, so conversion cannot be verified |
@@ -129,7 +129,8 @@ formula string (`="see #REF!"`) is not mistaken for a formula.
 Corrupt workbooks (dangling shared-string index, duplicate
 cell, non-finite value, out-of-grid reference) exit `2`
 instead of reporting clean, and input is capped (256 MiB
-file / decompressed workbook, 2M cells) so an untrusted file
+file / decompressed workbook, 2M cells, 10k zip entries)
+so an untrusted file
 cannot exhaust memory.
 
 ## How it compares
@@ -222,7 +223,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 120 tests
+python3 -m unittest discover -s tests   # 121 tests
 ```
 
 ## Documentation index

@@ -65,7 +65,7 @@ jobs:
                        "README.zh-TW.md"):
               text = pathlib.Path(name).read_text(encoding="utf-8")
               claimed |= {int(n) for n in
-                          re.findall(r"(\d+) checks", text)}
+                          re.findall(r"\b(\d+) checks\b", text)}
               claimed |= {int(n) for n in
                           re.findall(r"(\d+) listed above", text)}
               claimed |= {int(n) for n in

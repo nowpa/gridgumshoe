@@ -83,8 +83,7 @@ tag another.
       network."), topics set (agent-skill, ci, cli, csv,
       data-quality, data-validation, developer-tools, excel,
       lint, open-source, python, spreadsheet, xlsx,
-      zero-dependencies), homepage points at the releases
-      page (accept the brief empty window before the first
+      zero-dependencies), homepage is https://github.com/nowpa/gridgumshoe/releases (accept the brief empty window before the first
       release exists; verify it resolves after tagging).
 - [ ] Social preview PNG ready: `docs/social-preview.png`
       (1280×640) with alt text in `docs/social-preview.md`.
@@ -136,8 +135,11 @@ tag another.
 
 ### Tag and verify
 
-- [ ] CI green 9/9 + dependency-review on the exact commit
-      to be tagged (cancelled/queued does not count).
+- [ ] CI green 9/9 on the exact commit to be tagged
+      (cancelled/queued does not count). Dependency-review
+      only runs on pull requests, so its green evidence is
+      the Dependabot/freeze PR run against the same tree;
+      record that run URL here at publish time.
 - [ ] Tag `v0.1.0`; release workflow builds the zip,
       `.sha256` and attestation, draft-first.
 - [ ] Verify the published Release: zip contents (no

@@ -287,6 +287,18 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
         r"百分之([\d.]+)", chinese_text)
     if percent_arabic:
         return float(percent_arabic.group(1)) / 100.0
+    if chinese_text.startswith("千分之"):
+        rest = chinese_text[3:]
+        value = parse_number(rest)
+        return value / 1000.0 if value is not None else None
+    composite = re.fullmatch(
+        r"([\d.]+)萬\s*([\d.]+)千\s*(?:元|圓)?", chinese_text)
+    if composite:
+        return float(composite.group(1)) * 10000 \
+            + float(composite.group(2)) * 1000
+    chinese_text = re.sub(
+        r"(?:美元|歐元|日圓|港幣|新台幣|台幣|人民幣)$", "",
+        chinese_text)
     if re.search(r"[\u4e00-\u9fff]", chinese_text):
         chinese_text = re.sub(
             r"(?i)\s*(?:CR|DR)\.?$", "", chinese_text)
@@ -1866,6 +1878,9 @@ class _Evaluator:
             candidates = self.by_col.get(c_lo, ())
         elif r_lo == r_hi:
             candidates = self.by_row.get(r_lo, ())
+        elif c_hi - c_lo < 64:
+            candidates = [c for col in range(c_lo, c_hi + 1)
+                          for c in self.by_col.get(col, ())]
         else:
             candidates = self.ordered
         return [c for c in candidates
@@ -2462,6 +2477,8 @@ class _Evaluator:
                 return float((when - epoch).days)
             end = to_date(self.eval(args[1]))
             if fn == "NETWORKDAYS":
+                if abs((end - start).days) > 36500:
+                    raise _Unknown("NETWORKDAYS span too large")
                 if end < start:
                     start, end = end, start
                     sign = -1
@@ -2874,9 +2891,15 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     "CHAR", "CODE", "INDIRECT", "OFFSET", "NOW",
                     "TODAY", "RAND", "RANDBETWEEN", "RANDARRAY",
                     "WEBSERVICE", "HYPERLINK", "CELL", "INFO"}})
+            bare_name = re.fullmatch(
+                r"[A-Za-z_][A-Za-z0-9_.]*", formula.strip())
             if unknown_only or "{" in formula or "#" in _scrub_strings(
                     formula).replace("#REF!", "").replace(
-                    "#DIV/0!", "").replace("#VALUE!", ""):
+                    "#DIV/0!", "").replace("#VALUE!", "") or (
+                    bare_name and bare_name.group(0).casefold()
+                    not in sheet.defined_names
+                    and bare_name.group(0).upper()
+                    not in ("TRUE", "FALSE")):
                 add("warning", "unresolved-reference", cell.ref,
                     "formula uses a function or array/spill shape "
                     "this checker does not re-evaluate, so its "
@@ -3052,8 +3075,22 @@ def _is_additive_shape(formula: str) -> bool:
         if item[0] in ("ref", "num"):
             return True
         if item[0] == "call":
-            return item[1] in ("SUM", "SUBTOTAL")
+            if item[1] in ("SUM", "SUBTOTAL"):
+                return True
+            if item[1] in ("ROUND", "ROUNDUP", "ROUNDDOWN") \
+                    and item[2]:
+                return ok(item[2][0])
+            if item[1] == "IF" and len(item[2]) >= 2:
+                return all(ok(a) for a in item[2][1:])
+            return False
         if item[0] == "bin":
+            if item[1] in "*/":
+                # =SUM(B2:B2)*1 does not escape the labelled
+                # check; *1.1 (tax) does.
+                other = item[3] if item[2][0] != "num" else item[2]
+                main = item[2] if item[2][0] != "num" else item[3]
+                return other[0] == "num" and other[1] == 1 \
+                    and ok(main)
             return item[1] in "+-" and item[2][0] != "num" \
                 and item[3][0] != "num" and ok(item[2]) and ok(item[3])
         if item[0] == "un":
@@ -3336,9 +3373,15 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # and A/Discount/Total deduct the discount row;
                 # the bare sum must not make a wrong total clean.
                 signed = []
+                last_total = max(
+                    (row for row in total_rows if row < r),
+                    default=None)
                 for other in column_cells:
                     if other.row >= r or other.row in header_rows:
                         continue
+                    if last_total is not None and \
+                            other.row < last_total:
+                        continue  # subtotal already includes them
                     value = other.number
                     if value is None and other.formula:
                         value, _ = _eval_formula(
@@ -3351,16 +3394,18 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         label_cell.value).casefold() \
                         if label_cell is not None else ""
                     if re.search(
-                            r"discount|withholding|rebate|refund|"
+                            r"discount|withholding|rebate|refund|coupon|chargeback|"
                             r"returns?|allowance|withdrawal|"
-                            r"折扣|預扣|折讓|優惠|退款|提款",
+                            r"折扣|預扣|折讓|優惠券|優惠|退款|提款|銷貨",
                             row_label):
                         signed.append(-abs(value))
                     elif other.row in total_rows:
                         signed.append(value)
                     else:
                         signed.append(value)
-                if any(v < 0 for v in signed) and len(signed) >= 2:
+                signed_authoritative = any(v < 0 for v in signed) \
+                    and len(signed) >= 2
+                if signed_authoritative:
                     candidates.append(signed)
                     # Signed candidate is authoritative when a
                     # subtractive row exists: drop bare sums that
@@ -3371,7 +3416,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 parts = [c.number for row in sorted(total_rows)
                          if row < r for c in by_col.get(col, ())
                          if c.row == row and c.number is not None]
-                if len(parts) >= 2:
+                if len(parts) >= 2 and not signed_authoritative:
                     candidates.append(parts)
                 # Summary block: Subtotal, then Tax/Shipping
                 # rows, then Total. The total composes the last
@@ -3388,7 +3433,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                               if prev_total < c.row < r
                               and c.number is not None
                               and c.row not in header_rows]
-                    if len(block) >= 2:
+                    if len(block) >= 2 and not signed_authoritative:
                         candidates.append(block)
                 # Multi-section sheets: the second Subtotal sums
                 # only its own section (rows after the previous
@@ -3542,10 +3587,20 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     if effective(o) is not None
                     and o.col not in non_amount_cols
                     and not o.is_date_format]
-            rates = [effective(o) for o in left_cells
-                     if effective(o) is not None
-                     and o.col in non_amount_cols
-                     and abs(effective(o)) < 1]
+            rate_cells = [o for o in left_cells
+                          if effective(o) is not None
+                          and o.col in non_amount_cols
+                          and abs(effective(o)) < 1]
+            rates = [effective(o) for o in rate_cells]
+            rate_signs = []
+            for o in rate_cells:
+                header = header_text.get(o.col, "")
+                if re.search(r"discount|rebate|折扣|優惠", header):
+                    rate_signs.append(-1)
+                elif re.search(r"tax|gst|pst|vat|稅|税", header):
+                    rate_signs.append(1)
+                else:
+                    rate_signs.append(0)
             # Percent composition row: A%,B%,Total 40%,30%,100%
             # where every numeric input is a percent column.
             pct_values = [effective(o) for o in left_cells
@@ -3578,8 +3633,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if effective(o) is not None
                 and o.col not in non_amount_cols
                 and re.search(
-                    r"discount|withholding|deduction|rebate|credit|"
-                    r"折扣|預扣|扣款|減項|扣除|貸方",
+                    r"discount|withholding|deduction|rebate|credit|refund|returns?|coupon|chargeback|withdrawal|sold|"
+                    r"折扣|預扣|扣款|減項|扣除|貸方|折讓|優惠券|退款|銷貨",
                     header_text.get(o.col, ""))]
             positive = [v for v in left if v not in subtractive] \
                 if subtractive else left
@@ -3591,8 +3646,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     if effective(o) is not None
                     and o.col not in non_amount_cols
                     and not re.search(
-                        r"discount|withholding|deduction|rebate|credit|"
-                        r"折扣|預扣|扣款|減項|扣除|貸方",
+                        r"discount|withholding|deduction|rebate|credit|refund|returns?|coupon|chargeback|withdrawal|sold|"
+                        r"折扣|預扣|扣款|減項|扣除|貸方|折讓|優惠券|退款|銷貨",
                         header_text.get(o.col, ""))]
             n = len(left) + len(rates)
             candidates = []
@@ -3604,7 +3659,16 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         prod *= v
                     candidates.append(prod - sum(subtractive))
             elif not rates:
-                candidates.append(sum(left))
+                headers_left = [header_text.get(o.col, "")
+                                for o in left_cells
+                                if effective(o) is not None
+                                and o.col not in non_amount_cols]
+                qty_price = any(re.search(r"qty|quantity|數量", h)
+                                for h in headers_left) and any(
+                    re.search(r"price|售價|單價", h)
+                    for h in headers_left)
+                if not qty_price:
+                    candidates.append(sum(left))
             if left and not rates:
                 prod = 1.0
                 for v in left:
@@ -3612,15 +3676,22 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 candidates.append(prod)
             # a*b±c and a-b+c using every number on the row
             vals = left + rates
-            if len(vals) == 3 and not subtractive:
+            semantic = any(re.search(
+                r"shipping|tax|deposit|withdrawal|opening|"
+                r"運費|稅|存款|提款|期初",
+                header_text.get(o.col, ""))
+                for o in left_cells)
+            if len(vals) == 3 and not subtractive and not semantic:
                 a, b, d = vals
                 candidates += [a * b + d, a * b - d, a - b + d,
                                a + b - d, a * (1 - b) + d,
                                a * (1 + b) - d]
             if len(rates) == 1:
                 for v in left:
-                    candidates += [v * (1 - rates[0]),
-                                   v * (1 + rates[0])]
+                    if rate_signs[0] <= 0:
+                        candidates.append(v * (1 - rates[0]))
+                    if rate_signs[0] >= 0:
+                        candidates.append(v * (1 + rates[0]))
             if left and rates:
                 # qty x price x (1 - discount%) x (1 + tax%):
                 # every sign combination over the rate columns.
@@ -3628,13 +3699,19 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 for v in left:
                     prod *= v
                 combos = [prod]
-                for rate in rates:
-                    combos = [base * (1 - rate) for base in combos] \
-                        + [base * (1 + rate) for base in combos]
+                for rate, sign in zip(rates, rate_signs):
+                    nxt = []
+                    if sign <= 0:
+                        nxt += [base * (1 - rate) for base in combos]
+                    if sign >= 0:
+                        nxt += [base * (1 + rate) for base in combos]
+                    combos = nxt
                 candidates += combos
                 if len(rates) == 1:
-                    candidates += [sum(left) * (1 - rates[0]),
-                                   sum(left) * (1 + rates[0])]
+                    if rate_signs[0] <= 0:
+                        candidates.append(sum(left) * (1 - rates[0]))
+                    if rate_signs[0] >= 0:
+                        candidates.append(sum(left) * (1 + rates[0]))
             multipliers = [effective(o) for o in left_cells
                            if effective(o) is not None
                            and o.col in non_amount_cols
@@ -3650,21 +3727,22 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                        v * m * (1 + rate)]
             if rates and left:
                 # Dual tax added, not compounded: 100*(1+5%+7%).
-                for base in (sum(left),):
-                    candidates += [base * (1 + sum(rates)),
-                                   base * (1 - sum(rates))]
+                signed_rate = sum(
+                    sign * rate if sign else rate
+                    for rate, sign in zip(rates, rate_signs))
+                candidates.append(sum(left) * (1 + signed_rate))
+                if all(sign == 0 for sign in rate_signs):
+                    candidates.append(sum(left) * (1 - sum(rates)))
                 if len(left) >= 2:
                     prod = 1.0
                     for v in left:
                         prod *= v
-                    candidates += [prod * (1 + sum(rates)),
-                                   prod * (1 - sum(rates))]
+                    candidates.append(prod * (1 + signed_rate))
             if len(left) >= 3 and not subtractive:
                 # qty,price,shipping,tax style compositions.
                 pair_prod = left[0] * left[1]
                 rest = left[2:]
-                candidates += [pair_prod + sum(rest),
-                               pair_prod - sum(rest)]
+                candidates.append(pair_prod + sum(rest))
                 for rate in rates:
                     candidates += [
                         pair_prod * (1 - rate) + sum(rest),
