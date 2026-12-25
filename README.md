@@ -46,7 +46,7 @@ unreadable input still exits `2`), `0`
 when clean, and `2` on unreadable input or bad arguments
 (including a file with no cells, so nothing was actually checked) — drop it in CI or a pre-commit hook to keep bad
 spreadsheets out of your repo. `examples/clean.csv` exits `0` with
-`No problems found. ✅`.
+`No problems found. ✅ (20 checks across 1 sheet(s), 12 cell(s))`.
 
 ## Usage
 
@@ -196,7 +196,7 @@ Honest list, not fine print:
   can still produce false positives.
 - Re-evaluation covers aggregates, `PRODUCT`/`SUMPRODUCT`, the
   `*IF`/`*IFS` family, `IF`/`IFERROR`, common lookups
-  (`VLOOKUP`/`HLOOKUP`/`INDEX`/`MATCH`), `SUBTOTAL`, and plain
+  (`VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`), `SUBTOTAL`, and plain
   arithmetic over resolvable same-sheet references (plain
   ranges, defined names including sheet-local ones, and Excel
   table columns). A Total row whose own formula sums too short

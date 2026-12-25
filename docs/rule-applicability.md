@@ -4,10 +4,8 @@ The maintainer's release rulebook has 156 rules. This file
 records, for GridGumshoe, which apply now, which apply later,
 and which do not apply — with reasons, so nothing is silently
 skipped or faked with empty documents. Reviewed 2026-12-25, counting updated 2026-12-26.
-The 156 rules compose as: base rulebook 91, then additions
-of 40, 30, 8, 12 and 15, minus overlaps recorded by the
-maintainer (91+40+30+8+12+15 = 196 gross, 156 net after
-deduplication). This matrix groups them by applicability;
+The 156 rules compose as: base rulebook 51, then additions
+of 40, 30, 8, 12 and 15 (51+40+30+8+12+15 = 156). This matrix groups them by applicability;
 it is not a per-rule numbered ledger, and no rule is
 claimed satisfied by grouping alone — each release gate
 item in QUEUE.md is the auditable evidence.
@@ -78,9 +76,9 @@ item in QUEUE.md is the auditable evidence.
   build-provenance attestation and SHA-256; a full SBOM is
   disproportionate for zero dependencies.
 - Reproducible zip: `git archive` output; verify at release.
-- Yank/rollback: if a published release is broken, delete
-  the release and tag, patch, and re-release as a new patch
-  version; never rewrite a published immutable release.
+- Yank/rollback: published releases are immutable; a
+  broken release is superseded by a new patch version,
+  never deleted, yanked or rewritten.
 - Support matrix/EOL: latest 0.1.x supported (SECURITY.md);
   Python 3.9/3.12/3.13 CI-tested.
 - Dependency age, automatic licence scan: no runtime

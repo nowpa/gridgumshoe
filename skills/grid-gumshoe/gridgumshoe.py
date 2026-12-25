@@ -92,10 +92,10 @@ TOTAL_LABEL = re.compile(
 # figure or a gross/subtotal row anchors the block -- in an
 # expense list 所得稅 is an expense that adds.
 _SUBTRACTIVE = re.compile(
-    r"discount(?!ed)|withholding|income tax|deduction|deduct(?:ion|ed)?|"
-    r"rebate|(?<!travel )(?<!housing )(?<!meal )(?<!transport )allowance|coupon|voucher|promo(?!tional)|chargeback|refund(?!able)|"
+    r"discount(?!ed| price)|withholding|income tax|deduction|deduct(?:ion|ed)?|"
+    r"rebate|(?<!travel )(?<!housing )(?<!meal )(?<!transport )(?<!rent )allowance|coupon|voucher|promo(?!tional)|chargeback|refund(?!able)|"
     r"returns?\b(?! rate| department| dept| policy)|"
-    r"credit\b|less:|minus|"
+    r"credit note|credit(?! card)\b|less:|minus|"
     r"折扣|預扣|扣繳|扣款|減項|扣除|扣減|貸方|折讓|優惠券|優惠(?!價|价)|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|"
     r"withdrawal|outbound", re.IGNORECASE)
@@ -154,7 +154,7 @@ def coord(row: int, col: int) -> str:
     return f"{num_to_col(col)}{row}"
 
 
-_CURRENCY = (r"(?:NT\$|HK\$|US\$|AU\$|CA\$|R\$|[$\u20ac\u00a3\u00a5"
+_CURRENCY = (r"(?:NT\$|HK\$|US\$|AU\$|A\$|CA\$|R\$|[$\u20ac\u00a3\u00a5"
              r"\uffe5\u20b9\u20a9\u20bd\u20ba]|USD|EUR|GBP|JPY|TWD|CNY|"
              r"HKD|AUD|CAD|CHF|PLN|SGD|NZD|SEK|NOK|DKK|ZAR|INR|KRW|NTD|RMB|MXN|BRL|"
              r"THB|MYR|IDR|PHP|VND|AED|SAR|ILS|TRY|RUB|UAH|CZK|HUF|"
@@ -337,12 +337,12 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
         return float(korean2.group(1).replace(",", "")) * 10000 \
             + float(korean2.group(2).replace(",", "")) * 1000
     money_suffix = re.fullmatch(
-        r"[$€£¥￥]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*([KMB])", s)
+        r"[$€£¥￥]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*([KMBkmb])", s)
     if money_suffix and any(
             ch in s for ch in "$€£¥"):
         return float(money_suffix.group(1).replace(",", "")) * {
             "K": 1000, "M": 1000000, "B": 1000000000}[
-            money_suffix.group(2)]
+            money_suffix.group(2).upper()]
     arabic_unit = re.fullmatch(
         r"([+-]?[\d,]+(?:\.\d+)?)\s*(千|萬|万|億|亿|兆)\s*"
         r"(?:元|圓|円)?\s*(?:整)?", s)
@@ -614,6 +614,8 @@ def is_total_label(text) -> bool:
     if not isinstance(text, str):
         return False
     label = normalize_label(text)
+    label = label.replace("（", "(").replace("）", ")")
+    label = re.sub(r"\s*\[([^\]]+)\]\s*$", r" (\1)", label)
     if TOTAL_LABEL.match(label):
         return True
     stripped = re.sub(r"\.$", "", label)
@@ -2943,8 +2945,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                if isinstance(c.value, str))}
     # Missing-value markers inside an otherwise numeric column
     # are silently excluded from every total over that column.
-    markers = {"n/a", "na", "null", "tbd",
-               "missing", "缺值", "無資料", "无数据", "待補", "待补"}
+    markers = {"n/a", "na", "null", "tbd", "pending",
+               "unknown", "missing", "缺值", "無資料", "无数据",
+               "待補", "待补", "待定", "待確認", "待确认"}
     for col, cells in by_col.items():
         numeric = [c for c in cells if c.number is not None
                    and (not c.is_text or sheet.all_text)]
@@ -3429,7 +3432,7 @@ def _total_formula_scale(formula: str):
         if item[0] == "call":
             if item[1] in ("SUM", "SUBTOTAL", "SUMPRODUCT"):
                 return (1.0, 0.0, 0.0)
-            if item[1] in ("MAX", "MIN") and len(item[2]) == 1:
+            if item[1] in ("MAX", "MIN", "AVERAGE", "PRODUCT", "COUNT") and len(item[2]) == 1:
                 return ok(item[2][0])
             if item[1] in ("ROUND", "ROUNDUP", "ROUNDDOWN",
                            "ABS", "INT", "TRUNC") and item[2]:
@@ -3947,7 +3950,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                               and other.value.strip().endswith("%")) \
                         or getattr(other, "is_percent_format", False) \
                         or (0 < abs(value) <= 1 and signed
-                            and abs(sum(signed)) > 10
+                            and abs(sum(signed)) > abs(value) * 2
                             and re.search(
                                 r"tax|discount|withholding|稅|折扣",
                                 row_label))
@@ -4247,12 +4250,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             for o in rate_cells:
                 header = header_text.get(o.col, "")
                 if re.search(
-                        r"discount(?!ed)|rebate|withholding|"
+                        r"discount(?!ed| price)|rebate|withholding|"
                         r"deduction|allowance|coupon|voucher|promo(?!tional)|折扣|優惠|預扣|扣繳|"
                         r"折讓", header):
                     rate_signs.append(-1)
                 elif re.search(
-                        r"tax|gst|pst|vat|surcharge|levy|fee|shipping|markup|tip|commission|"
+                        r"tax|gst|pst|vat|surcharge|levy|fee|shipping|markup|tip|commission|service charge|duty|interest|"
                         r"稅|税|附加", header):
                     rate_signs.append(1)
                 else:
@@ -4371,7 +4374,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             if effective(o) is not None
                             and o.col not in non_amount_cols]
             qty_price = any(re.search(
-                r"qty|quantity|units?|count|items?|數量|件數|length|width|height|長|寬|高",
+                r"qty|quantity|units?|count|items?|seats?|數量|件數|length|width|height|長|寬|高",
                 h) for h in headers_left) and any(
                 re.search(r"price|cost|售價|單價|優惠價|width|height|寬|高", h)
                 for h in headers_left)
