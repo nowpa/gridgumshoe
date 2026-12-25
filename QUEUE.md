@@ -112,6 +112,21 @@ commit needs its own entry): each pre-tag rehearsal
 records date
 (Asia/Taipei), commit SHA, CI run URL and fresh-clone
 result here.
+- 2026-12-26 (Asia/Taipei), commit d9c843b: CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51838447400
+  on exact commit d9c843b59e222e611c765273d15d7188c08d554b:
+  completed success, 9/9. Fresh local clone of that commit:
+  skill-copy cmp identical, demo messy exit 1 / clean exit 0
+  (20 checks), release zip listing is exactly the 19-file
+  allowlist above with gridgumshoe_precommit.py mode
+  100755. Local suite 191 tests OK. Gitleaks 8.30.1 full
+  history scan (30 commits): no leaks found. Covers
+  d9c843b only; any later commit needs its own exact CI +
+  fresh-clone entry before tagging. Commit identities are
+  noreply-only, with one recorded exemption: Dependabot
+  bot commits carry its noreply identity
+  (dependabot[bot] / noreply@github.com), which is not a
+  personal address.
 - 2026-12-26 (Asia/Taipei), commit e85eea6: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51823491691
   on exact commit e85eea6262a5fd95befa183963694071f3776e99:

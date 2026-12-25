@@ -60,7 +60,8 @@ TOTAL_LABEL = re.compile(
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:amount\s+total|line\s+total|share\s+total|extended\s+price|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable))?"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|"
+    r"USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|NTD|RMB))?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     # Chinese labels must be the whole label (optionally with
     # 金額/數/值, a parenthetical, or a colon): 小計畫 (a small
@@ -297,6 +298,7 @@ _OPENING_LABEL = re.compile(
     r"預付費用|预付费用|會員人數|員工人數|用戶數|客戶數|"
     r"訂閱數|淨利|利潤|利润|會員數|会员数|訂單數|订单数|"
     r"訂單|订单|股東權益|股东权益)?)"
+    r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
     r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$",
     re.IGNORECASE)
 _REMAINING_BUDGET = re.compile(
@@ -401,6 +403,9 @@ def _expense_deducts(total_text, row_text) -> bool:
     # closing-outflow vocabulary below would deduct).
     if _is_opening_label(row_text.strip()):
         return False
+    if re.search(r"dividends?\s+(?:received|income)|"
+                 r"股利收入|股息收入", row_text, re.IGNORECASE):
+        return False  # received, not paid out
     # A contra account deducts from its gross asset, but not
     # from itself: 期末累計折舊 = 期初累計折舊 + 本期折舊,
     # and a 流出合計 sums its 流出 lines.
@@ -547,8 +552,9 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"retired|shipped|paid\s+out|payouts?|"
             r"settlements?|expired|expirations?|forfeited|"
             r"refunds?|chargebacks?|matured|exercised|"
+            r"disbursements?|separations?|"
             r"withdrawn|spent)(?![a-z])|"
-            r"退休|付款|售出|退貨|退款|結清|清償|償付|支付|"
+            r"退休|付款|售出|退貨|退款|結清|清償|償付|支付|辭職|資遣|"
             r"領取|提領|出清|核退",
             row_text, re.IGNORECASE):
         return True
@@ -724,6 +730,20 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
     if re.search(r"refunds?\s+received|received\s+refunds?|"
                  r"收到退款|退款收到", text, re.I):
         return False  # a refund received is an inflow
+    if re.search(r"dividends?\s+(?:received|income)|"
+                 r"股利收入|股息收入", text, re.I):
+        return False  # dividends received are income, not paid
+    if total_text and _is_closing_label(total_text) and \
+            re.search(
+                r"^(?:credits?|payments?\s+received|"
+                r"received\s+payments?|interest\s+"
+                r"(?:received|earned)|deposits?)$|貸方|存入|"
+                r"收到付款|收款",
+                text.strip(), re.IGNORECASE):
+        # Bank credits / payments received add to a closing
+        # balance (row and column alike); under an invoice
+        # Balance they still deduct, so this is closing-only.
+        return False
     if re.search(r"shrinkage|盤虧", text, re.I) and \
             not contextual_ok:
         # Shrinkage deducts from a balance/inventory, but as an

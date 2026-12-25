@@ -3740,7 +3740,8 @@ class AbcRound4_20261226(unittest.TestCase):
                      "Resignations", "Terminations",
                      "Resolved", "Closed", "完成",
                      "Retirements", "Shipped", "Paid out",
-                     "退休", "付款", "售出"):
+                     "退休", "付款", "售出", "Disbursements",
+                     "Separations", "辭職", "資遣"):
             text = ("Item,Amount\nOpening headcount,100\n"
                     f"Hires,20\n{word},15\n"
                     "Ending headcount,105\n")
@@ -3781,6 +3782,26 @@ class AbcRound4_20261226(unittest.TestCase):
             "lnk": 'HYPERLINK("https://example.com","x")'}
         self.assertIn("external-link",
                       {c for c, _ in codes(cs.check([sh]))})
+        for word in ("Payment received",
+                     "Dividends received", "股利收入"):
+            self.assert_clean(
+                "Item,Amount\nOpening balance,100\n"
+                f"{word},20\nFees,15\nClosing balance,105\n")
+        # Payment received still deducts under invoice Balance.
+        self.assert_clean(
+            "Item,Amount\nSubtotal,100\n"
+            "Payment received,40\nBalance,60\n")
+        self.assert_clean(
+            "Opening balance,Credits,Fees,Closing balance\n"
+            "100,50,30,120\n")
+        self.assert_flags(
+            "Opening balance,Credits,Fees,Closing balance\n"
+            "100,50,30,80\n")
+        self.assert_flags(
+            "Item,Amount\nOpening balance USD,100\n"
+            "Deposits,50\nClosing balance USD,999\n")
+        self.assert_flags("a,b,Amount Total USD\n10,20,999\n")
+        self.assert_clean("a,b,Amount Total USD\n10,20,30\n")
         # Wrapper canonicalisation cannot bypass JSON guard.
         import gridgumshoe_precommit as wrapper
         for argv in (["--format", "JSON", "examples/clean.csv",
