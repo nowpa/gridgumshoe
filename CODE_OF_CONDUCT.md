@@ -1,9 +1,10 @@
 # Code of conduct
 
 GridGumshoe is a small tool with a simple expectation: be decent
-to the people here. Everyone who opens an issue, sends a pull
-request, or joins a discussion about this project is expected to
-follow it; see also [CONTRIBUTING.md](CONTRIBUTING.md) and
+to the people here. Everyone who opens an issue or sends a pull
+request in this project is expected to follow it (Discussions
+are not enabled; issues and pull requests are the public
+surfaces); see also [CONTRIBUTING.md](CONTRIBUTING.md) and
 [SUPPORT.md](SUPPORT.md).
 
 - Discuss the spreadsheet, the check, and the evidence — not the

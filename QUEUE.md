@@ -31,17 +31,38 @@ in `.gitattributes`, along with `tests/`, `.github/` and
 - [ ] OpenSSF Scorecard: prepare (pinned actions, branch
   protection, security policy already align); run and badge
   only after going public, with the score verified then.
-- [ ] Profile pin: after publication, ask nowpa whether to
-      pin GridGumshoe on the profile; do not pin or push
-      profile changes without that decision.
+- [ ] Profile pin: after publication, remind nowpa to pin
+      GridGumshoe as the 5th profile pin manually (the API
+      cannot pin), then verify via GraphQL; do not push
+      profile changes without nowpa's go-ahead.
 - [ ] Profile README/badges: prepare the GridGumshoe entry
   text after publication; do not push profile changes
   without nowpa's go-ahead.
-- [ ] Weighted-average rate rows and `Closing balance` /
-  期末餘額 / `Total days` labels: disclosed as not verified
-  in README limitations; revisit with real-world samples.
-  (Bare `Balance` is a total label; closing balance is not,
-  because it needs an opening balance.)
+- [ ] Weighted-average and closing labels, current truth
+  (matches README/CHANGELOG/skill): a 加權平均/
+  weighted-average row or column header is verified
+  exactly as sum(qty*price)/sum(qty) over its own segment
+  when qty/price columns are identifiable (any candidate
+  pairing may reconcile), otherwise bounded-range only,
+  single part included. `Closing balance` / 期末餘額
+  (and 期末庫存/結存/ending inventory, remaining budget
+  with a budget anchor) reconcile only with a same-kind
+  opening anchor in the label column of the same block;
+  prose never anchors or closes; without one they are
+  disclosed non-labels. `Total days` is a disclosed
+  non-label. Revisit with real-world samples.
+- [x] Dash naming decision (2026-12-26): product/repo/
+  file `gridgumshoe` (one word), bundled skill
+  `grid-gumshoe` (hyphenated skill-name convention).
+  Both intentional; do not rename either.
+- [ ] GitHub Action Marketplace listing: `action.yml`
+      (composite, inputs file/format/fail-on/
+      python-executable, output exit-code, branding) is
+      prepared; listing publishes only with the public
+      release. OpenSSF Scorecard: run/badge only after
+      going public (private run would not publish a score);
+      SHA-pinned actions, read-only token and branch
+      protection plan already align.
 - [ ] Real screenshot/GIF for the README: deferred until
   after first release (social preview PNG exists with alt
   text); record the deferral, do not fake a screenshot.
@@ -69,12 +90,26 @@ python3 -m unittest discover -s tests  # all pass
 python3 gridgumshoe.py examples/messy.csv; echo $?  # 1
 python3 gridgumshoe.py examples/clean.csv; echo $?  # 0
 cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py
-git archive --format=zip --prefix=gridgumshoe-0.1.0/ HEAD --output=/tmp/gg.zip && unzip -l /tmp/gg.zip  # no QUEUE/tests/.github/docs
+git archive --format=zip --prefix=gridgumshoe-0.1.0/ HEAD --output=/tmp/gg.zip && unzip -l /tmp/gg.zip  # allowlist below, not just denylist
+# Zip allowlist (exact user-facing surface; anything else
+# in the listing fails the gate): gridgumshoe.py,
+# gridgumshoe_precommit.py (100755), action.yml,
+# .pre-commit-hooks.yaml, README.md, README.zh-TW.md,
+# CHANGELOG.md, LICENSE, CITATION.cff, SECURITY.md,
+# SUPPORT.md, CODE_OF_CONDUCT.md, CONTRIBUTING.md,
+# ACCESSIBILITY.md, security.txt, examples/clean.csv,
+# examples/messy.csv, skills/grid-gumshoe/SKILL.md,
+# skills/grid-gumshoe/gridgumshoe.py
+git ls-files -s gridgumshoe_precommit.py  # must be 100755
 gh label list --repo nowpa/gridgumshoe --limit 50  # 17 labels
 gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git rev-parse HEAD)  # exact SHA, CI 9/9
 ```
 
-Dry-run ledger: each pre-tag rehearsal records date
+Dry-run ledger (entries below cover only the named old
+commits — 151 tests at e85eea6 — and do NOT cover the
+current working tree or any later commit; the freeze
+commit needs its own entry): each pre-tag rehearsal
+records date
 (Asia/Taipei), commit SHA, CI run URL and fresh-clone
 result here.
 - 2026-12-26 (Asia/Taipei), commit e85eea6: CI run
@@ -140,6 +175,32 @@ result here.
       (Asia/Taipei calendar date). Refresh the competitor
       table and promotion baseline on the assigned date
       before freezing; star counts are dated evidence.
+      Grep out staging wording that expires on publication
+      (`private staging`, `prepared but`, `still private`,
+      `while private`, `waived pre-publication`,
+      `no private conduct-report inbox yet`, `Unreleased`)
+      from README.md, README.zh-TW.md, SECURITY.md,
+      CONTRIBUTING.md, CODE_OF_CONDUCT.md, SUPPORT.md,
+      CHANGELOG.md, CITATION.cff, docs/, skills/ and
+      .github/ISSUE_TEMPLATE/ (QUEUE.md itself is
+      export-ignored and exempt), and verify PyPI/npm name
+      availability, recording the evidence (pre-check
+      2026-12-26 Asia/Taipei: PyPI gridgumshoe and
+      grid-gumshoe both 404, npm gridgumshoe and
+      grid-gumshoe both 404; re-verify on the freeze date,
+      names can be taken meanwhile). Confirm the
+      release zip listing includes action.yml,
+      .pre-commit-hooks.yaml and gridgumshoe_precommit.py
+      (executable bit set) and excludes QUEUE.md/tests/
+      .github/docs, and assert the zip listing equals the
+      allowlist above exactly (denylist alone is not
+      evidence); confirm CI action self-test (Linux +
+      Windows, exit-code 0/1) and pre-commit direct-entry
+      self-test (files regex, executable bit, .xlsx) ran
+      on the freeze commit. Order: Dependabot merges →
+      freeze edits → push freeze commit → exact-commit CI
+      9/9 while private → fresh-clone + gitleaks + zip
+      allowlist on that commit → only then go public.
 - [ ] Push the freeze commit; CI green 9/9 on that exact
       commit while still private (cancelled/queued does not
       count); dependency-review is the only expected
@@ -154,14 +215,15 @@ result here.
       result here; no findings expected) plus
       `git log --format='%ae %ce' | sort -u` noreply-only.
       No secrets/personal data in history.
-- [ ] Labels synced from `.github/labels.yml` (17 labels:
+- [x] Labels synced from `.github/labels.yml` (17 labels:
       bug, enhancement, question, documentation,
       accessibility, security, conduct, needs-triage,
       false-positive, false-negative, good first issue,
       help wanted, duplicate, invalid, wontfix,
-      dependencies, github-actions) — verify against the
-      remote with `gh label list` at publish time.
-- [ ] Description set ("A detective for your spreadsheets:
+      dependencies, github-actions) — verified against the
+      remote with `gh label list` 2026-12-26 (17 labels);
+      re-verify at publish time.
+- [x] Description set ("A detective for your spreadsheets:
       catches totals that don't add up, formula errors,
       circular/broken references, magic numbers, and hidden
       rows in SUMs. One Python file, zero dependencies, no
@@ -170,9 +232,9 @@ result here.
       lint, open-source, python, spreadsheet, xlsx,
       zero-dependencies), homepage is https://github.com/nowpa/gridgumshoe/releases (accept the brief empty window before the first
       release exists; verify it resolves after tagging).
-- [ ] Social preview PNG ready: `docs/social-preview.png`
+- [x] Social preview PNG ready: `docs/social-preview.png`
       (1280×640) with alt text in `docs/social-preview.md`.
-- [ ] Discussions decision recorded: leave Discussions,
+- [x] Discussions decision recorded: leave Discussions,
       Wiki and Projects off (no empty surfaces); revisit
       when users arrive. No FUNDING file.
 - [ ] Exit-code/JSON contract re-checked against README:
@@ -183,6 +245,11 @@ result here.
 ### Go public, then immediately apply settings
 
 - [ ] Make the repo public.
+- [ ] Private vulnerability reporting on FIRST after going
+      public (SECURITY.md/security.txt link to it; while
+      private the link 404s — do not announce before PVR is
+      live), then unauthenticated clone + link scan of
+      README/SECURITY/security.txt/homepage.
 - [ ] Branch protection on `main`: require pull requests,
       required status checks (strict, up-to-date branches)
       with exactly these names — `test (ubuntu-24.04, 3.9)`,
@@ -201,18 +268,28 @@ result here.
       resolution, block force-pushes and deletions. Do not
       require code-owner review approval while CODEOWNERS is
       solely `@nowpa` (self-approval deadlock); require PRs
-      without mandatory approval, admin enforcement on.
-- [ ] Tag ruleset for `v*`: restrict creation to the
-      maintainer, no bypass actors.
-- [ ] Secret scanning + push protection on, including
-      validity checks and non-provider patterns where
-      available.
-- [ ] Private vulnerability reporting on FIRST after going
-      public (SECURITY.md/security.txt link to it; while
-      private the link 404s — do not announce before PVR is
-      live), then unauthenticated clone + link scan of
-      README/SECURITY/security.txt/homepage.
-- [ ] CodeQL default setup on (or record why deferred).
+      without mandatory approval. Admin enforcement stays
+      OFF deliberately (memory PDF): enforcing it would
+      block the maintainer's direct push/release path for
+      a one-person repo; record, do not enable.
+- [ ] Tag ruleset for `v*`: restrict creation, update and
+      deletion to the maintainer, no bypass actors. Tagging
+      is a manual gate: every box above checked first.
+- [ ] Contingency: if a post-public fix is needed before
+      tagging, land it by PR, re-run exact-commit CI 9/9,
+      re-freeze CHANGELOG/CITATION, and restart this list;
+      if the empty window exceeds one sitting or a setting
+      cannot be applied, stop, record why, and ask nowpa
+      before announcing (returning to private is a nowpa
+      decision; it forfeits stars/watchers).
+- [ ] Secret scanning + push protection on. Validity
+      checks and non-provider patterns stay OFF: they are
+      paid features not enabled for this account (memory
+      PDF); record the reason, do not claim them.
+- [ ] CodeQL default setup on (or record why deferred);
+      a high/critical CodeQL alert blocks tagging until
+      fixed or dismissed with reason. Secret scanning does
+      not replace the gitleaks history scan above.
 - [ ] Dependabot alerts and security updates: already on
       (verified live 2026-12-26, including automated
       security fixes) — verify only after going public.
@@ -229,7 +306,7 @@ result here.
 - [ ] Empty-window handling: between going public and
       tagging, the repo has no release and the homepage
       link is empty. Keep the window short (same sitting),
-      apply settings in the order above, and verify each
+      apply settings in the order above (PVR first), and verify each
       with its settings page or `gh api` before tagging.
 
 ### Tag and verify

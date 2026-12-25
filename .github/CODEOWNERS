@@ -6,3 +6,8 @@
 /SECURITY.md @nowpa
 /gridgumshoe.py @nowpa
 /skills/ @nowpa
+/action.yml @nowpa
+/.pre-commit-hooks.yaml @nowpa
+/gridgumshoe_precommit.py @nowpa
+/security.txt @nowpa
+/CITATION.cff @nowpa

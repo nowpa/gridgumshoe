@@ -35,7 +35,7 @@ python3 gridgumshoe.py examples/messy.csv
 |---|---|---|---|---|
 | error | messy | B6 | `broken-reference` | formula references a deleted cell/range: =#REF!+1 |
 | error | messy | B7 | `formula-error` | cell contains error value #DIV/0! |
-| error | messy | C4 | `total-mismatch` | labelled total is 999 but the 2 numbers above add up to 50 |
+| error | messy | D4 | `total-mismatch` | labelled total is 999 but the 2 numbers above add up to 400 |
 | warning | messy | B5 | `hardcoded-in-formula` | formula hard-codes number(s) 0.9, 50: =B2*0.9+50 — put the value in a cell so it can be audited and changed in one place |
 ```
 
@@ -46,7 +46,7 @@ unreadable input still exits `2`), `0`
 when clean, and `2` on unreadable input or bad arguments
 (including a file with no cells, so nothing was actually checked) — drop it in CI or a pre-commit hook to keep bad
 spreadsheets out of your repo. `examples/clean.csv` exits `0` with
-`No problems found. ✅ (20 checks across 1 sheet(s), 12 cell(s))`.
+`No problems found. ✅ (20 checks across 1 sheet(s), 15 cell(s))`.
 
 ## Usage
 
@@ -67,10 +67,10 @@ messy example produces four findings):
   "error": null,
   "findings": [
     {"severity": "error", "code": "total-mismatch",
-     "sheet": "messy", "cell": "C4",
-     "message": "labelled total is 999 but the 2 numbers above add up to 50"}
+     "sheet": "messy", "cell": "D4",
+     "message": "labelled total is 999 but the 2 numbers above add up to 400"}
   ],
-  "summary": {"sheets": 1, "cells": 18, "errors": 3, "warnings": 1}
+  "summary": {"sheets": 1, "cells": 21, "errors": 3, "warnings": 1}
 }
 ```
 
@@ -139,20 +139,20 @@ cannot exhaust memory.
 
 ## How it compares
 
-Honest version, checked 2026-12-25. Feature rows summarise
+Honest version, checked 2026-12-26. Feature rows summarise
 each project's own README on that date; a feature not listed
 there is "not listed", not proof of absence. Star counts move;
 the shape of each tool is what matters.
 
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
-| Stars (2026-12-25) | new | 15 | 0 |
+| Stars (2026-12-26) | new | 15 | 0 |
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
-| Extras | Big5/UTF-16 CSV, decimal commas, money formats | Release archives with SHA-256 checksums | Rule selection, JSON findings |
+| Extras | Big5/UTF-16 CSV, decimal commas, money formats | SARIF 2.1.0, HTML report, annotated workbook, seeded-defect benchmark (self-reported by that project: 2,729 workbooks, 278/314 assessable findings useful (88.5%), 77% recall on injected faults; not independently reproduced here), release archives with SHA-256 | Rule selection, JSON/Markdown findings, MCP server (SARIF on roadmap) |
 
 Pick spreadsheet-auditor for a deep financial-model audit,
 formulint for formula-pattern linting inside Excel workbooks, and
@@ -160,11 +160,62 @@ GridGumshoe when you want a zero-dependency tripwire that
 runs anywhere Python does and fails CI, with Big5/UTF-16 CSV
 decoding and decimal-comma handling.
 
+## Use it as a GitHub Action or pre-commit hook
+
+`action.yml` is a composite action (Marketplace listing is
+prepared but only published with the public release). CI
+self-tests it on Linux, Windows and macOS, including the
+`exit-code` output on a failing step, and runs the
+pre-commit entry directly (executable bit, `files` regex
+matching `.csv`/`.xlsx`/`.xlsm`, multiple files) — the
+evidence is the CI run on the exact commit, recorded in
+QUEUE.md at freeze:
+
+```yaml
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  - id: gridgumshoe
+    uses: nowpa/gridgumshoe@v0.1.0
+    with:
+      file: budget.xlsx
+      format: markdown
+      fail-on: warning
+      # python-executable: python3
+  - if: always()
+    run: echo "exit-code=${{ steps.gridgumshoe.outputs.exit-code }}"
+```
+
+It exposes an `exit-code` output and fails the step on the
+same 0/1/2 contract as the CLI. On Windows runners without
+`python3`, the default falls back to `python`.
+
+`.pre-commit-hooks.yaml` provides the pre-commit hook
+(matching by `files` regex, because identify has no
+`xlsx`/`xlsm` tag); its entry (`gridgumshoe_precommit.py`,
+executable) checks every staged spreadsheet pre-commit
+passes it, one file at a time. Unknown options exit `2`,
+and `--format json` with several files exits `2` rather
+than concatenating per-file JSON objects into one
+unparseable document:
+
+```yaml
+repos:
+  - repo: https://github.com/nowpa/gridgumshoe
+    rev: v0.1.0
+    hooks:
+      - id: gridgumshoe
+        # args: [--fail-on, warning]  # default: error
+```
+
 ## Use it as an agent skill
 
 `skills/grid-gumshoe/SKILL.md` wraps the CLI for AI coding agents,
 so an agent can health-check a spreadsheet before trusting its
-numbers.
+numbers. Naming decision (recorded 2026-12-26): the product,
+repo and file are `gridgumshoe` (one word); the bundled skill
+is `grid-gumshoe` (hyphenated, the skill-name convention).
+Both spellings are intentional and neither is a typo to
+"fix" — renaming either would break installed copies.
 
 ## Known limitations
 
@@ -186,11 +237,42 @@ Honest list, not fine print:
   金額／數／值， a parenthetical, brackets, or a colon; every
   branch is anchored). Prose that merely starts with those
   words (`Total items shipped…`, 小計畫， 應付金額說明） is not
-  a label. Other label wordings may be missed — notably
-  `Closing balance` / 期末餘額 (which needs an opening
-  balance the checker cannot see, unlike bare `Balance`)
-  and `Total days` are not total labels, and a
-  weighted-average rate row is not verified.
+  a label. Income-statement labels (`Gross profit`,
+  `Operating income`, `EBIT`/`EBITDA`, `Pretax income`,
+  `Net income`, 營業毛利／營業利益／稅前淨利／本期淨利） are
+  checked as segments (COGS/SG&A/finance costs deduct,
+  EBITDA adds depreciation back, a tax benefit adds).
+  `Closing balance` / `Ending balance` / `Month-end` /
+  期末餘額 (and 期末庫存/結存/ending inventory, 剩餘預算/
+  remaining budget with a budget anchor) are checked only
+  with a same-kind opening anchor in the label column of
+  the same block (a bare `Opening`/`Beginning`/期初 anchor
+  names no kind, so it anchors any closing kind; a named
+  anchor must match the closing kind) — no repeated header, intervening total
+  or blank-row break between anchor and closing, and prose
+  (`Closing remarks`, 去年餘額已結清, 期末會議) never
+  anchors or closes. Without one they are disclosed
+  non-labels, as is `Total days`. KPI totals are verified
+  against their parts, not summed: `Peak` is the maximum,
+  `Total unique`/`Total distinct` must lie between the
+  largest part and their sum, `Cumulative` is the last
+  value, `Median` is the median, and average/ratio metrics
+  (AOV, NPS, revenue per employee) must lie within the
+  parts' range. A total value shifted one column right of
+  its inputs (empty amount column, value over a note
+  column) is checked against the column it shifted from.
+  A weighted-average row or column header over qty/price
+  columns is verified exactly as sum(qty×price)/sum(qty)
+  over its own segment (any candidate qty/price pairing
+  may reconcile when several price columns exist); without
+  identifiable qty and price/rate columns it is verified
+  only within the parts' bounds. In a share column a
+  Tax/Shipping percent is a composition component that
+  adds into the total; in an amount column it is a rate. A running-balance column (Debit/Credit/Balance,
+  金額/餘額) is verified as a chain, and rollforward
+  closings (期末固定資產, Ending headcount/MRR) reconcile
+  opening + additions − outflows when an opening anchor is
+  present.
 - A row-total header (`Total`, `Total Amount USD`, …) must
   be a header-shaped row (at least two text labels); stacked
   tables repeat headers and each governs only its segment.
@@ -264,13 +346,31 @@ Honest list, not fine print:
   columns are percents (5 means 5%, 150 means 150%); stacked
   tables restart at their repeated header. Ambiguous labels
   outside this vocabulary can still false-alarm or pass.
+- Lazy branches: a division by literal zero in the dead
+  branch of `IF`/`CHOOSE`/`IFS`/`SWITCH` (or `IFNA`'s
+  fallback when the first argument succeeds) is not
+  reported, because Excel never evaluates it; latent rot
+  in a dead branch — an undefined name, `#REF!`, an
+  external link, a volatile function — is still reported.
+  Wildcard criteria follow Excel (`~*`/`~?`/`~~` are
+  literals, including in `XLOOKUP` exact mode), and the
+  1900 leap bug (serial 60 = fictitious 1900-02-29) is
+  honoured by `WEEKDAY`/`EDATE`/`EOMONTH`/`DATEDIF`/
+  `NETWORKDAYS`/`WORKDAY`/`VALUE`/`TEXT` and by `DATE`
+  overflow (`DATE(1900,1,60)` is serial 60;
+  `DATE(99,1,1)` is 1999-01-01). `COUNTIF` wildcard
+  criteria match numbers as text (`"5*"` counts 55), as
+  Excel does. A single-part percent KPI total written in
+  percent points (`Margin %` 40%, `Total` 100) is a
+  disclosed non-check: the scale alone cannot convict it. One external
+  cause is reported once, not once per check code.
 - A clean report means none of the 20 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 151 tests
+python3 -m unittest discover -s tests   # 191 tests
 ```
 
 ## Documentation index

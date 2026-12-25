@@ -42,7 +42,13 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
   (plain ranges, defined names, and Excel table columns);
   formula cells without cached values are re-evaluated
   when resolvable and warned as unresolved otherwise; multi-section sheets can false-positive on labelled
-  totals; there is no formula-pattern (drift) analysis yet.
+  totals; income-statement segments (Gross profit/SG&A/
+  Operating income/EBITDA/Net income), KPI totals (Peak,
+  Total unique, Cumulative, Median), closing balances with
+  an opening anchor, shifted totals and IFNA/IFERROR
+  handling are checked as documented in the README
+  limitations; there is no formula-pattern (drift)
+  analysis yet.
   With `--format json`, parse stdout only — the human
   error line is on stderr, and the JSON carries
   `"schema_version": 1`.

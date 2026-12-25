@@ -99,3 +99,230 @@ jobs:
           '3 error(s), 1 warning(s)' in messy.stdout and
           'No problems found' in clean.stdout and
           clean.returncode == 0 else 1)"
+      # The shipped interfaces are self-tested, not just
+      # claimed: the composite action runs on Linux and
+      # Windows (where python3 may be absent and the action
+      # must fall back to python), and the pre-commit entry
+      # must handle the multiple files pre-commit passes.
+      - name: Action self-test (clean)
+        if: matrix.python-version == '3.12'
+        id: action-clean
+        uses: ./
+        with:
+          file: examples/clean.csv
+      - name: Action self-test (messy must fail with exit-code 1)
+        if: matrix.python-version == '3.12'
+        id: action-messy
+        continue-on-error: true
+        uses: ./
+        with:
+          file: examples/messy.csv
+          format: json
+      - name: Action outputs must match the checker contract
+        if: matrix.python-version == '3.12'
+        shell: bash
+        env:
+          CLEAN_CODE: ${{ steps.action-clean.outputs.exit-code }}
+          MESSY_CODE: ${{ steps.action-messy.outputs.exit-code }}
+          MESSY_OUTCOME: ${{ steps.action-messy.outcome }}
+        run: |
+          test "$CLEAN_CODE" = "0"
+          test "$MESSY_OUTCOME" = "failure"
+          test "$MESSY_CODE" = "1"
+      - name: Action self-test (unreadable must exit 2)
+        if: matrix.python-version == '3.12'
+        id: action-unreadable
+        continue-on-error: true
+        uses: ./
+        with:
+          file: examples/does-not-exist.csv
+          format: json
+      - name: Action self-test (fail-on never, python-executable)
+        if: matrix.python-version == '3.12'
+        id: action-never
+        uses: ./
+        with:
+          file: examples/messy.csv
+          fail-on: never
+          python-executable: python
+      - name: Action unreadable/never outputs
+        if: matrix.python-version == '3.12'
+        shell: bash
+        env:
+          UNREADABLE_CODE: ${{ steps.action-unreadable.outputs.exit-code }}
+          UNREADABLE_OUTCOME: ${{ steps.action-unreadable.outcome }}
+          NEVER_CODE: ${{ steps.action-never.outputs.exit-code }}
+        run: |
+          test "$UNREADABLE_OUTCOME" = "failure"
+          test "$UNREADABLE_CODE" = "2"
+          test "$NEVER_CODE" = "0"
+      - name: Pre-commit entry self-test (multiple files)
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: |
+          python - <<'PY'
+          import os, pathlib, re, stat, subprocess, sys
+          import tempfile, zipfile
+          hooks = pathlib.Path(".pre-commit-hooks.yaml").read_text(
+              encoding="utf-8")
+          entry = re.search(r"entry:\s*(\S+)", hooks).group(1)
+          assert entry == "./gridgumshoe_precommit.py", entry
+          # identify has no xlsx/xlsm tag: a type-based
+          # match would never match them. The files regex
+          # must match
+          # exactly the spreadsheet extensions pre-commit
+          # passes (re.search on the filename, as the
+          # framework does).
+          assert "types_or" not in hooks, hooks
+          pattern = re.search(
+              r"files:\s*'([^']+)'", hooks).group(1)
+          for name in ("a.csv", "a.xlsx", "a.xlsm", "A.XLSX",
+                       "dir/budget.Csv"):
+              assert re.search(pattern, name), name
+          for name in ("a.txt", "a.csv.bak", "xlsx", "a.xls"):
+              assert not re.search(pattern, name), name
+          # language: script execs the entry directly: the
+          # executable bit must survive checkout (git mode
+          # 100755), not be masked by running via python.
+          mode = os.stat("gridgumshoe_precommit.py").st_mode
+          assert mode & stat.S_IXUSR, oct(mode)
+          action = pathlib.Path("action.yml").read_text(
+              encoding="utf-8")
+          desc = re.search(
+              r'description: "([\s\S]*?)"', action).group(1)
+          # GitHub Marketplace caps the description at 125.
+          assert len(desc) <= 125, len(desc)
+          both = subprocess.run(
+              ["./gridgumshoe_precommit.py",
+               "--fail-on", "error", "examples/clean.csv",
+               "examples/messy.csv"],
+              capture_output=True, text=True)
+          clean = subprocess.run(
+              ["./gridgumshoe_precommit.py",
+               "--fail-on", "error", "examples/clean.csv",
+               "examples/clean.csv"],
+              capture_output=True, text=True)
+          # A real .xlsx through the entry, as pre-commit
+          # would pass it once the files regex matches.
+          with tempfile.TemporaryDirectory() as d:
+              xlsx = pathlib.Path(d) / "book.xlsx"
+              with zipfile.ZipFile(xlsx, "w") as z:
+                  z.writestr(
+                      "xl/workbook.xml",
+                      '<workbook xmlns:r="http://schemas.'
+                      'openxmlformats.org/officeDocument/'
+                      '2006/relationships"><sheets>'
+                      '<sheet name="Data" sheetId="1" '
+                      'r:id="rId1"/></sheets></workbook>')
+                  z.writestr(
+                      "xl/_rels/workbook.xml.rels",
+                      '<Relationships xmlns="http://schemas.'
+                      'openxmlformats.org/package/2006/'
+                      'relationships"><Relationship '
+                      'Id="rId1" Target="worksheets/'
+                      'sheet1.xml"/></Relationships>')
+                  z.writestr(
+                      "xl/worksheets/sheet1.xml",
+                      "<worksheet><sheetData><row r=\"1\">"
+                      '<c r="A1"><v>10</v></c></row>'
+                      "</sheetData></worksheet>")
+              book = subprocess.run(
+                  ["./gridgumshoe_precommit.py",
+                   "--fail-on", "error", str(xlsx)],
+                  capture_output=True, text=True)
+          # Wrapper contract: unknown option, multi-file
+          # JSON in any spelling (case/abbreviation), and
+          # unreadable input all exit 2; single-file JSON
+          # parses and carries schema_version 1; a messy
+          # .xlsx exits 1.
+          import json as _json
+          def _run(*argv):
+              return subprocess.run(
+                  ["./gridgumshoe_precommit.py", *argv],
+                  capture_output=True, text=True)
+          assert _run("--bogus",
+                      "examples/clean.csv").returncode == 2
+          for _spelling in (("--format", "JSON"),
+                            ("--form", "json"),
+                            ("--format=json",)):
+              _r = _run(*_spelling, "examples/clean.csv",
+                        "examples/messy.csv")
+              assert _r.returncode == 2, (_spelling, _r.stdout)
+              assert _r.stdout == "", _r.stdout
+          assert _run("examples/nope.csv").returncode == 2
+          _one = _run("--format", "JSON",
+                      "examples/messy.csv")
+          assert _one.returncode == 1
+          _doc = _json.loads(_one.stdout)
+          assert _doc["schema_version"] == 1
+          assert _doc["summary"]["errors"] == 3
+          with tempfile.TemporaryDirectory() as d:
+              messy_xlsx = pathlib.Path(d) / "messy book.xlsx"
+              with zipfile.ZipFile(messy_xlsx, "w") as z:
+                  z.writestr(
+                      "xl/workbook.xml",
+                      '<workbook xmlns:r="http://schemas.'
+                      'openxmlformats.org/officeDocument/'
+                      '2006/relationships"><sheets>'
+                      '<sheet name="Data" sheetId="1" '
+                      'r:id="rId1"/></sheets></workbook>')
+                  z.writestr(
+                      "xl/_rels/workbook.xml.rels",
+                      '<Relationships xmlns="http://schemas.'
+                      'openxmlformats.org/package/2006/'
+                      'relationships"><Relationship '
+                      'Id="rId1" Target="worksheets/'
+                      'sheet1.xml"/></Relationships>')
+                  z.writestr(
+                      "xl/worksheets/sheet1.xml",
+                      "<worksheet><sheetData>"
+                      '<row r="1"><c r="A1" t="inlineStr">'
+                      "<is><t>item</t></is></c>"
+                      '<c r="B1"><v>1</v></c></row>'
+                      '<row r="2"><c r="A2" t="inlineStr">'
+                      "<is><t>Total</t></is></c>"
+                      '<c r="B2"><v>99</v></c></row>'
+                      "</sheetData></worksheet>")
+              assert _run(str(messy_xlsx)).returncode == 1
+          print(both.stdout)
+          sys.exit(0 if both.returncode == 1
+                   and clean.returncode == 0
+                   and book.returncode == 0 else 1)
+          PY
+      - name: Release zip allowlist (exact, mechanical)
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: |
+          python - <<'PY'
+          import subprocess, sys, tempfile, zipfile, pathlib
+          expected = {
+              "gridgumshoe.py", "gridgumshoe_precommit.py",
+              "action.yml", ".pre-commit-hooks.yaml",
+              "README.md", "README.zh-TW.md", "CHANGELOG.md",
+              "LICENSE", "CITATION.cff", "SECURITY.md",
+              "SUPPORT.md", "CODE_OF_CONDUCT.md",
+              "CONTRIBUTING.md", "ACCESSIBILITY.md",
+              "security.txt", "examples/clean.csv",
+              "examples/messy.csv",
+              "skills/grid-gumshoe/SKILL.md",
+              "skills/grid-gumshoe/gridgumshoe.py"}
+          with tempfile.TemporaryDirectory() as d:
+              out = str(pathlib.Path(d) / "gg.zip")
+              subprocess.check_call(
+                  ["git", "archive", "--format=zip",
+                   "--prefix=gridgumshoe-0.1.0/",
+                   f"--output={out}", "HEAD"])
+              with zipfile.ZipFile(out) as z:
+                  names = {n.removeprefix("gridgumshoe-0.1.0/")
+                           for n in z.namelist()
+                           if not n.endswith("/")}
+                  mode = z.getinfo(
+                      "gridgumshoe-0.1.0/"
+                      "gridgumshoe_precommit.py"
+                  ).external_attr >> 16
+          if names != expected:
+              sys.exit(f"zip allowlist drift: "
+                       f"extra={sorted(names - expected)} "
+                       f"missing={sorted(expected - names)}")
+          if mode != 0o100755:
+              sys.exit(f"wrapper zip mode {oct(mode)} != 100755")
+          print(f"zip allowlist OK: {len(names)} files")
+          PY

@@ -1758,7 +1758,8 @@ class ProbeRound20261226(unittest.TestCase):
                       "Total.", "【總計】"]:
             self.assert_flags(f"item,amt\na,100\n{label},999\n")
             self.assert_clean(f"item,amt\na,100\n{label},100\n")
-        # Closing balance / 期末餘額 is a disclosed non-label.
+        # Closing balance without an opening anchor is a
+        # disclosed non-label (with one it reconciles).
         self.assert_clean("item,amt\na,100\n期末餘額,999\n")
         self.assert_flags("item,amt\na,+2+2\n", "formula-injection")
         self.assert_clean("item,amt\na,-5\nTotal,-5\n")
@@ -2347,7 +2348,7 @@ class DirectionModel20261226(unittest.TestCase):
         self.assertIn("unresolved-reference",
                       {c for c, _ in codes(f)})
 
-    def test_cf_dv_table_filter(self):
+    def test_cf_and_dv_broken_formulas(self):
         styles = ('<styleSheet><dxfs count="1"><dxf><font>'
                   '<color rgb="FFFFFFFF"/></font></dxf></dxfs>'
                   '</styleSheet>')
@@ -2382,3 +2383,1411 @@ class DirectionModel20261226(unittest.TestCase):
                 z.writestr("xl/styles.xml", styles)
             f = cs.check(cs.load(p))
         self.assertIn("unread-content", {c for c, _ in codes(f)})
+
+
+class ClosingProbe20261226(unittest.TestCase):
+    """A/B/C closing round: shifted totals, income-statement
+    segments, closing/KPI labels, headerRowCount, CF/DV,
+    duplicates, IFNA/deadline. Must-flag paired with clean."""
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        findings = self.run_csv(text)
+        self.assertEqual({c for c, _ in codes(findings)},
+                         {code}, text)
+
+    def xlsx_parts(self, parts):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                for name, body in parts.items():
+                    z.writestr(name, body)
+            return cs.check(cs.load(p))
+
+    def book(self, sheet, wb_extra="", extra=None):
+        parts = {
+            "xl/workbook.xml":
+                '<workbook xmlns:r="http://schemas.'
+                'openxmlformats.org/officeDocument/2006/'
+                'relationships"><sheets><sheet name="Data" '
+                'sheetId="1" r:id="rId1"/></sheets>'
+                + wb_extra + '</workbook>',
+            "xl/_rels/workbook.xml.rels":
+                '<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships"><Relationship Id="rId1" '
+                'Target="worksheets/sheet1.xml"/>'
+                '</Relationships>',
+            "xl/worksheets/sheet1.xml": sheet}
+        if extra:
+            parts.update(extra)
+        return self.xlsx_parts(parts)
+
+    def test_shifted_total_one_column_right(self):
+        # Single table, column orientation.
+        self.assert_flags(
+            "Item,Amount,Note\nA,100,x\nB,200,y\nTotal,,999\n")
+        self.assert_clean(
+            "Item,Amount,Note\nA,100,x\nB,200,y\nTotal,,300\n")
+        # Stacked tables: the segment restarts at the header.
+        self.assert_flags(
+            "Item,Amount,Note\nA,100,x\nTotal,100,\n"
+            "Item,Amount,Note\nB,200,y\nC,50,z\nTotal,,999\n")
+        self.assert_clean(
+            "Item,Amount,Note\nA,100,x\nTotal,100,\n"
+            "Item,Amount,Note\nB,200,y\nC,50,z\nTotal,,250\n")
+        # Row orientation, and a filled Total column is not
+        # a shift (the note number is not a total).
+        self.assert_flags("A,B,Total,Note\n1,2,,99\n")
+        self.assert_clean("A,B,Total,Note\n1,2,,3\n")
+        self.assert_clean("A,B,Total,Note\n1,2,3,99\n")
+        self.assert_clean(
+            "Item,Amount,Year\nA,100,2023\nB,200,2024\n"
+            "Total,300,2024\n")
+
+    def test_income_statement_segments(self):
+        col = ("Item,Amount\nRevenue,1000\nCOGS,400\n"
+               "Gross profit,600\nSG&A,200\n"
+               "Operating income,400\nTax,80\nNet income,320\n")
+        row = ("Revenue,COGS,Gross profit,SG&A,"
+               "Operating income,Tax,Net income\n"
+               "1000,400,600,200,400,80,320\n")
+        self.assert_clean(col)
+        self.assert_clean(row)
+        self.assert_flags(col.replace(
+            "Operating income,400", "Operating income,999"))
+        self.assert_flags(row.replace(
+            "200,400,80", "200,999,80"))
+        self.assert_flags(col.replace(
+            "Net income,320", "Net income,480"))
+        # Chinese segment labels, both orientations.
+        zh_col = ("項目,金額\n營業收入,1000\n營業成本,400\n"
+                  "營業毛利,600\n營業費用,200\n營業利益,400\n"
+                  "所得稅費用,80\n本期淨利,320\n")
+        zh_row = ("營業收入,營業成本,營業毛利,營業費用,"
+                  "營業利益,所得稅費用,本期淨利\n"
+                  "1000,400,600,200,400,80,320\n")
+        self.assert_clean(zh_col)
+        self.assert_clean(zh_row)
+        self.assert_flags(zh_col.replace("本期淨利,320",
+                                         "本期淨利,999"))
+        self.assert_flags(zh_row.replace(",320\n", ",999\n"))
+        # SG&A and tax still add outside an income statement.
+        self.assert_clean("Item,Amount\nRent,100\nSG&A,200\n"
+                          "Total,300\n")
+        self.assert_flags("Item,Amount\nRent,100\nSG&A,200\n"
+                          "Total,999\n")
+        self.assert_clean("Item,Amount\nSubtotal,100\nTax,5\n"
+                          "Total,105\n")
+
+    def test_closing_and_kpi_labels(self):
+        # Closing with an opening anchor reconciles; without
+        # one it remains a disclosed non-label.
+        self.assert_clean(
+            "Item,Amount\nOpening balance,100\nDeposits,50\n"
+            "Withdrawals,30\nClosing balance,120\n")
+        self.assert_flags(
+            "Item,Amount\nOpening balance,100\nDeposits,50\n"
+            "Withdrawals,30\nClosing balance,999\n")
+        self.assert_clean(
+            "項目,金額\n期初餘額,100\n存入,50\n提款,30\n"
+            "期末餘額,120\n")
+        self.assert_flags(
+            "項目,金額\n期初餘額,100\n存入,50\n提款,30\n"
+            "期末餘額,999\n")
+        self.assert_clean("item,amt\na,100\n期末餘額,999\n")
+        self.assert_clean(
+            "Opening balance,Deposits,Withdrawals,"
+            "Closing balance\n100,50,30,120\n")
+        self.assert_flags(
+            "Opening balance,Deposits,Withdrawals,"
+            "Closing balance\n100,50,30,999\n")
+        # 期末庫存/結存 keep checking (inventory segment).
+        self.assert_clean(
+            "項目,數量\n期初庫存,100\n進貨,50\n出貨,30\n"
+            "期末庫存,120\n")
+        self.assert_flags(
+            "項目,數量\n期初庫存,100\n進貨,50\n出貨,30\n"
+            "結存,999\n")
+        # KPI: Peak is the maximum; Total unique is bounded.
+        self.assert_clean(
+            "Month,Users\nJan,100\nFeb,200\nPeak,200\n")
+        self.assert_flags(
+            "Month,Users\nJan,100\nFeb,200\nPeak,999\n")
+        self.assert_clean("Jan,Feb,Peak\n100,200,200\n")
+        self.assert_flags("Jan,Feb,Peak\n100,200,999\n")
+        self.assert_clean(
+            "Month,Unique users\nJan,100\nFeb,200\n"
+            "Total unique,250\n")
+        self.assert_flags(
+            "Month,Unique users\nJan,100\nFeb,200\n"
+            "Total unique,999\n")
+        self.assert_flags(
+            "Month,Unique users\nJan,100\nFeb,200\n"
+            "Total unique,50\n")
+        # A person named Max is not a peak label.
+        self.assert_clean("Name,Score\nAnn,10\nMax,20\n")
+
+    def test_header_row_count(self):
+        def table_book(headers, cached):
+            sheet = ('<worksheet><sheetData>'
+                     '<row r="1"><c r="B1"><v>100</v></c>'
+                     '<c r="D1"><f>SUM(Table1[Amount])</f>'
+                     f'<v>{cached}</v></c></row>'
+                     '<row r="2"><c r="B2"><v>200</v></c></row>'
+                     '<row r="3"><c r="B3"><v>50</v></c></row>'
+                     '</sheetData></worksheet>')
+            extra = {
+                "xl/worksheets/_rels/sheet1.xml.rels":
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships"><Relationship Id="rId9" '
+                    'Target="../tables/table1.xml"/>'
+                    '</Relationships>',
+                "xl/tables/table1.xml":
+                    '<table name="Table1" displayName="Table1" '
+                    f'ref="A1:B3" headerRowCount="{headers}">'
+                    '<tableColumns count="2">'
+                    '<tableColumn id="1" name="Item"/>'
+                    '<tableColumn id="2" name="Amount"/>'
+                    '</tableColumns></table>'}
+            return self.book(sheet, extra=extra)
+        # headerRowCount=0: row 1 is data (100+200+50).
+        self.assertEqual(table_book(0, 350), [])
+        f = table_book(0, 250)
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(f)})
+        # Default header row: 200+50.
+        self.assertEqual(table_book(1, 250), [])
+        f = table_book(1, 350)
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(f)})
+
+    def test_cf_dv_and_table_filter_split(self):
+        styles = ('<styleSheet><dxfs count="1"><dxf><font>'
+                  '<color rgb="FFFFFFFF"/></font></dxf></dxfs>'
+                  '</styleSheet>')
+        row = ('<row r="1"><c r="A1"><v>10</v></c></row>')
+        def sheet(extra):
+            return ('<worksheet><sheetData>' + row
+                    + '</sheetData>' + extra + '</worksheet>')
+        # CF: broken formula flags even when not hiding;
+        # a dxfId pointing nowhere is unread, not clean.
+        for extra in (
+                '<conditionalFormatting sqref="A1">'
+                '<cfRule type="expression" priority="1">'
+                '<formula>#REF!&gt;0</formula></cfRule>'
+                '</conditionalFormatting>',
+                '<conditionalFormatting sqref="A1">'
+                '<cfRule type="cellIs" operator="greaterThan" '
+                'dxfId="9"><formula>0</formula></cfRule>'
+                '</conditionalFormatting>'):
+            f = self.book(sheet(extra),
+                          extra={"xl/styles.xml": styles})
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, extra)
+        self.assertEqual(
+            self.book(sheet(
+                '<conditionalFormatting sqref="A1">'
+                '<cfRule type="cellIs" operator="lessThan" '
+                'dxfId="0"><formula>0</formula></cfRule>'
+                '</conditionalFormatting>'),
+                extra={"xl/styles.xml": styles}), [])
+        # DV: a missing sheet inside SUM(...) is broken too.
+        f = self.book(sheet(
+            '<dataValidations><dataValidation type="list" '
+            'sqref="A1"><formula1>SUM(Missing!$A$1:$A$3)'
+            '</formula1></dataValidation></dataValidations>'))
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+        self.assertEqual(
+            self.book(sheet(
+                '<dataValidations><dataValidation type="list" '
+                'sqref="A1"><formula1>Data!$A$1:$A$3'
+                '</formula1></dataValidation>'
+                '</dataValidations>')), [])
+        # Table autoFilter with criteria: SUBTOTAL over the
+        # filtered rows warns; no criteria stays clean.
+        def table_filter(criteria):
+            hidden = ' hidden="1"' if criteria else ''
+            cached = 10 if criteria else 15
+            body = ('<worksheet><sheetData>'
+                    '<row r="1"><c r="A1"><v>10</v></c></row>'
+                    f'<row r="2"{hidden}>'
+                    '<c r="A2"><v>5</v></c></row>'
+                    '<row r="3"><c r="A3">'
+                    f'<f>SUBTOTAL(9,A1:A2)</f><v>{cached}</v>'
+                    '</c></row></sheetData></worksheet>')
+            filt = ('<autoFilter ref="A1:A2">'
+                    + ('<filterColumn colId="0"><filters>'
+                       '<filter val="10"/></filters>'
+                       '</filterColumn>' if criteria else '')
+                    + '</autoFilter>')
+            extra = {
+                "xl/worksheets/_rels/sheet1.xml.rels":
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships"><Relationship Id="rId9" '
+                    'Target="../tables/table1.xml"/>'
+                    '</Relationships>',
+                "xl/tables/table1.xml":
+                    '<table name="Table1" displayName="Table1" '
+                    'ref="A1:A2"><tableColumns count="1">'
+                    '<tableColumn id="1" name="Amount"/>'
+                    '</tableColumns>' + filt + '</table>'}
+            return self.book(body, extra=extra)
+        f = table_filter(True)
+        self.assertIn("unresolved-reference",
+                      {c for c, _ in codes(f)})
+        self.assertEqual(table_filter(False), [])
+
+    def test_duplicate_names_not_silently_overwritten(self):
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>5</v></c>'
+                 '<c r="B1"><f>SUM(Sales)</f><v>5</v></c>'
+                 '</row></sheetData></worksheet>')
+        dup = ('<definedNames>'
+               '<definedName name="Sales">#REF!</definedName>'
+               '<definedName name="Sales">Data!$A$1'
+               '</definedName></definedNames>')
+        with self.assertRaises(ValueError):
+            self.book(sheet, dup)
+        same = ('<definedNames>'
+                '<definedName name="Sales">Data!$A$1'
+                '</definedName>'
+                '<definedName name="Sales">Data!$A$1'
+                '</definedName></definedNames>')
+        self.assertEqual(self.book(sheet, same), [])
+
+    def test_ifna_and_deadline(self):
+        # IFNA catches only #N/A: a division inside it flags,
+        # a lookup miss handled by it stays clean.
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>5</v></c>'
+               '<c r="B1"><f>IFNA(A1/0,0)</f><v>0</v></c>'
+               '</row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn("division-by-zero",
+                      {c for c, _ in codes(f)})
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>5</v></c>'
+               '<c r="B1"><f>IFNA(VLOOKUP(A1,A1:A1,1,FALSE),0)'
+               '</f><v>5</v></c></row></sheetData></worksheet>')
+        self.assertEqual(self.run_xlsx(xml), [])
+        # Deeply nested formulas warn unresolved, never crash.
+        deep = "IFNA(" * 200 + "A1" + ",0)" * 200
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>5</v></c>'
+               f'<c r="B1"><f>{deep}</f><v>5</v></c>'
+               '</row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn("unresolved-reference",
+                      {c for c, _ in codes(f)})
+        # Deadline: an expired budget exits via ValueError
+        # (main maps it to 2), never a partial clean.
+        import time as _time
+        cs._DEADLINE = _time.monotonic() - 1
+        try:
+            with self.assertRaises(ValueError):
+                self.run_csv("item,amt\na,1\nb,2\nTotal,3\n")
+        finally:
+            cs._DEADLINE = None
+        self.assert_clean("item,amt\na,1\nb,2\nTotal,3\n")
+
+
+class KpiAndIncome20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text):
+        findings = self.run_csv(text)
+        self.assertEqual({c for c, _ in codes(findings)},
+                         {"total-mismatch"}, text)
+
+    def test_share_percent_and_kpi_rows_columns(self):
+        self.assert_clean(
+            "Item,Share\nA,40%\nB,60%\nTotal,100%\n")
+        self.assert_flags(
+            "Item,Share\nA,40%\nB,60%\nTotal,90%\n")
+        for label, a, b, clean, bad in [
+                ("Unique users", 100, 80, 150, 999),
+                ("Cumulative signups", 100, 250, 250, 999),
+                ("Average order value", 50, 70, 60, 999),
+                ("Peak concurrent", 100, 200, 200, 999),
+                ("NPS", 40, 60, 50, 999),
+                ("Revenue per employee", 100, 200, 150, 999)]:
+            self.assert_clean(
+                f"Metric,Jan,Feb,Total\n{label},{a},{b},"
+                f"{clean}\n")
+            self.assert_flags(
+                f"Metric,Jan,Feb,Total\n{label},{a},{b},"
+                f"{bad}\n")
+            self.assert_clean(
+                f"Month,{label}\nJan,{a}\nFeb,{b}\n"
+                f"Total,{clean}\n")
+            self.assert_flags(
+                f"Month,{label}\nJan,{a}\nFeb,{b}\n"
+                f"Total,{bad}\n")
+        self.assert_clean(
+            "Metric,Jan,Feb,Mar,Total\n"
+            "Median cycle days,10,20,60,20\n")
+        self.assert_flags(
+            "Metric,Jan,Feb,Mar,Total\n"
+            "Median cycle days,10,20,60,999\n")
+        for label in ["Total (unique)",
+                      "Grand total (deduplicated)",
+                      "Total (median)", "Total (peak)",
+                      "總計（不重複）", "Median total",
+                      "Cumulative total", "Total peak",
+                      "Monthly peak", "最高用戶數", "峰值用戶",
+                      "Total distinct users", "Distinct total",
+                      "不重複用戶總數", "去重用戶數",
+                      "Monthly average", "平均值"]:
+            self.assert_flags(
+                f"Month,Users\nJan,100\nFeb,200\n{label},999\n")
+
+    def test_income_labels_and_direction(self):
+        base = ("Item,Amount\nRevenue,1000\nCOGS,400\n"
+                "Gross profit,600\nSG&A,200\n")
+        for label in ["EBIT", "EBITDA", "Net earnings",
+                      "Profit before tax",
+                      "Earnings before tax",
+                      "Income from operations", "營業損益",
+                      "稅前損益", "本期損益", "綜合損益",
+                      "稅後損益", "息稅前利益"]:
+            self.assert_clean(base + f"{label},400\n")
+            self.assert_flags(base + f"{label},999\n")
+        # EBITDA adds depreciation back; plain Total-first
+        # still checks below, intermediate totals do not.
+        self.assert_clean(
+            "Item,Amount\nOperating income,400\n"
+            "Depreciation,50\nEBITDA,450\n")
+        self.assert_flags(
+            "Item,Amount\nOperating income,400\n"
+            "Depreciation,50\nEBITDA,350\n")
+        self.assert_clean("Item,Amount\nTotal,300\nA,100\n"
+                          "B,200\n")
+        self.assert_flags("Item,Amount\nTotal,999\nA,100\n"
+                          "B,200\n")
+        self.assert_clean(
+            "Item,Amount\nOperating income,400\n"
+            "Finance costs,50\nPretax income,350\n")
+        self.assert_flags(
+            "Item,Amount\nOperating income,400\n"
+            "Finance costs,50\nPretax income,450\n")
+        self.assert_clean(
+            "Item,Amount\nRevenue,1000\nDirect costs,400\n"
+            "Gross profit,600\n")
+        self.assert_flags(
+            "Item,Amount\nRevenue,1000\nDirect costs,400\n"
+            "Gross profit,1400\n")
+        self.assert_clean(
+            "Item,Amount\nPretax income,400\n"
+            "Income tax benefit,80\nNet income,480\n")
+        self.assert_flags(
+            "Item,Amount\nPretax income,400\n"
+            "Income tax benefit,80\nNet income,320\n")
+        # Month-end / Ending balance with opening anchor.
+        self.assert_clean(
+            "Item,Amount\nOpening balance,100\nDeposits,50\n"
+            "Withdrawals,30\nEnding balance,120\n")
+        self.assert_flags(
+            "Item,Amount\nOpening balance,100\nDeposits,50\n"
+            "Withdrawals,30\nMonth-end,999\n")
+
+    def test_ifna_true_miss_and_error_cell(self):
+        # True lookup miss: IFNA fallback is the value.
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>5</v></c>'
+               '<c r="B1"><f>IFNA(VLOOKUP(9,A1:A1,1,FALSE),0)'
+               '</f><v>0</v></c></row>'
+               '</sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertNotIn("stale-or-wrong-total",
+                         {c for c, _ in codes(f)})
+        xml = xml.replace("<v>0</v></c></row>",
+                          "<v>999</v></c></row>")
+        f = self.run_xlsx(xml)
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(f)})
+        # #N/A error cell inside IFNA is handled.
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1" t="e"><v>#N/A</v></c>'
+               '<c r="B1"><f>IFNA(A1,0)</f><v>0</v></c></row>'
+               '</sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertNotIn("stale-or-wrong-total",
+                         {c for c, _ in codes(f)})
+        # Lowercase #n/a literal inside IFNA is handled;
+        # #DIV/0! inside IFNA still flags (paired above).
+        self.assertEqual(
+            self.run_csv('a,b\n5,"=IFNA(#n/a,0)"\n'), [])
+
+
+class EvaluatorAndCsv20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def xlsx_formula(self, formula, cached):
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>5</v></c>'
+               f'<c r="Z1"><f>{formula}</f><v>{cached}</v></c>'
+               '</row></sheetData></worksheet>')
+        return self.run_xlsx(xml)
+
+    def test_scalar_semantics_paired(self):
+        for formula, good, bad in [
+                ("WEEKDAY(DATE(2026,12,26),2)", 6, 7),
+                ("NETWORKDAYS(DATE(2026,12,21),"
+                 "DATE(2026,12,25),DATE(2026,12,25))", 4, 5),
+                ("DATE(2026,13,1)", 46388, 46387),
+                ("DATE(1900,2,29)", 60, 61),
+                ("TIME(25,0,0)", 0.0416667, 1.0416667),
+                ("LEN(123)", 3, 5)]:
+            f = self.xlsx_formula(formula, good)
+            self.assertNotIn(
+                "stale-or-wrong-total",
+                {c for c, _ in codes(f)}, formula)
+            f = self.xlsx_formula(formula, bad)
+            self.assertIn(
+                "stale-or-wrong-total",
+                {c for c, _ in codes(f)}, formula)
+        for formula in ["ABS(1,2)", 'CODE("")']:
+            f = self.xlsx_formula(formula, 0)
+            self.assertIn("stale-or-wrong-total",
+                          {c for c, _ in codes(f)}, formula)
+
+    def test_csv_title_delimiter_and_injection(self):
+        text = ("Title one\nTitle two\nTitle three\n"
+                "Title four\nItem;Amount\nA;100\nB;200\n"
+                "Total;999\n")
+        f = self.run_csv(text)
+        self.assertIn("total-mismatch",
+                      {c for c, _ in codes(f)})
+        self.assertEqual(self.run_csv("a\n@john\n"), [])
+        f = self.run_csv("a,b\n1,=REGISTER.ID(A1,B1)\n")
+        self.assertIn("formula-injection",
+                      {c for c, _ in codes(f)})
+        f = self.run_csv("a\n=RTD(A1)\n")
+        self.assertIn("formula-injection",
+                      {c for c, _ in codes(f)})
+        # Bank closing direction and narrow opening anchor.
+        self.assertEqual(self.run_csv(
+            "Item,Amount\nOpening balance,100\nCredits,50\n"
+            "Debits,30\nFees,5\nClosing balance,115\n"), [])
+        f = self.run_csv(
+            "Item,Amount\nOpening hours,9\nA,100\n"
+            "Closing balance,999\n")
+        self.assertEqual(f, [])
+
+
+class PercentAndLabels20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def test_percent_column_classification(self):
+        self.assertEqual(self.run_csv(
+            "Item,Amount\nA,100\nSubtotal,100\nTax,10%\n"
+            "Total,110\n"), [])
+        f = self.run_csv(
+            "Item,Amount\nA,100\nSubtotal,100\nTax,10%\n"
+            "Total,100.1\n")
+        self.assertIn("total-mismatch", {c for c, _ in codes(f)})
+        self.assertEqual(self.run_csv(
+            "Item,Margin %\nA,40%\nTotal,100\n"), [])
+        f = self.run_csv("Share,A,B,Total\nx,60%,40%,90%\n")
+        self.assertIn("total-mismatch", {c for c, _ in codes(f)})
+        self.assertEqual(self.run_csv(
+            "Share,A,B,Total\nx,0.6,0.4,100\n"), [])
+        self.assertEqual(self.run_csv(
+            "Item,Amount\nA,100\nDiscount,(10%)\nTotal,90\n"),
+            [])
+        f = self.run_csv(
+            "Item,Share\nA,150%\nB,-50%\nTotal,90%\n")
+        self.assertIn("total-mismatch", {c for c, _ in codes(f)})
+
+    def test_balance_quarter_inventory_salary(self):
+        f = self.run_csv(
+            "Item,Amount\nCash,100\n資產總計,999999\n")
+        self.assertIn("total-mismatch", {c for c, _ in codes(f)})
+        self.assertEqual(self.run_csv(
+            "Item,Amount\nJan,100\nFeb,100\nMar,100\n"
+            "Q1 Total,300\nApr,50\nQ2 Total,50\nTotal,350\n"),
+            [])
+        self.assertEqual(self.run_csv(
+            "項目,數量\n期初庫存,100\n進貨,50\n進貨退回,10\n"
+            "銷貨,30\n銷貨退回,5\n盤盈,2\n期末庫存,117\n"), [])
+        self.assertEqual(self.run_csv(
+            "項目,金額\n本薪,50000\n雇主提撥,3000\n"
+            "所得稅,2000\n勞保,1800\n實領薪資,46200\n"), [])
+
+    def test_error_propagation_and_value(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>1</v></c></row>'
+               '<row r="2"><c r="A2" t="e"><v>#DIV/0!</v></c>'
+               '</row><row r="3"><c r="A3"><v>2</v></c>'
+               '<c r="B3"><f>COUNT(A1:A3)</f><v>2</v></c>'
+               '<c r="C3"><f>SUMPRODUCT(A1:A3,A1:A3)</f>'
+               '<v>5</v></c></row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        got = {(c, ref) for c, ref in codes(f)}
+        self.assertNotIn(("stale-or-wrong-total", "B3"), got)
+        self.assertIn(("stale-or-wrong-total", "C3"), got)
+        for formula, good, bad in [
+                ('VALUE("12:00")', 0.5, 0.25),
+                ("LEN(1000000)", 7, 5)]:
+            for cached, expect in ((good, False), (bad, True)):
+                xml = ('<worksheet><sheetData><row r="1">'
+                       f'<c r="Z1"><f>{formula}</f>'
+                       f'<v>{cached}</v></c></row>'
+                       '</sheetData></worksheet>')
+                f = self.run_xlsx(xml)
+                self.assertEqual(
+                    "stale-or-wrong-total"
+                    in {c for c, _ in codes(f)}, expect, formula)
+
+
+class AbcRound20261226(unittest.TestCase):
+    """A/B/C probe round: segmented [White]/conditional
+    hiding, full-width missing markers, table metadata,
+    sparklines, SOCIE/cash-flow/net labels, balance column,
+    rollforward outflows, product pairs, bounded ratios,
+    external/3D refs, COUNTA hidden, LET/LAMBDA binding,
+    structural constants, division guards."""
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def test_segmented_white_and_conditional_format(self):
+        styles = (
+            '<styleSheet><numFmts count="3">'
+            '<numFmt numFmtId="164" formatCode="[White]0;-0"/>'
+            '<numFmt numFmtId="165" formatCode="0;[White]-0"/>'
+            '<numFmt numFmtId="166" '
+            'formatCode="[&gt;100][White]0;0"/></numFmts>'
+            '<cellXfs count="3"><xf numFmtId="164"/>'
+            '<xf numFmtId="165"/><xf numFmtId="166"/>'
+            '</cellXfs></styleSheet>')
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1" s="0"><v>10</v></c>'
+               '<c r="B1" s="0"><v>-10</v></c>'
+               '<c r="C1" s="1"><v>-10</v></c>'
+               '<c r="D1" s="1"><v>10</v></c>'
+               '<c r="E1" s="2"><v>200</v></c>'
+               '<c r="F1" s="2"><v>50</v></c>'
+               '</row></sheetData></worksheet>')
+        got = codes(self.book(
+            xml, extra={"xl/styles.xml": styles}))
+        for ref in ("A1", "C1", "E1"):
+            self.assertIn(("hidden-by-format", ref), got)
+        for ref in ("B1", "D1", "F1"):
+            self.assertNotIn(("hidden-by-format", ref), got)
+
+    def test_missing_marker_fullwidth_and_tail_dot(self):
+        for marker in ("N/A.", "ＴＢＤ。", "Ｎ／Ａ", "－",
+                       "待補。"):
+            f = self.run_csv(
+                f"item,amount\na,100\nb,{marker}\nc,50\n")
+            self.assertIn("missing-value",
+                          {c for c, _ in codes(f)}, marker)
+        self.clean("item,amount\na,100\nb,50\nTotal,150\n")
+
+    def test_table_totals_and_calculated_column(self):
+        def table_book(totals_value, calc_value):
+            sheet = (
+                '<worksheet><sheetData>'
+                '<row r="1"><c r="A1" t="inlineStr"><is><t>Qty'
+                '</t></is></c><c r="B1" t="inlineStr"><is><t>'
+                'Price</t></is></c><c r="C1" t="inlineStr"><is>'
+                '<t>Amount</t></is></c></row>'
+                '<row r="2"><c r="A2"><v>2</v></c>'
+                '<c r="B2"><v>50</v></c>'
+                f'<c r="C2"><v>{calc_value}</v></c></row>'
+                '<row r="3"><c r="A3"><v>1</v></c>'
+                '<c r="B3"><v>30</v></c>'
+                '<c r="C3"><v>30</v></c></row>'
+                '<row r="4"><c r="A4" t="inlineStr"><is><t>'
+                'Total</t></is></c>'
+                f'<c r="C4"><v>{totals_value}</v></c></row>'
+                '</sheetData></worksheet>')
+            extra = {
+                "xl/worksheets/_rels/sheet1.xml.rels":
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships"><Relationship Id="rId9" '
+                    'Target="../tables/table1.xml"/>'
+                    '</Relationships>',
+                "xl/tables/table1.xml":
+                    '<table name="Table1" displayName="Table1" '
+                    'ref="A1:C4" totalsRowCount="1">'
+                    '<tableColumns count="3">'
+                    '<tableColumn id="1" name="Qty" '
+                    'totalsRowLabel="Total"/>'
+                    '<tableColumn id="2" name="Price"/>'
+                    '<tableColumn id="3" name="Amount" '
+                    'totalsRowFunction="sum">'
+                    '<calculatedColumnFormula>'
+                    'Table1[@Qty]*Table1[@Price]'
+                    '</calculatedColumnFormula>'
+                    '</tableColumn></tableColumns></table>'}
+            return self.book(sheet, extra=extra)
+        self.assertEqual(table_book(130, 100), [])
+        self.assertIn("total-mismatch", {c for c, _ in codes(
+            table_book(999, 100))})
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(
+                          table_book(130, 999))})
+
+    def test_sparkline_extlst(self):
+        def sheet(ref):
+            return ('<worksheet><sheetData><row r="1">'
+                    '<c r="A1"><v>1</v></c><c r="B1"><v>2</v></c>'
+                    '</row></sheetData><extLst><ext '
+                    'xmlns:x14="http://schemas.microsoft.com/'
+                    'office/spreadsheetml/2009/9/main" '
+                    'xmlns:xm="http://schemas.microsoft.com/'
+                    'office/excel/2006/main">'
+                    '<x14:sparklineGroups><x14:sparklineGroup>'
+                    '<x14:sparklines><x14:sparkline>'
+                    f'<xm:f>{ref}</xm:f><xm:sqref>C1</xm:sqref>'
+                    '</x14:sparkline></x14:sparklines>'
+                    '</x14:sparklineGroup></x14:sparklineGroups>'
+                    '</ext></extLst></worksheet>')
+        self.assertEqual(self.book(sheet("Data!A1:B1")), [])
+        f = self.book(sheet("Missing!A1:B1"))
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+
+    def test_socie_cashflow_and_net_labels(self):
+        self.clean("項目,金額\n期初權益,1000\n本期淨利,200\n"
+                   "股利,50\n期末權益,1150\n")
+        self.flags("項目,金額\n期初權益,1000\n本期淨利,200\n"
+                   "股利,50\n期末權益,9999\n")
+        self.clean("項目,金額\n營業活動之淨現金流入,500\n"
+                   "投資活動之淨現金流出,200\n"
+                   "籌資活動之淨現金流入,100\n"
+                   "本期現金淨增加,400\n")
+        self.flags("項目,金額\n營業活動之淨現金流入,500\n"
+                   "投資活動之淨現金流出,200\n"
+                   "籌資活動之淨現金流入,100\n"
+                   "本期現金淨增加,999\n")
+        self.clean("項目,金額\n設備成本,1000\n累計折舊,300\n"
+                   "設備淨額,700\n")
+        self.flags("項目,金額\n設備成本,1000\n累計折舊,300\n"
+                   "設備淨額,1300\n")
+        self.clean("項目,金額\n現金流入,500\n現金流出,200\n"
+                   "淨額,300\n")
+        self.flags("項目,金額\n現金流入,500\n現金流出,200\n"
+                   "淨額,700\n")
+
+    def test_balance_rollforward_product_and_ratios(self):
+        self.clean("date,debit,credit,balance\nopen,1000,,1000\n"
+                   "sale,200,,1200\npay,,300,900\n")
+        self.flags("date,debit,credit,balance\nopen,1000,,1000\n"
+                   "sale,200,,1200\npay,,300,9999\n")
+        self.clean("item,amount\nBeginning headcount,100\n"
+                   "Hires,20\nLeavers,15\nEnding headcount,105\n")
+        self.flags("item,amount\nBeginning headcount,100\n"
+                   "Hires,20\nLeavers,15\nEnding headcount,135\n")
+        self.clean("activity,emission_factor,Total\n100,3,300\n")
+        self.flags("activity,emission_factor,Total\n100,3,103\n")
+        self.clean("shares,share_price,Total\n100,25,2500\n")
+        self.flags("shares,share_price,Total\n100,25,125\n")
+        self.clean("item,GPA\nA,3.5\nB,3.7\nTotal,3.6\n")
+        self.flags("item,GPA\nA,3.5\nB,3.7\nTotal,7.2\n")
+        self.clean("item,qty,price\nA,10,100\nB,30,200\n"
+                   "加權平均價格,,175\n")
+        self.flags("item,qty,price\nA,10,100\nB,30,200\n"
+                   "加權平均價格,,150\n")
+
+    def test_external_3d_and_counta_hidden(self):
+        def sheet(formula, cached=1):
+            return ('<worksheet><sheetData><row r="1">'
+                    '<c r="A1"><v>10</v></c>'
+                    f'<c r="B1"><f>{formula}</f>'
+                    f'<v>{cached}</v></c></row>'
+                    '</sheetData></worksheet>')
+        for formula in ("'[Book.xlsx]Sheet1'!A1",
+                        r"'C:\Docs\[Book.xlsx]Sheet1'!A1",
+                        "[Book.xlsx]SalesTotal",
+                        "[Book.xlsx]Table1[Amount]"):
+            got = {(f.severity, f.code) for f in self.book(
+                sheet(formula))}
+            self.assertNotIn(("error", "broken-reference"), got,
+                             formula)
+            self.assertIn(("warning", "external-link"), got,
+                          formula)
+        got = {(f.severity, f.code) for f in self.book(
+            sheet("Missing!A1"))}
+        self.assertIn(("error", "broken-reference"), got)
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2" hidden="1"><c r="A2"><v>20</v></c>'
+               '</row><row r="3"><c r="A3">'
+               '<f>COUNTA(A1:A2)</f><v>2</v></c></row>'
+               '</sheetData></worksheet>')
+        self.assertIn("hidden-in-aggregate",
+                      {c for c, _ in codes(self.book(xml))})
+
+    def test_let_lambda_magic_and_division_guards(self):
+        def sheet(formula, cached=1):
+            return ('<worksheet><sheetData><row r="1">'
+                    '<c r="A1"><v>10</v></c>'
+                    f'<c r="B1"><f>{formula}</f>'
+                    f'<v>{cached}</v></c></row>'
+                    '</sheetData></worksheet>')
+        for formula, cached in (
+                ("LET(x,5,x*2)", 10),
+                ("SUM(2:2)", 10),
+                ("AGGREGATE(9,6,A1:A1)", 10),
+                ("ISERROR(1/0)", 1),
+                ("IF(TRUE,A1,1/0)", 10),
+                ("TRUE()", 1),
+                ("1E5", 100000)):
+            got = {c for c, _ in codes(self.book(
+                sheet(formula, cached)))}
+            self.assertNotIn("division-by-zero", got, formula)
+            self.assertNotIn("hardcoded-in-formula", got, formula)
+        got = {c for c, _ in codes(self.book(sheet("A1/0")))}
+        self.assertIn("division-by-zero", got)
+        got = {c for c, _ in codes(self.book(
+            sheet("SUM()", 0)))}
+        self.assertIn("stale-or-wrong-total", got)
+
+    def test_shared_qualified_and_text_cache(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c>'
+               '<c r="B1"><v>20</v></c></row>'
+               '<row r="2"><c r="A2">'
+               '<f t="shared" ref="A2:A3" si="0">'
+               'SUM(Data!A1:B1)</f><v>30</v></c></row>'
+               '<row r="3"><c r="A3"><f t="shared" si="0"/>'
+               '<v>30</v></c></row></sheetData></worksheet>')
+        self.assertEqual(self.book(xml), [])
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>"1200"</f><v>1200</v></c>'
+               '</row></sheetData></worksheet>')
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(self.book(xml))})
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1" t="str"><f>TEXT(1200,"#,##0")</f>'
+               '<v>1,200</v></c></row></sheetData></worksheet>')
+        got = {c for c, _ in codes(self.book(xml))}
+        self.assertNotIn("stale-or-wrong-total", got)
+
+
+class AbcRound2_20261226(unittest.TestCase):
+    """A/B/C second closing round: [1] external refs, wildcard
+    DoS, name chains, lazy CHOOSE/IFS/SWITCH, SOCIE/segment/
+    cash-flow direction, metric vocabulary, balance-sheet
+    sections, pre-commit/action interfaces. Paired clean/flag."""
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def test_external_index_and_3d_not_broken(self):
+        for formula in ("[1]Sheet1!A1", "SUM([1]Jan:Dec!A1)"):
+            xml = ('<worksheet><sheetData><row r="1">'
+                   f'<c r="A1"><f>{formula}</f><v>1</v></c>'
+                   '</row></sheetData></worksheet>')
+            got = {c for c, _ in codes(self.book(xml))}
+            self.assertNotIn("broken-reference", got, formula)
+            self.assertIn("external-link", got, formula)
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>Missing!A1</f><v>1</v></c>'
+               '</row></sheetData></worksheet>')
+        self.assertIn("broken-reference",
+                      {c for c, _ in codes(self.book(xml))})
+
+    def test_wildcard_linear_and_lazy_branches(self):
+        cell = cs.Cell(1, 1, value="a" * 50, is_text=True)
+        self.assertFalse(cs._criteria_match(cell, "*a" * 8 + "b"))
+        self.assertTrue(cs._wildcard_match("a*", "Apple"))
+        self.assertTrue(cs._wildcard_match("a~*", "a*"))
+        # Formula cells with commas must be quoted in CSV,
+        # or the row is ragged and the test proves nothing.
+        for _f in ('"=CHOOSE(1,5,1/0)"',
+                   '"=IFS(TRUE,5,TRUE,1/0)"',
+                   '"=SWITCH(1,1,5,1/0)"'):
+            self.assertNotIn(
+                "division-by-zero",
+                {c for c, _ in codes(
+                    self.run_csv(f"x\n{_f}\n"))}, _f)
+        self.assert_flags('x\n"=CHOOSE(2,5,1/0)"\n',
+                          "division-by-zero")
+        self.assertEqual(cs._text_format(60, "yyyy-mm-dd"),
+                         "1900-02-29")
+        self.assert_clean("x\n+5\n")
+        self.assert_flags("x\n+2+2\n", "formula-injection")
+
+    def test_name_chain_long_and_cycle(self):
+        names = "".join(
+            f'<definedName name="Rate{i}">Rate{i + 1}'
+            "</definedName>" for i in range(200))
+        names += ('<definedName name="Rate200">0.1'
+                  "</definedName>")
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>Rate0</f></c>'
+               '</row></sheetData></worksheet>')
+        got = self.book(
+            xml, f"<definedNames>{names}</definedNames>")
+        self.assertLessEqual(len(got), 2, got)
+
+    def test_socie_segment_cashflow_direction(self):
+        self.assert_clean(
+            "Item,Amount\nOpening equity,500\nNet income,100\n"
+            "Dividends,30\nClosing equity,570\n")
+        self.assert_flags(
+            "Item,Amount\nOpening equity,500\nNet income,100\n"
+            "Dividends,30\nClosing equity,630\n")
+        self.assert_clean(
+            "項目,金額\n期初保留盈餘,500\n本期淨利,100\n"
+            "股利,30\n期末保留盈餘,570\n")
+        self.assert_clean(
+            "Item,Amount\nSegment A,500\nSegment B,300\n"
+            "Eliminations,50\nTotal,750\n")
+        self.assert_flags(
+            "Item,Amount\nSegment A,500\nSegment B,300\n"
+            "Eliminations,50\nTotal,850\n")
+        self.assert_clean(
+            "Item,Amount\nNet income,100\nDepreciation,30\n"
+            "Increase in receivables,20\n"
+            "Increase in payables,10\nNet cash flow,120\n")
+        self.assert_flags(
+            "Item,Amount\nNet income,100\nDepreciation,30\n"
+            "Increase in receivables,20\n"
+            "Increase in payables,10\nNet cash flow,160\n")
+        self.assert_clean(
+            "項目,金額\n稅前淨利,100\n所得稅,20\n本期淨利,80\n")
+        self.assert_flags(
+            "項目,金額\n稅前淨利,100\n所得稅,20\n本期淨利,120\n")
+
+    def test_metric_and_balance_sheet_labels(self):
+        for header, ok, bad in (
+                ("AOV", 150, 300), ("Retention", 85, 170),
+                ("CGPA", "3.6", "7.2"), ("毛利率", "15%", "30%")):
+            base = (f"item,{header}\nA,{ok}\nB,{ok}\n"
+                    if header == "毛利率" else None)
+            if header in ("AOV", "Retention"):
+                text = (f"item,{header}\nA,100\nB,200\n"
+                        f"Total,{ok}\n") if header == "AOV" else (
+                        f"item,{header}\nA,90\nB,80\nTotal,{ok}\n")
+                self.assert_clean(text)
+                self.assert_flags(text.replace(
+                    f"Total,{ok}", f"Total,{bad}"))
+            elif header == "CGPA":
+                self.assert_clean(
+                    "item,CGPA\nA,3.8\nB,3.4\nTotal,3.6\n")
+                self.assert_flags(
+                    "item,CGPA\nA,3.8\nB,3.4\nTotal,7.2\n")
+            else:
+                self.assert_clean(
+                    "項目,毛利率\nA,10%\nB,20%\n總計,15%\n")
+                self.assert_flags(
+                    "項目,毛利率\nA,10%\nB,20%\n總計,30%\n")
+        self.assert_clean(
+            "項目,金額\n借款,300\n負債總計,300\n股本,700\n"
+            "權益總計,700\n負債及權益總計,1000\n")
+        self.assert_flags(
+            "項目,金額\n負債總計,300\n權益總計,700\n"
+            "負債及權益總計,999\n")
+        self.assert_clean(
+            "產品,數量,價格,加權平均價格\nA,10,100,\n"
+            "B,30,200,\n合計,40,,175\n")
+        self.assert_flags(
+            "產品,數量,價格,加權平均價格\nA,10,100,\n"
+            "B,30,200,\n合計,40,,150\n")
+        self.assert_clean(
+            "Item,Amount\nOperating cash flow,500\n"
+            "Capital expenditure,200\nFree cash flow,300\n")
+        self.assert_flags(
+            "Item,Amount\nOperating cash flow,500\n"
+            "Capital expenditure,200\nFree cash flow,999\n")
+
+    def test_precommit_and_action_interfaces(self):
+        import gridgumshoe_precommit as wrapper
+        with tempfile.TemporaryDirectory() as d:
+            clean = Path(d) / "-clean.csv"
+            messy = Path(d) / "messy.csv"
+            clean.write_text("item,qty\nA,1\nTotal,1\n",
+                             encoding="utf-8")
+            messy.write_text("item,qty\nA,1\nTotal,99\n",
+                             encoding="utf-8")
+            self.assertEqual(wrapper.main(
+                ["--fail-on", "error", str(clean)]), 0)
+            self.assertEqual(wrapper.main(
+                ["--fail-on", "error", str(clean),
+                 str(messy)]), 1)
+            self.assertEqual(wrapper.main([]), 2)
+        action = (ROOT / "action.yml").read_text(
+            encoding="utf-8")
+        desc = [line for line in action.splitlines()
+                if line.startswith("description:")][0]
+        self.assertLessEqual(len(desc.split('"')[1]), 125)
+        self.assertIn('-- "$GG_FILE"', action)
+        hooks = (ROOT / ".pre-commit-hooks.yaml").read_text(
+            encoding="utf-8")
+        self.assertIn("entry: ./gridgumshoe_precommit.py",
+                      hooks)
+        # identify has no xlsx/xlsm tag; files regex instead.
+        self.assertNotIn("types_or", hooks)
+        import re as _re
+        pattern = _re.search(r"files:\s*'([^']+)'",
+                             hooks).group(1)
+        for name in ("a.csv", "a.xlsx", "a.xlsm", "A.XLSX"):
+            self.assertTrue(_re.search(pattern, name), name)
+        for name in ("a.txt", "a.csv.bak", "a.xls"):
+            self.assertFalse(_re.search(pattern, name), name)
+        import os as _os
+        self.assertTrue(_os.access(
+            ROOT / "gridgumshoe_precommit.py", _os.X_OK))
+        # Wrapper contract: unknown options and multi-file
+        # JSON exit 2 instead of silently breaking.
+        self.assertEqual(wrapper.main(
+            ["--bogus", "examples/clean.csv"]), 2)
+        self.assertEqual(wrapper.main(
+            ["--format", "json", "examples/clean.csv",
+             "examples/messy.csv"]), 2)
+        readme = (ROOT / "README.md").read_text(
+            encoding="utf-8")
+        self.assertIn("actions/checkout", readme)
+        self.assertIn("if: always()", readme)
+
+
+class AbcRound3_20261226(unittest.TestCase):
+    """A/B/C third round: wildcard escapes, non-bare name
+    chains, lazy selectors, serial 60, external dedup,
+    double count across SUMs, closing anchor segment/kind,
+    weighted exact/bounds/candidates, share-column tax.
+    Every fix paired must-flag + must-stay-clean."""
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def xlsx_formula(self, formula, cached):
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>5</v></c>'
+               f'<c r="Z1"><f>{formula}</f><v>{cached}</v></c>'
+               '</row></sheetData></worksheet>')
+        return self.book(xml)
+
+    def test_wildcard_escapes_negative(self):
+        for pattern, value, expected in [
+                ("a~*", "a*", True), ("a~*", "abc", False),
+                ("a~*", "a~x", False), ("a~?", "a?", True),
+                ("a~?", "ax", False), ("~*", "*", True),
+                ("~*", "xyz", False), ("a*", "a*b", True),
+                ("a?", "a?", True), ("*~?", "x?", True),
+                ("*~?", "xyz", False), ("~~", "~", True)]:
+            self.assertEqual(
+                cs._wildcard_match(pattern, value), expected,
+                (pattern, value))
+
+    def test_name_chain_non_bare_and_ref_tail(self):
+        names = "".join(
+            f'<definedName name="Rate{i}">Rate{i + 1}+0'
+            "</definedName>" for i in range(200))
+        names += ('<definedName name="Rate200">0.1'
+                  "</definedName>")
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>Rate0</f><v>0.1</v></c>'
+               '</row></sheetData></worksheet>')
+        got = self.book(
+            xml, f"<definedNames>{names}</definedNames>")
+        self.assertLessEqual(len(got), 1, got)
+        names = "".join(
+            f'<definedName name="Rate{i}">Rate{i + 1}+0'
+            "</definedName>" for i in range(70))
+        names += ('<definedName name="Rate70">#REF!'
+                  "</definedName>")
+        got = self.book(
+            xml, f"<definedNames>{names}</definedNames>")
+        self.assertIn("broken-reference",
+                      {c for c, _ in codes(got)})
+        self.assertNotIn(
+            "sheet 'REF'",
+            " ".join(f.message for f in got))
+
+    def test_lazy_selector_boundaries(self):
+        for formula in ('"=CHOOSE(1.9,5,1/0)"',
+                        '"=CHOOSE(1+0,5,1/0)"',
+                        '"=SWITCH(\\"a\\",\\"a\\",5,1/0)"',
+                        '"=SWITCH(1.0,1,5,1/0)"',
+                        '"=IFNA(5,1/0)"',
+                        '"=IFS(FALSE,1/0,TRUE,5)"'):
+            self.assertNotIn(
+                "division-by-zero",
+                {c for c, _ in codes(
+                    self.run_csv(f"x\n{formula}\n"))},
+                formula)
+        for formula in ('"=CHOOSE(2,5,1/0)"',
+                        '"=SWITCH(2,1,5,1/0)"',
+                        '"=IFNA(1/0,5)"'):
+            self.assert_flags(f"x\n{formula}\n",
+                              "division-by-zero")
+        # Latent rot in a dead branch still reports.
+        self.assert_flags('"=IF(TRUE,5,MissingName)"\n',
+                          "unresolved-reference")
+
+    def test_serial_60_family(self):
+        for formula, good, bad in [
+                ("WEEKDAY(59)", 3, 4),
+                ("WEEKDAY(60,2)", 3, 4),
+                ("EOMONTH(59,0)", 60, 59),
+                ("EOMONTH(61,-1)", 60, 59),
+                ('DATEDIF(59,61,"D")', 2, 1),
+                ("NETWORKDAYS(59,61)", 3, 2),
+                ("WORKDAY(59,1)", 60, 61),
+                ("WORKDAY(61,-1)", 60, 59),
+                ('VALUE("1900-02-29")', 60, 61),
+                ('VALUE("1900-02-28")', 59, 60)]:
+            f = self.xlsx_formula(formula, good)
+            self.assertNotIn(
+                "stale-or-wrong-total",
+                {c for c, _ in codes(f)}, formula)
+            f = self.xlsx_formula(formula, bad)
+            self.assertIn(
+                "stale-or-wrong-total",
+                {c for c, _ in codes(f)}, formula)
+        self.assertEqual(cs._text_format(60, "mmm dddd"),
+                         "Feb Wednesday")
+        self.assertEqual(cs._text_format(61, "dddd"),
+                         "Thursday")
+
+    def test_external_one_cause_one_report(self):
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>ExtName</f><v>1</v></c>'
+               '</row></sheetData></worksheet>')
+        names = ('<definedNames><definedName name="ExtName">'
+                 "[Book.xlsx]Sheet1!A1</definedName>"
+                 "</definedNames>")
+        got = self.book(xml, names)
+        self.assertEqual(
+            [f.code for f in got], ["external-link"], got)
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>[Book.xlsx]Sheet1!A1</f>'
+               '<v>1</v></c></row></sheetData></worksheet>')
+        got = self.book(xml)
+        self.assertEqual(
+            [f.code for f in got], ["external-link"], got)
+
+    def test_double_count_across_sums(self):
+        def sheet(formula, cached):
+            return ('<worksheet><sheetData>'
+                    '<row r="1"><c r="A1"><v>10</v></c></row>'
+                    '<row r="2"><c r="A2"><v>20</v></c></row>'
+                    '<row r="3"><c r="A3"><v>30</v></c></row>'
+                    f'<row r="4"><c r="B4"><f>{formula}</f>'
+                    f'<v>{cached}</v></c></row>'
+                    '</sheetData></worksheet>')
+        f = self.book(sheet("SUM(A1:A3)+A2", 80))
+        self.assertIn("double-counted-subtotal",
+                      {c for c, _ in codes(f)})
+        f = self.book(sheet("SUM(A1:A3)-A2", 40))
+        self.assertNotIn("double-counted-subtotal",
+                         {c for c, _ in codes(f)})
+        f = self.book(sheet("SUM(A1:A2)+A3", 60))
+        self.assertEqual(f, [])
+
+    def test_closing_anchor_segment_and_kind(self):
+        # Cross-block: second table's closing has no anchor.
+        self.assert_clean(
+            "Item,Amount\nOpening balance,100\nDeposits,50\n"
+            "Closing balance,150\nItem,Amount\nRent,40\n"
+            "Closing balance,5000\n")
+        # Prose is not an anchor.
+        self.assert_clean(
+            "項目,金額\n去年同期備註,100\n存入,50\n期末餘額,999\n")
+        self.assert_clean(
+            "項目,金額\n去年餘額已結清,100\n存入,50\n"
+            "期末餘額,999\n")
+        self.assert_clean(
+            "項目,金額\n期初營業時間,9\n存入,50\n期末餘額,999\n")
+        # Wrong-kind anchor does not anchor.
+        self.assert_clean(
+            "項目,金額\n期初人數,100\n存入,50\n期末餘額,999\n")
+        # Same segment, same kind: reconciles.
+        self.assert_clean(
+            "項目,金額\n月初餘額,100\n存入,50\n提款,30\n"
+            "月末餘額,120\n")
+        self.assert_flags(
+            "項目,金額\n月初餘額,100\n存入,50\n提款,30\n"
+            "月末餘額,999\n")
+        self.assert_clean(
+            "項目,人數\n季初人數,100\n新進,20\n離職,15\n"
+            "季末人數,105\n")
+        self.assert_flags(
+            "項目,人數\n季初人數,100\n新進,20\n離職,15\n"
+            "季末人數,135\n")
+        # Closing prose is not a closing figure, either
+        # orientation; compound opening nouns do anchor.
+        self.assert_clean(
+            "Item,Amount\nOpening balance,100\nDeposits,50\n"
+            "Closing remarks,999\n")
+        self.assert_clean(
+            "Opening balance,Deposits,Closing date\n"
+            "100,50,999\n")
+        self.assert_clean(
+            "項目,金額\n期初,100\n存入,50\n期末會議,999\n")
+        self.assert_clean(
+            "項目,金額\n月初在製品,100\n投入,50\n"
+            "月末在製品,150\n")
+        self.assert_flags(
+            "項目,金額\n月初在製品,100\n投入,50\n"
+            "月末在製品,999\n")
+        self.assert_clean(
+            "項目,金額\n期初預付費用,100\n新增,50\n"
+            "攤銷,30\n期末預付費用,120\n")
+        self.assert_clean(
+            "項目,人數\n月初會員人數,100\n新入會,20\n"
+            "退會,15\n月末會員人數,105\n")
+        # Inventory/remaining-budget gating is consistent:
+        # no anchor, no check; with anchor, exact.
+        self.assert_clean(
+            "項目,數量\n進貨,50\n出貨,30\n期末庫存,999\n")
+        self.assert_flags(
+            "項目,數量\n期初庫存,100\n進貨,50\n出貨,30\n"
+            "期末庫存,999\n")
+        self.assert_clean(
+            "Item,Amount\nSpent,30\nRemaining budget,999\n")
+        self.assert_clean(
+            "Item,Amount\nBudget,100\nSpent,30\n"
+            "Remaining budget,70\n")
+        self.assert_flags(
+            "Item,Amount\nBudget,100\nSpent,30\n"
+            "Remaining budget,999\n")
+
+    def test_weighted_exact_bounds_candidates(self):
+        # English weighted header must not self-match.
+        self.assert_clean(
+            "item,qty,price,Weighted average price\n"
+            "A,10,100,100\nB,30,200,200\nTotal,40,,175\n")
+        self.assert_flags(
+            "item,qty,price,Weighted average price\n"
+            "A,10,100,100\nB,30,200,200\nTotal,40,,150\n")
+        # Cross-segment pairs do not leak.
+        self.assert_clean(
+            "item,qty,price\nA,10,100\nB,30,200\n"
+            "Weighted average,,175\n"
+            "item,qty,price\nC,10,300\nD,10,300\n"
+            "Weighted average,,300\n")
+        # Bounds fallback, including a single part.
+        self.assert_clean(
+            "item,amount\nA,100\nB,200\n"
+            "Weighted average,150\n")
+        self.assert_flags(
+            "item,amount\nA,100\nB,200\n"
+            "Weighted average,999\n")
+        self.assert_flags(
+            "item,amount\nA,100\nWeighted average,999\n")
+        self.assert_clean(
+            "item,amount\nA,100\nB,200\n"
+            "Weighted average,200.01\n")
+        # Several price columns: any pairing may reconcile.
+        self.assert_clean(
+            "item,qty,price,other price\n"
+            "A,10,100,300\nB,30,200,300\n"
+            "Weighted average,,,300\n")
+        self.assert_flags(
+            "item,qty,price,other price\n"
+            "A,10,100,300\nB,30,200,300\n"
+            "Weighted average,,,999\n")
+        # Single-part KPI.
+        self.assert_flags("Month,Users\nJan,100\nPeak,999\n")
+        self.assert_clean("Month,Users\nJan,100\nPeak,100\n")
+
+    def test_share_column_tax_shipping(self):
+        self.assert_clean(
+            "Item,Share %\nA,40%\nB,50%\nTax,10%\n"
+            "Total,100%\n")
+        self.assert_flags(
+            "Item,Share %\nA,40%\nB,50%\nTax,10%\n"
+            "Total,90%\n")
+        self.assert_clean(
+            "項目,佔比\nA,40%\n稅額,10%\n運費,10%\nB,40%\n"
+            "總計,100%\n")
+        self.assert_flags(
+            "項目,佔比\nA,40%\n稅額,10%\n運費,10%\nB,40%\n"
+            "總計,80%\n")
+        # Amount column: tax percent is still a rate.
+        self.assert_clean(
+            "Item,Amount\nSubtotal,100\nTax,10%\nTotal,110\n")
+
+
+class AbcRound4_20261226(unittest.TestCase):
+    """Fourth round: DATE overflow, COUNTIF wildcards over
+    numbers, cross-SUM labelled double count, external
+    one-cause, lazy string selectors, closing outflows,
+    wrapper canonicalisation. Paired flag/clean."""
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def xlsx_formula(self, formula, cached):
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>5</v></c>'
+               f'<c r="Z1"><f>{formula}</f><v>{cached}</v></c>'
+               '</row></sheetData></worksheet>')
+        return self.book(xml)
+
+    def test_round4(self):
+        # DATE overflow in Excel's calendar (serial 60).
+        for formula, good, bad in [
+                ("DATE(1900,1,60)", 60, 61),
+                ("DATE(1900,2,30)", 61, 60),
+                ("DATE(1900,3,0)", 60, 59),
+                ("DATE(99,1,1)", 36161, 0),
+                ("WORKDAY(61,-1)", 60, 59)]:
+            self.assertNotIn(
+                "stale-or-wrong-total",
+                {c for c, _ in codes(
+                    self.xlsx_formula(formula, good))}, formula)
+            self.assertIn(
+                "stale-or-wrong-total",
+                {c for c, _ in codes(
+                    self.xlsx_formula(formula, bad))}, formula)
+        # COUNTIF wildcards match numbers as text too.
+        for crit in ("5*", "*5"):
+            cell = cs.Cell(1, 1, value=55)
+            self.assertTrue(cs._criteria_match(cell, crit))
+            cell = cs.Cell(1, 1, value="5x", is_text=True)
+            self.assertEqual(
+                cs._criteria_match(cell, crit), crit == "5*")
+        # ß is one character for ? and is not ss.
+        self.assertTrue(cs._wildcard_match("?", "ß"))
+        self.assertFalse(cs._wildcard_match("ss", "ß"))
+        # Cross-SUM labelled double count, six shapes.
+        def sheet(formula):
+            rows = "".join(
+                f'<row r="{r}"><c r="A{r}" t="inlineStr">'
+                f"<is><t>{lab}</t></is></c>"
+                f'<c r="B{r}"><v>{v}</v></c></row>'
+                for r, (lab, v) in enumerate(
+                    [("a", 10), ("b", 20),
+                     ("Subtotal", 30), ("c", 5)], 1))
+            return ('<worksheet><sheetData>' + rows +
+                    '<row r="6"><c r="B6">'
+                    f"<f>{formula}</f><v>60</v></c></row>"
+                    "</sheetData></worksheet>")
+        for formula in ("SUM(B1:B2)+SUM(B3)",
+                        "SUM(B1:B2)+B3",
+                        "SUM(SUM(B1:B2),B3)",
+                        "SUM(B3:B4)+SUM(B1:B2)"):
+            self.assertIn(
+                "double-counted-subtotal",
+                {c for c, _ in codes(self.book(sheet(formula)))},
+                formula)
+        for formula in ("SUM(B1:B2)-B3", "SUM(B3)+SUM(B4)",
+                        "SUM(B3:B4)"):
+            self.assertNotIn(
+                "double-counted-subtotal",
+                {c for c, _ in codes(self.book(sheet(formula)))},
+                formula)
+        # External: bare/ods names, one cause one report.
+        for formula in ("[Book]Sheet1!A1", "[Book.ods]Sheet1!A1",
+                        "[Book.xlsx]SalesTotal",
+                        r"'C:\Docs\[Book.xlsx]Sheet1'!A1"):
+            got = [f.code for f in self.xlsx_formula(formula, 1)]
+            self.assertEqual(got, ["external-link"], formula)
+        # Lazy string selectors.
+        for formula in ('"=IF(""TRUE"",5,1/0)"',
+                        '"=CHOOSE(""1"",5,1/0)"',
+                        '"=IFS(""TRUE"",5,TRUE,1/0)"',
+                        '"=SWITCH(""a"",""a"",5,1/0)"'):
+            self.assertNotIn(
+                "division-by-zero",
+                {c for c, _ in codes(
+                    self.run_csv(f"x\n{formula}\n"))}, formula)
+        self.assert_flags('"=SWITCH(2,1,5,1/0)"\n',
+                          "division-by-zero")
+        # Closing outflows (B-line vocabulary), paired.
+        for word in ("Left", "Done", "Completed", "取消",
+                     "Resignations", "Terminations",
+                     "Resolved", "Closed", "完成",
+                     "Retirements", "Shipped", "Paid out",
+                     "退休", "付款", "售出"):
+            text = ("Item,Amount\nOpening headcount,100\n"
+                    f"Hires,20\n{word},15\n"
+                    "Ending headcount,105\n")
+            self.assert_clean(text)
+            self.assert_flags(text.replace(",105", ",135"))
+        # Closing suffix/noun symmetry.
+        self.assert_flags(
+            "Item,Amount\nOpening balance,100\nDeposits,50\n"
+            "Closing balance USD,999\n")
+        self.assert_clean(
+            "項目,金額\n月初會員數,100\n新入會,20\n退會,15\n"
+            "月末會員數,105\n")
+        self.assert_flags(
+            "項目,金額\n月初訂單,100\n新增,50\n取消,30\n"
+            "月末訂單,999\n")
+        self.assert_clean(
+            "Item,Amount\nOpening balance,100\n"
+            "Refund received,20\nFees,15\n"
+            "Closing balance,105\n")
+        self.assert_flags(
+            "Item,Amount\nRent,100\nWages,50\n"
+            "Total expenses,999\n")
+        self.assert_clean(
+            "Item,Amount\nRent,100\nWages,50\n"
+            "Total expenses,150\n")
+        # Parenthesised/nested additive shapes double-count.
+        for formula in ("SUM(B1:B2)+(B3)",
+                        "SUM(SUM(B1:B2)+B3)",
+                        "(B3)+(SUM(B1:B2))"):
+            self.assertIn(
+                "double-counted-subtotal",
+                {c for c, _ in codes(self.book(sheet(formula)))},
+                formula)
+        # Unused external HYPERLINK name is still rot.
+        sh = cs.Sheet("Data")
+        sh.add(cs.Cell(1, 1, value=1))
+        sh.defined_names = {
+            "lnk": 'HYPERLINK("https://example.com","x")'}
+        self.assertIn("external-link",
+                      {c for c, _ in codes(cs.check([sh]))})
+        # Wrapper canonicalisation cannot bypass JSON guard.
+        import gridgumshoe_precommit as wrapper
+        for argv in (["--format", "JSON", "examples/clean.csv",
+                      "examples/messy.csv"],
+                     ["--form", "json", "examples/clean.csv",
+                      "examples/messy.csv"],
+                     ["--format=json", "examples/clean.csv",
+                      "examples/messy.csv"],
+                     ["--bogus", "examples/clean.csv"]):
+            self.assertEqual(wrapper.main(argv), 2, argv)

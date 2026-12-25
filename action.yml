@@ -1,0 +1,54 @@
+name: "GridGumshoe"
+description: "Catch spreadsheet totals that don't add up, formula errors and hidden rows in SUMs. Zero dependencies, no network."
+author: "nowpa"
+branding:
+  icon: "search"
+  color: "yellow"
+inputs:
+  file:
+    description: "Spreadsheet to check (.csv, .xlsx or .xlsm)"
+    required: true
+  format:
+    description: "Report format: markdown or json"
+    required: false
+    default: "markdown"
+  fail-on:
+    description: "Lowest severity that fails the step: error, warning or never"
+    required: false
+    default: "warning"
+  python-executable:
+    description: "Python executable to run the checker with (falls back to python when python3 is absent, e.g. Windows runners)"
+    required: false
+    default: "python3"
+outputs:
+  exit-code:
+    description: "Checker exit code: 0 clean, 1 findings at/above fail-on, 2 unreadable input or bad arguments"
+    value: ${{ steps.gridgumshoe.outputs.exit-code }}
+runs:
+  using: "composite"
+  steps:
+    - id: gridgumshoe
+      shell: bash
+      env:
+        GG_FILE: ${{ inputs.file }}
+        GG_FORMAT: ${{ inputs.format }}
+        GG_FAIL_ON: ${{ inputs.fail-on }}
+        GG_PYTHON: ${{ inputs.python-executable }}
+      run: |
+        set +e
+        py="$GG_PYTHON"
+        if ! command -v "$py" >/dev/null 2>&1; then
+          if [ "$py" = "python3" ] && command -v python >/dev/null 2>&1; then
+            py="python"
+          else
+            echo "gridgumshoe: python executable not found: $GG_PYTHON" >&2
+            echo "exit-code=2" >> "$GITHUB_OUTPUT"
+            exit 2
+          fi
+        fi
+        "$py" "$GITHUB_ACTION_PATH/gridgumshoe.py" \
+          --format "$GG_FORMAT" --fail-on "$GG_FAIL_ON" \
+          -- "$GG_FILE"
+        code=$?
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"

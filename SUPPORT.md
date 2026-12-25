@@ -26,8 +26,9 @@
   are bugs, dual test cases).
 
 GridGumshoe is maintained by one person as an open-source tool;
-there is no commercial support or SLA, and replies may take a few
-days. Please check the README's
+there is no commercial support or SLA. First response to a
+new issue is within 48 hours; a fix may take longer and is
+never rushed past its tests. Please check the README's
 [known limitations](README.md#known-limitations) first — several
 "misses" are documented scope, and a report that narrows one is
 still welcome.

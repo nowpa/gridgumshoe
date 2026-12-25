@@ -1,0 +1,9 @@
+- id: gridgumshoe
+  name: GridGumshoe spreadsheet check
+  description: Catch totals that don't add up, formula errors, and broken references in CSV/XLSX/XLSM files.
+  entry: ./gridgumshoe_precommit.py
+  language: script
+  # identify has no xlsx/xlsm tag, so a type-based
+  # match would never match those files; use filename.
+  files: '(?i)\.(csv|xlsx|xlsm)$'
+  args: [--fail-on, error]

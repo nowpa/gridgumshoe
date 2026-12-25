@@ -15,5 +15,7 @@
       `examples/clean.csv` exits 0
 - [ ] README checks table / known limitations updated if behaviour changed
 - [ ] `CHANGELOG.md` updated under Unreleased
+- [ ] Skill copy synced: `cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py`
+- [ ] Action/pre-commit interfaces touched? CI self-tests updated
 - [ ] No new dependencies, no network calls, input file never modified
 - [ ] No real spreadsheet data in tests or examples (synthetic only)

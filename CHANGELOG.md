@@ -29,31 +29,23 @@ sha256sum -c gridgumshoe-v0.1.0.zip.sha256
 gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 ```
 
-### Fixed
-
-- Direction model unified across column and row totals:
-  dual taxes add on one base (never compounded), discount
-  shrinks the tax base, cumulative subtotals replace rather
-  than add, stacked tables restart at their header,
-  `excl. tax/VAT/shipping/discount` excludes the component,
-  and one shared vocabulary signs amount/percent/rate shapes
-  (credits, markdown, shrinkage, retention, COGS under gross
-  profit, returns into inventory vs out of gross sales,
-  positive allowances, payment/gift-card deductions).
-- Rate cells: qualified rate columns (interest/markup/
-  surcharge/fee/tax rate, Chinese 折讓率/優惠率/退款率) are
-  percents at any magnitude and never multipliers; bare
-  fractional tax is a rate.
-- `IFERROR` no longer downgrades broken references, external
-  links, circular/volatile/indirect faults or broken defined
-  names; Chinese sheet qualifiers and undefined names in dead
-  branches are reported; conditional-format formula
-  thresholds, data-validation missing sheets/names, table
-  autoFilters, broken hyperlinks and multi-argument
-  double-counted subtotals are no longer silently clean.
-
 ### Added
 
+- Composite GitHub Action (`action.yml`, inputs
+  file/format/fail-on/python-executable, `exit-code`
+  output, Marketplace-length description, Windows
+  `python` fallback) and pre-commit hook
+  (`.pre-commit-hooks.yaml`, `language: script`, entry
+  `gridgumshoe_precommit.py` checks every staged file);
+  Marketplace listing publishes with the public release.
+  Both interfaces are self-tested in CI (action on Linux
+  and Windows; pre-commit entry executed directly with
+  multiple files, its `files` regex and executable bit
+  asserted) — evidence is the CI run on the exact release
+  commit, recorded in QUEUE.md at freeze. The
+  release zip includes `action.yml`,
+  `.pre-commit-hooks.yaml` and `gridgumshoe_precommit.py`
+  (verified against the `git archive` listing at freeze).
 - 20 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
   add up (including 總計／合計／小計 labels), stale
   `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` values, formula errors
@@ -112,6 +104,111 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 
 ### Fixed
 
+- Fourth probe rounds A/B/C (2026-12-26): `DATE` overflow
+  in Excel's calendar (`DATE(1900,1,60)` = serial 60,
+  `DATE(1900,2,30)` = 61, `DATE(1900,3,0)` = 60,
+  `DATE(99,1,1)` = 1999-01-01); `COUNTIF` wildcard
+  criteria (`"5*"`, `"*5"`) match numbers as text and are
+  never parsed as numbers; labelled-subtotal double
+  counting across additive terms (`SUM(B1:B2)+SUM(B3)`,
+  `SUM(B1:B2)+B3`, nested `SUM`, subtotal above/left of
+  its inputs) while subtractions and next-segment sums
+  stay clean; external references without an extension
+  (`[Book]Sheet1!A1`, `[Book.ods]…`) warn `external-link`
+  once, with no duplicate undefined-name noise; lazy
+  string selectors (`IF("TRUE",…)`, `CHOOSE("1",…)`,
+  `IFS("TRUE",…)`) select their branch and `SWITCH`
+  string probes are not coerced; `LET` bindings are
+  evaluated and are not magic numbers; defined-name
+  chains resolve iteratively with memoisation (no depth
+  cap, no quadratic CF/DV rot recomputation); closing
+  rollforward outflows include Left/Done/Completed/
+  Resignations/Terminations/Resolved/Closed/取消/完成，
+  and `Closing balance USD`, 期末會員數/訂單/現金餘額
+  close like their bare forms. The pre-commit wrapper
+  canonicalises option spellings (`--format JSON`,
+  `--form json`) so multi-file JSON always exits 2, CI
+  self-tests the action on Linux/Windows/macOS including
+  unreadable (exit 2) and `fail-on: never`, and both CI
+  and the release workflow assert the exact 19-file zip
+  allowlist and the wrapper's executable mode.
+- Third probe rounds A/B/C (2026-12-26): wildcard escapes
+  (`~*`/`~?` literals, values containing `*`/`?`, XLOOKUP
+  `~` escaping); non-bare defined-name chains of any length
+  without warning floods or quadratic time; lazy-branch
+  selectors (`CHOOSE(1.9,…)`, `SWITCH("a",…)`, `IFNA`
+  fallback) with latent rot in dead branches still
+  reported; serial-60 (fictitious 1900-02-29) across
+  WEEKDAY/EDATE/EOMONTH/DATEDIF/NETWORKDAYS/WORKDAY/VALUE/
+  TEXT month and weekday names; one external cause reported
+  once; `SUM(A1:A3)+A2` double counting; closing anchors
+  limited to the same segment, label column and figure kind
+  (prose such as Closing remarks/去年餘額已結清/期末會議
+  never anchors or closes; 月初/季初 anchors added;
+  期末庫存/結存/ending inventory and remaining budget gated
+  consistently); weighted averages verified exactly over
+  their own segment with any candidate qty/price pairing,
+  bounds-only otherwise, single-part KPI/bounds checked;
+  share-column Tax/Shipping percents add as composition
+  components. The pre-commit hook matches by `files` regex
+  (identify has no xlsx/xlsm tag), its entry is executable
+  and self-tested directly in CI, and the wrapper rejects
+  unknown options and multi-file `--format json` with
+  exit 2 instead of breaking its contract.
+- Second probe rounds (2026-12-26): percent-column
+  classification (Tax % rows, KPI margin/growth columns,
+  row share tables, parenthesised percents, share
+  tolerance by written scale), balance-sheet/quarter/
+  inventory/salary labels and directions, 3D references,
+  sign-specific hidden formats, exact-lookup type
+  strictness, AND/OR text handling, empty-cell
+  comparisons, date criteria, text-result formulas,
+  EDATE 1900, error propagation (COUNT vs SUMPRODUCT/
+  SUMIF), VALUE/LEN strictness, CF/DV unknown-function
+  and external-book rot, out-of-grid references,
+  LET/LAMBDA bound names, and CSV delimiter sampling.
+- Closing probe round (2026-12-26): a Total value shifted
+  one column right (single and stacked tables, row totals)
+  is checked against its own column; full income
+  statements (Revenue/COGS/Gross profit/SG&A/Operating
+  income/EBIT/EBITDA/Pretax/Net income, 營業收入…本期淨利）
+  compose by segment in both orientations; share-percent
+  columns add instead of compounding; KPI totals (Peak,
+  Total unique/distinct, Cumulative, Median, average/ratio
+  metrics) verify against their parts; Closing/Ending/
+  Month-end balances reconcile with an opening anchor;
+  `headerRowCount=0` tables, duplicate defined names/
+  sheets/tables, CF/DV broken formulas (including x14
+  extLst, quoted sheet names, invalid dxfId/operator),
+  IFNA error-kind and true lookup misses, deeply nested
+  formulas, WEEKDAY return types, WORKDAY/NETWORKDAYS
+  holidays, DATE overflow and the 1900 leap bug, TIME
+  wrap, CSV title-row delimiter sniffing, invalid 0xFF
+  bytes, REGISTER.ID/RTD/EXEC/GOOGLEFINANCE injection,
+  cross-sheet table references, and empty-row resource
+  caps are handled as documented in README limitations.
+
+- Direction model unified across column and row totals:
+  dual taxes add on one base (never compounded), discount
+  shrinks the tax base, cumulative subtotals replace rather
+  than add, stacked tables restart at their header,
+  `excl. tax/VAT/shipping/discount` excludes the component,
+  and one shared vocabulary signs amount/percent/rate shapes
+  (credits, markdown, shrinkage, retention, COGS under gross
+  profit, returns into inventory vs out of gross sales,
+  positive allowances, payment/gift-card deductions).
+- Rate cells: qualified rate columns (interest/markup/
+  surcharge/fee/tax rate, Chinese 折讓率/優惠率/退款率) are
+  percents at any magnitude and never multipliers; bare
+  fractional tax is a rate.
+- `IFERROR` no longer downgrades broken references, external
+  links, circular/volatile/indirect faults or broken defined
+  names; Chinese sheet qualifiers and undefined names in dead
+  branches are reported; conditional-format formula
+  thresholds, data-validation missing sheets/names, table
+  autoFilters, broken hyperlinks and multi-argument
+  double-counted subtotals are no longer silently clean.
+
 - False alarms removed: string literals (`="see #REF!"`),
   aggregates inside larger expressions (`=SUM(A1:A2)+5`),
   `IFERROR`-handled divisions, structural constants
@@ -158,8 +255,9 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   the 1904 date system is honoured; CSV formula injection
   is the 20th check. `Balance`/`Net Pay`/`Amount Payable`/
   `Total Revenue` and 應付金額／實領薪資／金額合計 are total
-  labels; `Closing balance`／期末餘額 remains a disclosed
-  non-label. Loading plus checking share a 55-second budget
+  labels; `Closing balance`／期末餘額 reconciles only with a
+  same-kind opening anchor in the same block and is a
+  disclosed non-label without one. Loading plus checking share a 55-second budget
   (exit 2, never a partial clean).
 - Probe rounds A/B/C (2026-12-26): English salary summaries
   (gross salary/pay, bare tax, labor/health insurance,

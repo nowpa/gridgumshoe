@@ -3,150 +3,159 @@
 Per-item applicability for GridGumshoe, reviewed 2026-12-26.
 Status: `applies` (gate, evidence in repo/QUEUE/workflows),
 `deferred` (trigger recorded, not faked), `enterprise-off`
-(no paying/enterprise users; activates only if that changes).
-This ledger is the auditable per-item record; the grouped
-matrix in docs/rule-applicability.md is only a summary.
+(no paying/enterprise users; activates only if that changes),
+`not-applicable` (no such surface in a one-file offline CLI;
+reason in docs/rule-applicability.md), `coordinator`
+(other-project/queue item, not this repo's gate).
+Each applies item names its concrete anchor (file,
+workflow step or QUEUE gate); publish-day evidence
+(exact-commit CI, fresh clone, gitleaks, zip allowlist)
+is recorded in QUEUE.md when run, never claimed early. The
+grouped matrix in docs/rule-applicability.md explains the
+reasons; where the two disagreed, this ledger was corrected
+2026-12-26 to match it (R013, R075, R080, R099-R102,
+R107, R112-R118, R127, Q13, Q20).
 
 ## Base rulebook (51)
 
-- R001 completion before publication: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R002 name/trademark collision check: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R003 original code only: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R004 LICENSE attribution nowpa: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R005 no secrets or personal data: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R006 noreply commit identity: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R007 README demo verified: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R008 install path verified: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R009 tests pass: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R010 CHANGELOG/tag/Release/SHA-256 agree: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R011 no empty Wiki: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R012 no empty Projects: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R013 no empty Discussions: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R014 no empty FUNDING: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R015 one release per day queue: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R016 private staging checklist: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R017 exact-commit CI green: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R018 cancelled CI not passing: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R019 Dependabot SLA: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R020 flaky root-cause fix: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R021 rename synchronisation: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R022 documentation staleness sweep: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R023 performance budget: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R024 resource caps: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R025 path safety: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R026 atomic output: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R027 deterministic output: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R028 exit-code contract: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R029 JSON schema version: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R030 backward-compatibility window: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R031 accessibility gate: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R032 encoding/locale handling: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R033 examples in CI: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R034 promotion baseline: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R035 competitor check: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R036 social preview: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R037 CITATION.cff: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R038 security.txt: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R039 accessibility statement: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R040 zh-TW README: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R001 completion before publication: applies — QUEUE.md publish-day checklist (all gates before public/tag).
+- R002 name/trademark collision check: applies — README comparison + name check recorded in QUEUE.md freeze item (PyPI/npm availability).
+- R003 original code only: applies — gridgumshoe.py original single file; no third-party code (zero dependencies).
+- R004 LICENSE attribution nowpa: applies — LICENSE (MIT, nowpa).
+- R005 no secrets or personal data: applies — gitleaks history scan is a publish-day gate in QUEUE.md (not yet run); noreply-only identity checked there.
+- R006 noreply commit identity: applies — `git log --format='%ae %ce' | sort -u` noreply-only, publish-day gate in QUEUE.md.
+- R007 README demo verified: applies — README demo block + examples/messy.csv exit 1 / clean.csv exit 0, CI demo step in ci.yml.
+- R008 install path verified: applies — README Install (git clone, one file); fresh-clone gate in QUEUE.md.
+- R009 tests pass: applies — tests/test_gridgumshoe.py, CI matrix 9 jobs in .github/workflows/ci.yml; exact-commit run recorded in QUEUE.md dry-run ledger.
+- R010 CHANGELOG/tag/Release/SHA-256 agree: applies — CHANGELOG.md Unreleased→v0.1.0 freeze + release.yml zip/.sha256/attestation.
+- R011 no empty Wiki: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
+- R012 no empty Projects: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
+- R013 no empty Discussions: applies — Discussions/Wiki/Projects/FUNDING off (verified via GitHub API 2026-12-26); revisit with users.
+- R014 no empty FUNDING: applies — no FUNDING file; QUEUE.md recorded decision.
+- R015 one release per day queue: applies — QUEUE.md publish-day checklist (coordinator-assigned date, one per day).
+- R016 private staging checklist: applies — QUEUE.md private-staging checklist sections.
+- R017 exact-commit CI green: applies — exact-commit CI 9/9 gate in QUEUE.md; cancelled/queued does not count.
+- R018 cancelled CI not passing: applies — QUEUE.md exact-commit CI item (cancelled/queued does not count).
+- R019 Dependabot SLA: applies — QUEUE.md Dependabot item (PR #1/#2 disposed 2026-12-26) + .github/dependabot.yml.
+- R020 flaky root-cause fix: applies — tests/test_gridgumshoe.py paired regression tests; no retry-masking in ci.yml.
+- R021 rename synchronisation: applies — dash naming decision in README/QUEUE.md (gridgumshoe vs grid-gumshoe).
+- R022 documentation staleness sweep: applies — README/CHANGELOG/QUEUE/skill truth sync; freeze grep list in QUEUE.md.
+- R023 performance budget: applies — caps in gridgumshoe.py (256 MiB, 2M cells/fields, 10k zip entries, 1,024 sheets, 100k names, 8,192-char formulas, 55s budget).
+- R024 resource caps: applies — same caps as R023; over-cap exits 2, never truncated clean.
+- R025 path safety: applies — read-only input, no writes; zip/XML guards in load_xlsx (DOCTYPE/ENTITY refused).
+- R026 atomic output: applies — checker never writes input; report to stdout only (README Usage).
+- R027 deterministic output: applies — deterministic sorted findings in check(); JSON schema_version 1.
+- R028 exit-code contract: applies — exit 0/1/2 contract in README and main(); JSON schema_version 1.
+- R029 JSON schema version: applies — JSON schema_version 1 in main() + README exit-code contract.
+- R030 backward-compatibility window: applies — CHANGELOG.md versioning; v0.1.0 first release, compat from there.
+- R031 accessibility gate: applies — ACCESSIBILITY.md + plain-text/JSON report, no colour-only meaning.
+- R032 encoding/locale handling: applies — CSV encodings/delimiters/decimal commas in load_csv + README limitations.
+- R033 examples in CI: applies — examples/ in CI demo step (ci.yml) and README.
+- R034 promotion baseline: applies — docs/promotion-baseline.md (dated competitor stars, refresh at freeze).
+- R035 competitor check: applies — README How it compares (owner-qualified competitors, dated).
+- R036 social preview: applies — docs/social-preview.png 1280x640 + alt text in docs/social-preview.md.
+- R037 CITATION.cff: applies — CITATION.cff (version 0.1.0; date-released set at freeze).
+- R038 security.txt: applies — security.txt at repo root; no /.well-known/ serving without a website, SECURITY.md is the canonical contact.
+- R039 accessibility statement: applies — ACCESSIBILITY.md statement.
+- R040 zh-TW README: applies — README.zh-TW.md linked from README.
 - R041 real screenshot or recorded deferral: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R042 AI-assistance disclosure: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R043 telemetry opt-in (none): applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R044 token least privilege: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R045 CODEOWNER review policy: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R046 PR/commit conventions: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R047 stale issue policy: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R048 moderation basics: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R049 succession/archive plan: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R050 hot/trending domain selection: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R051 coordinator approval for new projects: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R042 AI-assistance disclosure: applies — AI-assistance disclosure in CONTRIBUTING.md.
+- R043 telemetry opt-in (none): applies — no telemetry anywhere in gridgumshoe.py; SECURITY.md threat model.
+- R044 token least privilege: applies — workflow permissions contents:read in ci.yml; write only in release job; SHA-pinned actions, sha_pinning_required verified 2026-12-26.
+- R045 CODEOWNER review policy: applies — .github/CODEOWNERS (@nowpa; sensitive surfaces listed).
+- R046 PR/commit conventions: applies — .github/pull_request_template.md + CONTRIBUTING.md.
+- R047 stale issue policy: applies — SUPPORT.md response expectations; issue templates in .github/ISSUE_TEMPLATE/.
+- R048 moderation basics: applies — CODE_OF_CONDUCT.md + conduct issue template.
+- R049 succession/archive plan: applies — succession/archive note in CONTRIBUTING.md; archived marking if unmaintained.
+- R050 hot/trending domain selection: coordinator — five-project queue selection, not this repo's gate.
+- R051 coordinator approval for new projects: coordinator — approval for the next project is recorded outside this repo; QUEUE.md tracks only this project's queue position.
 
 ## Addition 40 (40)
 
-- R052 publish queue ledger: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R053 security patch exception: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R054 private staging public checklist: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R055 CI cancelled not pass: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R056 Dependabot SLA detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R057 flaky test root cause: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R058 rename global sync: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R059 docs expiry scan: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R060 performance budget detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R061 resource limits: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R062 path safety detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R063 atomic output detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R064 deterministic output detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R065 exit code contract detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R066 JSON schema version detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R067 backward compat deadline: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R068 accessibility threshold: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R069 encoding/locale detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R070 examples in CI detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R071 promotion baseline data: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R052 publish queue ledger: applies — QUEUE.md publish-day checklist.
+- R053 security patch exception: applies — QUEUE.md publish-day checklist (security patch may break the one-per-day queue, recorded there) + SECURITY.md reporting path.
+- R054 private staging public checklist: applies — QUEUE.md publish-day checklist.
+- R055 CI cancelled not pass: applies — QUEUE.md exact-commit CI item (cancelled does not count).
+- R056 Dependabot SLA detail: applies — .github/dependabot.yml + QUEUE.md Dependabot item.
+- R057 flaky test root cause: applies — paired regression tests in tests/test_gridgumshoe.py.
+- R058 rename global sync: applies — dash naming decision in README/QUEUE.md; grep at freeze.
+- R059 docs expiry scan: applies — README/CHANGELOG/QUEUE/skill sync; freeze grep in QUEUE.md.
+- R060 performance budget detail: applies — caps in gridgumshoe.py (256 MiB, 2M cells, 55s budget).
+- R061 resource limits: applies — caps in gridgumshoe.py (256 MiB, 2M cells, 55s budget).
+- R062 path safety detail: applies — read-only input; zip/XML guards in load_xlsx.
+- R063 atomic output detail: applies — checker writes nothing; stdout report only.
+- R064 deterministic output detail: applies — sorted findings in check(); stable JSON keys.
+- R065 exit code contract detail: applies — exit 0/1/2 in main() + README contract + CI demo step.
+- R066 JSON schema version detail: applies — schema_version 1 in main() JSON output.
+- R067 backward compat deadline: applies — CHANGELOG.md; compat window from v0.1.0.
+- R068 accessibility threshold: applies — ACCESSIBILITY.md.
+- R069 encoding/locale detail: applies — load_csv encodings/delimiters; normalize_label in gridgumshoe.py.
+- R070 examples in CI detail: applies — examples/ demo step in ci.yml.
+- R071 promotion baseline data: applies — docs/promotion-baseline.md.
 - R072 fuzz/property tests: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R073 mutation threshold: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R074 critical-path coverage: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R075 SBOM/provenance verification: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R076 reproducible zip: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R077 yank/rollback: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R078 support matrix/EOL: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R079 dependency age: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R080 automatic license scan: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R081 token least privilege detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R082 CODEOWNER review detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R083 PR/commit norms: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R075 SBOM/provenance verification: deferred — SBOM deferred (zero dependencies); release attestation + SHA-256 apply via .github/workflows/release.yml.
+- R076 reproducible zip: applies — release.yml draft-first zip + .sha256 + attestation; QUEUE.md rollback note.
+- R077 yank/rollback: applies — release.yml draft-first zip + .sha256 + attestation; QUEUE.md rollback note.
+- R078 support matrix/EOL: applies — SUPPORT.md (supported versions, Python 3.9+) + README CI matrix note (3.9/3.12/3.13 tested).
+- R079 dependency age: applies — zero runtime dependencies; GitHub Actions SHA-pinned in .github/workflows/ + Dependabot (.github/dependabot.yml) with QUEUE.md SLA item.
+- R080 automatic license scan: deferred — no automatic licence scan workflow; zero runtime dependencies, LICENSE MIT nowpa; add scan if dependencies arrive.
+- R081 token least privilege detail: applies — workflow permissions contents:read in ci.yml; SHA-pinned actions.
+- R082 CODEOWNER review detail: applies — .github/CODEOWNERS.
+- R083 PR/commit norms: applies — .github/pull_request_template.md + CONTRIBUTING.md.
 - R084 ADR: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R085 postmortem: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R086 stale issue detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R087 moderation detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R088 AI disclosure detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R089 telemetry opt-in detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R086 stale issue detail: applies — SUPPORT.md response expectations + .github/ISSUE_TEMPLATE/ (no stale-bot closing without maintainer review).
+- R087 moderation detail: applies — CODE_OF_CONDUCT.md + .github/ISSUE_TEMPLATE/code_of_conduct.md reporting path.
+- R088 AI disclosure detail: applies — CONTRIBUTING.md AI-assistance disclosure section.
+- R089 telemetry opt-in detail: applies — no telemetry anywhere in gridgumshoe.py (nothing to opt into); SECURITY.md threat model.
 - R090 backup restore drill: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R091 quarterly rule review: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R091 quarterly rule review: deferred — quarterly rule review starts after first release; this ledger reviewed 2026-12-26.
 
 ## Addition 30 (30)
 
-- R092 user problem evidence: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R093 competitor star ceiling: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R094 elimination criteria: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R095 north-star metric: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R096 10-second demo: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R097 one-command install: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R098 first-run experience: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R099 dry-run/undo: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R100 config precedence: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R101 log redaction: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R102 network backoff: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R103 release announcement checklist: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R104 empty state: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R105 error recovery: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R106 env vars documented: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R107 log levels: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R108 date/timezone: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R109 number/currency formats: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R110 Unicode normalization: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R111 large-file streaming: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R112 concurrency locks: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R113 cache invalidation: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R114 browser matrix: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R115 mobile viewport: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R116 print/PDF: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R117 SEO/social metadata: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R118 analytics privacy: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R119 community reply templates: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R120 docs index: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R121 rule cost review: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R092 user problem evidence: applies — README What it checks + issue templates (false-positive/missed-check).
+- R093 competitor star ceiling: applies — README How it compares + docs/promotion-baseline.md.
+- R094 elimination criteria: applies — docs/promotion-baseline.md elimination criteria (+90d).
+- R095 north-star metric: applies — docs/promotion-baseline.md north-star metric.
+- R096 10-second demo: applies — README first-screen demo + examples/ CI step.
+- R097 one-command install: applies — README Install is git clone + run one file; not on PyPI/uvx yet (Q13 deferred), stated plainly so no fake pip install.
+- R098 first-run experience: applies — README demo; empty file exits 2 (never clean).
+- R099 dry-run/undo: not-applicable — checker never modifies input (nothing to undo); release dry-run is in QUEUE.md.
+- R100 config precedence: not-applicable — no config file; CLI flags only (README Usage).
+- R101 log redaction: not-applicable — no logs beyond the report; findings quote cell contents (SECURITY.md warns before pasting).
+- R102 network backoff: not-applicable — no network at all.
+- R103 release announcement checklist: applies — QUEUE.md publish-day checklist.
+- R104 empty state: applies — README demo; empty file exits 2 (never clean).
+- R105 error recovery: applies — exit 2 with plain-language error; JSON error object.
+- R106 env vars documented: applies — no env vars read; CLI flags only (README Usage).
+- R107 log levels: not-applicable — no log levels; report + exit codes only.
+- R108 date/timezone: applies — serial-60/date handling in gridgumshoe.py; Asia/Taipei dates in QUEUE.md.
+- R109 number/currency formats: applies — parse_number money formats + README real-world files.
+- R110 Unicode normalization: applies — load_csv encodings/delimiters; normalize_label in gridgumshoe.py.
+- R111 large-file streaming: not-applicable — no streaming; input is capped (256 MiB / 2M cells) and over-cap exits 2, never a truncated clean. Revisit only if real files hit the cap.
+- R112 concurrency locks: not-applicable — single-file, single-run; no shared state to lock.
+- R113 cache invalidation: not-applicable — no cache.
+- R114 browser matrix: not-applicable — no web surface; CI matrix is OS/Python (.github/workflows/ci.yml).
+- R115 mobile viewport: not-applicable — no web/mobile surface.
+- R116 print/PDF: not-applicable — Markdown/JSON report only.
+- R117 SEO/social metadata: not-applicable — no website; social preview PNG + alt text in docs/social-preview.md.
+- R118 analytics privacy: not-applicable — no analytics/telemetry.
+- R119 community reply templates: applies — SUPPORT.md + issue templates.
+- R120 docs index: applies — README/CHANGELOG/QUEUE/skill sync; freeze grep in QUEUE.md.
+- R121 rule cost review: applies — this ledger reviewed 2026-12-26; quarterly review deferred item.
 
 ## Addition 8 (8)
 
-- R122 threat model: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R123 data classification and deletion: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R124 cost budget: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R125 package namespace check: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R126 name pronounceable/spellable: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R127 screenshot alt text/video captions: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R128 CITATION.cff detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R129 succession and archive plan: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R122 threat model: applies — SECURITY.md Threat model.
+- R123 data classification and deletion: applies — SECURITY.md (no collection, no upload, synthetic data only).
+- R124 cost budget: applies — zero-dependency, no hosted service; caps in gridgumshoe.py.
+- R125 package namespace check: applies — README not-on-PyPI warning; PyPI/npm check at freeze (QUEUE.md).
+- R126 name pronounceable/spellable: applies — GridGumshoe name + dash decision in README.
+- R127 screenshot alt text/video captions: applies — social preview alt text in docs/social-preview.md; real screenshot/GIF deferred post-release (QUEUE.md).
+- R128 CITATION.cff detail: applies — CITATION.cff (version 0.1.0; date-released set at freeze, release.yml asserts it matches CHANGELOG).
+- R129 succession and archive plan: applies — CONTRIBUTING.md succession/archive note.
 
 ## Addition 12 (12)
 
@@ -156,10 +165,10 @@ matrix in docs/rule-applicability.md is only a summary.
 - R133 A/B test ethics: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R134 user research consent anonymisation: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R135 translation glossary: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R136 social handle consistency: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R137 accessibility statement detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R138 security.txt detail: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
-- R139 incident severity: applies — evidence in repo tree, QUEUE.md publish checklist, or CI/release workflows.
+- R136 social handle consistency: applies — nowpa handle; promotion accounts pending nowpa (QUEUE.md).
+- R137 accessibility statement detail: applies — ACCESSIBILITY.md.
+- R138 security.txt detail: applies — security.txt at repo root; not served from /.well-known/ (no website/Pages), canonical contact also in SECURITY.md.
+- R139 incident severity: deferred — incident severity process starts with first public incident/users; SECURITY.md reporting path exists.
 - R140 status page: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R141 governance: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 
@@ -183,27 +192,30 @@ matrix in docs/rule-applicability.md is only a summary.
 
 ## Implementation queue (24)
 
-- Q01 GridGumshoe public wrap-up: applies — done or publish-day item in QUEUE.md.
-- Q02 five-project CITATION: coordinator/other-project item — tracked in the five-project queue, not this repo.
-- Q03 security.txt: applies — done or publish-day item in QUEUE.md.
-- Q04 accessibility: applies — done or publish-day item in QUEUE.md.
-- Q05 social preview: applies — done or publish-day item in QUEUE.md.
-- Q06 real screenshot GIF: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
-- Q07 zh-TW README: applies — done or publish-day item in QUEUE.md.
-- Q08 promotion baseline: applies — done or publish-day item in QUEUE.md.
-- Q09 memory PDF: coordinator/other-project item — tracked in the five-project queue, not this repo.
-- Q10 CapOrClean SARIF: coordinator/other-project item — tracked in the five-project queue, not this repo.
-- Q11 CapOrClean waivers: coordinator/other-project item — tracked in the five-project queue, not this repo.
-- Q12 CapOrClean PR comment: coordinator/other-project item — tracked in the five-project queue, not this repo.
-- Q13 false-positive benchmark: applies — done or publish-day item in QUEUE.md.
-- Q14 PyPI/uvx: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
-- Q15 Homebrew/Docker: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
-- Q16 MCP: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
-- Q17 VS Code: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
-- Q18 examples CI: applies — done or publish-day item in QUEUE.md.
-- Q19 roadmap/elimination: applies — done or publish-day item in QUEUE.md.
-- Q20 promotion: applies — done or publish-day item in QUEUE.md.
-- Q21 sixth project: coordinator/other-project item — tracked in the five-project queue, not this repo.
-- Q22 Discussions with users: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
-- Q23 docs site: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
-- Q24 Sponsor/FUNDING/web scanner/paid/enterprise SLA: deferred — post-v0.1.0 or with-users trigger in QUEUE.md.
+Numbering matches the memory PDF 24-item queue exactly
+(2026-12-25 23:10).
+
+- Q01 GridGumshoe public wrap-up: applies — QUEUE.md publish-day checklist; private until assigned date.
+- Q02 five-project CITATION.cff: applies — CITATION.cff in this repo (date-released at freeze); other projects coordinator.
+- Q03 security.txt/accessibility statement: applies — security.txt + ACCESSIBILITY.md.
+- Q04 social preview original artwork: applies — docs/social-preview.png + alt text; upload at publish.
+- Q05 real screenshot/GIF + alt text: deferred — post-v0.1.0 (QUEUE.md), not faked.
+- Q06 zh-TW README evaluation: applies — README.zh-TW.md.
+- Q07 promotion baseline + announcement checklist: applies — docs/promotion-baseline.md; refresh on publish date.
+- Q08 memory PDF update: coordinator — outside this repo.
+- Q09 CapOrClean SARIF: coordinator/other-project.
+- Q10 CapOrClean permission-isolated waivers: coordinator/other-project.
+- Q11 CapOrClean PR sticky comment: coordinator/other-project.
+- Q12 false-positive benchmark: deferred — paired must-flag/clean tests meanwhile.
+- Q13 PyPI/uvx: deferred — post-v0.1.0 thin-packaging evaluation (QUEUE.md).
+- Q14 Homebrew/Docker: deferred — post-v0.1.0 (QUEUE.md).
+- Q15 MCP wrapper: deferred — post-v0.1.0 (QUEUE.md).
+- Q16 VS Code extension evaluation: deferred — post-v0.1.0 (QUEUE.md).
+- Q17 examples CI: applies — demo step in ci.yml (messy exit 1, clean exit 0).
+- Q18 roadmap/elimination criteria: applies — QUEUE.md roadmap + docs/promotion-baseline.md elimination criteria.
+- Q19 promotion: deferred — after public release; nowpa timing/accounts pending.
+- Q20 sixth project: coordinator — shortlist to nowpa for decision.
+- Q21 Discussions with users: deferred — off until users arrive (QUEUE.md).
+- Q22 docs site: deferred — README + docs/ until users arrive.
+- Q23 Sponsor/FUNDING: deferred — no FUNDING file until nowpa decides.
+- Q24 web scanner/paid/enterprise SLA: deferred — no hosted/paid surface; enterprise rules off above with reasons.
