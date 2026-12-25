@@ -113,6 +113,7 @@ TOTAL_LABEL = re.compile(
     r"(?:未含|不含)[一-鿿]{1,4}(?:總計|小計|合計|總額|金額)|"
     r"總運費|運費總計|學費總計|總學費|總產量|產量總計|"
     r"總用電量|用電量總計|自付總額|自付額總計|報廢總計|報廢總額|"
+    r"gross\s+margin|net\s+debt|淨負債|淨債務|"
     r"保險給付總額|給付總額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:합계|총계|소계|총액|합계금액|총금액|총합계|소계금액|합계액|"
@@ -704,8 +705,12 @@ def _direction_override(total_text, row_text):
             return False  # sales grow receivables/cash
     if re.fullmatch(r"charges?|費用支出|支出", row.strip()) \
             and re.search(r"closing|ending|期末", total) \
-            and not re.search(r"cash|bank|現金|存款", total):
-        return False  # charges grow a payable/balance owed
+            and re.search(r"payable|accrued|應付|負債|liabilit",
+                          total):
+        return False  # charges grow a payable owed
+    if re.fullmatch(r"支出|費用支出", row.strip()) and \
+            re.search(r"closing|ending|期末", total):
+        return True  # 支出 drains a generic closing balance
     if re.search(r"^(?:cash\s+)?receipts?$|收款總額", row.strip()):
         if re.search(r"receivables?|應收", total):
             return True
@@ -722,6 +727,13 @@ def _direction_override(total_text, row_text):
     if re.search(r"purchase\s+returns?|進貨退回|採購退回|"
                  r"进货退回", row):
         return True  # goods go back to the supplier
+    if re.search(r"gross\s+margin|毛利", total) and re.search(
+            r"cogs|cost of (?:goods|sales|revenue)|"
+            r"銷貨成本|營業成本", row):
+        return True
+    if re.search(r"net\s+debt|淨負債|淨債務", total) and \
+            re.search(r"cash|現金|存款|bank", row):
+        return True  # net debt = debt - cash
     return None
 
 
@@ -4887,6 +4899,24 @@ class _Evaluator:
             # the resolving set, not by a depth guess.
             cache = self.sheet.__dict__.setdefault(
                 "_name_value_cache", {})
+            _row_dep = bool(re.search(
+                r"\b(?:ROW|COLUMN|OFFSET|INDIRECT)\s*\(",
+                target, re.IGNORECASE))
+            if _row_dep:
+                # Value depends on the using cell: evaluate
+                # fresh, never memoise across rows.
+                if key in self.resolving:
+                    raise _Unknown("defined-name cycle")
+                self.resolving.add(key)
+                try:
+                    return _Evaluator(
+                        self.sheet, self.ordered, self.by_col,
+                        self.by_row, self.depth + 1,
+                        row=self.row, env=dict(self.env),
+                        resolving=self.resolving).eval(
+                            _parse_formula(target.lstrip("=")))
+                finally:
+                    self.resolving.discard(key)
             if key in cache:
                 return cache[key]
             if key in self.resolving or \
@@ -6418,7 +6448,31 @@ def _criteria_match(cell, criteria, date1904=False) -> bool:
             if _num_m.group(5):
                 numeric /= 100.0
         if numeric is None:
-            _dm = re.fullmatch(
+            _tm = re.fullmatch(
+                r"(?:(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s+)?"
+                r"(\d{1,2}):([0-5]\d)(?::([0-5]\d))?",
+                rest.strip())
+            if _tm:
+                numeric = (int(_tm.group(4)) * 3600
+                           + int(_tm.group(5)) * 60
+                           + int(_tm.group(6) or 0)) / 86400.0
+                if _tm.group(1):
+                    import datetime
+                    try:
+                        _when = datetime.date(
+                            int(_tm.group(1)), int(_tm.group(2)),
+                            int(_tm.group(3)))
+                    except ValueError:
+                        numeric = None
+                    else:
+                        _epoch = datetime.date(1904, 1, 1) \
+                            if date1904 else datetime.date(
+                                1899, 12, 30)
+                        numeric += float((_when - _epoch).days)
+                        if not date1904 and _when < \
+                                datetime.date(1900, 3, 1):
+                            numeric -= 1
+            _dm = None if numeric is not None else re.fullmatch(
                 r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})",
                 rest.strip())
             if _dm:
@@ -9689,7 +9743,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     and not (re.search(
                         r"gross|毛額|總額未扣", total_label_text)
                         and not re.search(
-                            r"gross (?:profit|pay|sales|revenue)",
+                            r"gross (?:profit|pay|sales|revenue|margin)",
                             total_label_text))
                 # Parallel section totals (Total Assets then
                 # Total Liabilities then Total Equity, then

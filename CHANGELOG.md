@@ -50,7 +50,12 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   `[Red]0.00`/`TEXT(TRUE,"0")` render; `XLOOKUP`
   approximate modes order text; relative defined names
   disclose instead of judging as absolute; `SUMPRODUCT`
-  array conditions re-evaluate.
+  array conditions re-evaluate. Criteria ranges must
+  share a shape, datetime/time criteria parse, `TEXT`
+  serial 0 is `1900-01-00`, KPI bounded labels
+  (`Total NPS`, 總轉換率） are verified against their
+  parts, 支出 drains a generic 期末餘額， and
+  `Gross margin`/`Net debt`/淨負債 are total labels.
 
 - Composite GitHub Action (`action.yml`, inputs
   file/format/fail-on/python-executable, `exit-code`

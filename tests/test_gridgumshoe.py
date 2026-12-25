@@ -4254,6 +4254,17 @@ class AbcRound6_20261226(unittest.TestCase):
                  "Total excl. fees,350\n")]:
             self.assert_clean(good)
             self.assert_flags(bad)
+        for good, bad in [
+                ("期初餘額,100\n支出,20\n期末餘額,80\n",
+                 "期初餘額,100\n支出,20\n期末餘額,120\n"),
+                ("Revenue,1000\nCOGS,600\nGross margin,400\n",
+                 "Revenue,1000\nCOGS,600\nGross margin,1600\n"),
+                ("Debt,1000\nCash,400\nNet debt,600\n",
+                 "Debt,1000\nCash,400\nNet debt,1400\n"),
+                ("借款,1000\n現金,400\n淨負債,600\n",
+                 "借款,1000\n現金,400\n淨負債,1400\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
         self.assert_clean(
             "營業收入,1000\n銷貨退回,200\n淨營業收入,800\n")
         self.assert_flags(
