@@ -218,6 +218,16 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   percent-formatted xlsx cells are row rates even without
   a `%` header, and a quoted `"%"` format is not a percent
   format.
+- Filtered/manual hidden rows are indistinguishable in the
+  file, so `SUBTOTAL` over them warns `unresolved-reference`
+  instead of guessing; UTF-16 DOCTYPE/ENTITY workbook XML
+  and workbook relationships are refused like UTF-8;
+  data-validation `formula2`, conditional-format expression
+  rules, and rich-data/metadata/custom-UI/web-extension
+  parts warn as unread content; an outer `SUBTOTAL` over a
+  labelled subtotal no longer warns double-counted, and a
+  computed `SUBTOTAL` code (`100+9`) is honoured for the
+  hidden-row warning.
 - Reports are written as UTF-8 even on a Windows console
   defaulting to cp1252; piping into `head` does not end in a
   BrokenPipe traceback; `--format json` errors are parseable JSON

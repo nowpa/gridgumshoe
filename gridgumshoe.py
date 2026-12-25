@@ -926,7 +926,11 @@ def load_csv(path: Path) -> list[Sheet]:
 def _xml_fromstring(raw: bytes):
     # DOCTYPE/ENTITY declarations are an entity-expansion
     # vector and never legitimate in OOXML parts.
-    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+    if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw or \
+            b"<\x00!\x00D\x00O\x00C\x00T\x00Y\x00P\x00E\x00" in raw or \
+            b"\x00<\x00!\x00D\x00O\x00C\x00T\x00Y\x00P\x00E" in raw or \
+            b"<\x00!\x00E\x00N\x00T\x00I\x00T\x00Y\x00" in raw or \
+            b"\x00<\x00!\x00E\x00N\x00T\x00I\x00T\x00Y" in raw:
         raise ValueError(
             "workbook XML contains a DOCTYPE/ENTITY "
             "declaration; refusing to parse it")
@@ -1191,7 +1195,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             ("xl/macrosheets/", "macro sheet part"),
             ("xl/chartsheets/", "chart sheet part"),
             ("xl/activeX/", "ActiveX part"),
-            ("xl/slicerCaches/", "slicer cache part")):
+            ("xl/slicerCaches/", "slicer cache part"),
+            ("xl/richData/", "rich data part"),
+            ("xl/metadata.xml", "metadata part"),
+            ("customUI/", "custom UI part"),
+            ("xl/webextensions/", "web extension part")):
         if any(n.startswith(prefix) for n in names):
             unread.append(label)
 
@@ -1206,7 +1214,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
     wb = _xml_fromstring(zf.read("xl/workbook.xml"))
     rels = {}
     if "xl/_rels/workbook.xml.rels" in names:
-        rel_root = ElementTree.fromstring(
+        rel_root = _xml_fromstring(
             zf.read("xl/_rels/workbook.xml.rels"))
         for rel in rel_root:
             rels[rel.get("Id")] = rel.get("Target", "")
@@ -1402,6 +1410,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         for elem in root.iter():
             if _local(elem.tag) == "conditionalFormatting":
                 for rule in _children(elem, "cfRule"):
+                    if rule.get("type") == "expression":
+                        if "conditional-format expression" \
+                                not in sheet.unread_parts:
+                            sheet.unread_parts.append(
+                                "conditional-format expression")
                     dxf_id = rule.get("dxfId", "")
                     if not (dxf_id.isdigit()
                             and int(dxf_id) in dxf_hidden):
@@ -1442,7 +1455,8 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 (bounds, operator, threshold))
         for elem in root.iter():
             if _local(elem.tag) == "dataValidation":
-                for f_elem in _children(elem, "formula1"):
+                for f_elem in (_children(elem, "formula1")
+                               + _children(elem, "formula2")):
                     text = f_elem.text or ""
                     if "#REF!" in text.upper() or re.search(
                             r"\b(?:INDIRECT|OFFSET)\s*\(|\[",
@@ -2206,7 +2220,11 @@ class _Evaluator:
                 continue
             if skip_subtotal and cell.row in \
                     self.sheet.filtered_rows:
-                continue
+                # Filtered-out and manually hidden rows carry
+                # the same hidden flag; SUBTOTAL treats them
+                # differently, so do not guess.
+                raise _Unknown(
+                    "filtered/manual hidden rows indistinguishable")
             if skip_subtotal and cell.formula and (
                     re.match(
                         r"\s*\+?\(?\s*(?:_xlfn\.)?SUBTOTAL\s*\(",
@@ -3482,8 +3500,11 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             subtotal_code = None
             if fn == "SUBTOTAL":
                 first = _split_args(args_text)
-                if first and parse_number(first[0]) is not None:
-                    subtotal_code = int(parse_number(first[0]))
+                if first:
+                    code_value, _ = _eval_formula(
+                        first[0], sheet, ordered, by_col, by_row)
+                    if code_value is not None:
+                        subtotal_code = int(code_value)
             for arg in _split_args(args_text):
                 bounds = _arg_bounds(arg, sheet)
                 if bounds is None:
@@ -3547,7 +3568,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 f"SUBTOTAL at {o.ref} and its "
                                 "inputs, counting them twice")
                             break
-                if fn in ("SUM", "SUBTOTAL"):
+                if fn == "SUM":
                     # Horizontal: =SUM(A2:C2) where C2 sits under
                     # a Subtotal header and A2:B2 are its inputs.
                     if r_lo == r_hi and c_lo < c_hi:
@@ -4675,6 +4696,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             multipliers_early = [
                 effective(o) for o in left_cells
                 if effective(o) is not None
+                and not _is_rate_cell(o)
                 and o.col in non_amount_cols
                 and abs(effective(o)) >= 1
                 and not re.search(
@@ -4780,11 +4802,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 effective(o) for o in left_cells
                 if effective(o) is not None
                 and o.col not in non_amount_cols
+                and not _is_rate_cell(o)
                 and _sub_header(o)]
             positive = [
                 effective(o) for o in left_cells
                 if effective(o) is not None
                 and o.col not in non_amount_cols
+                and not _is_rate_cell(o)
                 and not _sub_header(o)]
             n = len(left) + len(rates)
             candidates = []
@@ -4932,6 +4956,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         candidates.append(sum(left) * (1 + rates[0]))
             multipliers = [effective(o) for o in left_cells
                            if effective(o) is not None
+                           and not _is_rate_cell(o)
                            and o.col in non_amount_cols
                            and not re.search(
                                r"\bid\b|sku|code|year|date|phone|"

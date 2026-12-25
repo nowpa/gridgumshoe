@@ -2094,7 +2094,10 @@ class ProbeRoundABC20261226(unittest.TestCase):
         sh.add(cs.Cell(3, 1, value=10))
         sh.add(cs.Cell(4, 1, value=20,
                        formula="SUBTOTAL(9,A1:A3)"))
-        self.assertEqual(cs.check([sh]), [])
+        # Filtered vs manually hidden rows are indistinguishable
+        # in the file, so this warns unresolved, never guesses.
+        self.assertEqual({c for c, _ in codes(cs.check([sh]))},
+                         {"unresolved-reference"})
         f = self.run_csv("a\n=#REF!+" + "1+" * 5000 + "1\n")
         self.assertEqual({c for c, _ in codes(f)},
                          {"broken-reference",
