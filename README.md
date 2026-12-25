@@ -4,7 +4,7 @@
 [![CI](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml/badge.svg)](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**A detective for your spreadsheets.** Point it at a `.csv` or `.xlsx`
+**A detective for your spreadsheets.** Point it at a `.csv`, `.xlsx`, or `.xlsm`
 file and it reports the quiet mistakes that make numbers lie: totals
 that don't add up, formula errors, circular and broken references,
 magic numbers hard-coded inside formulas, hidden rows silently
@@ -35,9 +35,11 @@ python3 gridgumshoe.py examples/messy.csv
 | warning | messy | B5 | `hardcoded-in-formula` | formula hard-codes number(s) 0.9, 50: =B2*0.9+50 — put the value in a cell so it can be audited and changed in one place |
 ```
 
-Exit code is `1` when anything is found, `0` when clean, and `2`
-when the file cannot be read (or contains no cells, so nothing was
-actually checked) — drop it in CI or a pre-commit hook to keep bad
+Exit code is `1` when anything at or above the `--fail-on`
+severity is found (by default, any finding; `--fail-on error`
+lets warnings pass and `--fail-on never` always exits `0`), `0`
+when clean, and `2` on unreadable input or bad arguments
+(including a file with no cells, so nothing was actually checked) — drop it in CI or a pre-commit hook to keep bad
 spreadsheets out of your repo. `examples/clean.csv` exits `0` with
 `No problems found. ✅`.
 
@@ -48,6 +50,19 @@ python3 gridgumshoe.py budget.xlsx                 # Markdown report
 python3 gridgumshoe.py budget.csv --format json    # machine-readable
 python3 gridgumshoe.py budget.xlsx --fail-on error # warnings don't fail
 python3 gridgumshoe.py --version
+```
+
+JSON output has one finding object per problem:
+
+```json
+{
+  "file": "examples/messy.csv",
+  "findings": [
+    {"severity": "error", "code": "total-mismatch",
+     "sheet": "messy", "cell": "C4",
+     "message": "labelled total is 999 but the 2 numbers above add up to 50"}
+  ]
+}
 ```
 
 With `--format json`, the report (including the exit-`2` error
@@ -94,7 +109,7 @@ each tool is what matters.
 |---|---|---|---|
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` |
-| Checks | 11 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
+| Checks | 13 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates plain aggregates against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | Release archives with SHA-256 checksums | Rule selection, JSON findings |
@@ -129,19 +144,24 @@ Honest list, not fine print:
   Multi-section sheets with several subtotals in one column can
   still produce false positives.
 - Only a formula that *is* a plain `SUM`/`AVERAGE`/`COUNT`/`MIN`/
-  `MAX` over same-sheet references (or numeric literals) is
-  re-evaluated; `=SUM(A1:A2)+5`, cross-sheet ranges, and computed
-  arguments are checked for errors and magic numbers but not
-  recomputed. There is no formula-pattern analysis (inconsistent
+  `MAX` (or a plain additive formula such as `=B2+B3`) over
+  resolvable same-sheet references — plain ranges, defined names,
+  and Excel table columns — is re-evaluated; `=SUM(A1:A2)+5`,
+  cross-sheet ranges, and computed arguments are checked for
+  errors and magic numbers but not recomputed, and a name/table/
+  spill reference that cannot be resolved earns an
+  `unresolved-reference` warning instead of a silent pass. There is no formula-pattern analysis (inconsistent
   formulas, ranges stopping one row short) and no workbook diff.
 - Circular references are caught when a formula directly includes
   its own cell; longer cycles (`A1` → `B1` → `A1`) and
-  self-references qualified with another sheet's name are not traced.
+  longer cycles, including cycles routed through other sheets,
+  are not traced.
 - `.xlsm` macros are ignored (never executed).
 - CSV input is decoded as UTF-8, UTF-16/32 with a BOM (Excel
   "Unicode Text"), or Big5/CP950 (what Excel on Traditional-Chinese
-  Windows writes); `;`- and tab-delimited files are detected from
-  the first line, and `;` files are read with decimal commas.
+  Windows writes); `;`- and tab-delimited files are detected by
+  sniffing the first lines (quoted fields blanked, counts must be
+  consistent), and `;` files are read with decimal commas.
   Other encodings/delimiters may still misread. A file with no
   cells at all exits `2` instead of reporting clean — nothing was
   checked.
@@ -155,7 +175,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 77 tests
+python3 -m unittest discover -s tests   # 81 tests
 ```
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)

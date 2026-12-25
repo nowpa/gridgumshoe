@@ -850,3 +850,68 @@ class CheckerBStaticTickets(unittest.TestCase):
         self.assertIsNone(cs.parse_number("-"))
         f = self.run_csv("item,amount\na,$10\nb,$-\nTotal,$999\n")
         self.assertIn(("total-mismatch", "B4"), codes(f))
+
+
+class CheckerAStaticTickets(unittest.TestCase):
+    def run_xlsx(self, sheet_xml, wb=None, sheet_name="Data"):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr("xl/workbook.xml", wb or (
+                    '<workbook xmlns:r="http://schemas.openxmlformats.org/'
+                    'officeDocument/2006/relationships"><sheets>'
+                    f'<sheet name="{sheet_name}" sheetId="1" r:id="rId1"/>'
+                    '</sheets></workbook>'))
+                z.writestr("xl/_rels/workbook.xml.rels",
+                           '<Relationships xmlns="http://schemas.'
+                           'openxmlformats.org/package/2006/relationships">'
+                           '<Relationship Id="rId1" '
+                           'Target="worksheets/sheet1.xml"/></Relationships>')
+                z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+            return cs.check(cs.load(p))
+
+    def test_broken_defined_name(self):
+        wb = ('<workbook xmlns:r="http://schemas.openxmlformats.org/'
+              'officeDocument/2006/relationships"><sheets>'
+              '<sheet name="Data" sheetId="1" r:id="rId1"/></sheets>'
+              '<definedNames><definedName name="Broken">#REF!'
+              '</definedName></definedNames></workbook>')
+        f = self.run_xlsx('<worksheet><sheetData><row r="1">'
+                          '<c r="A1"><f>Broken</f><v>1</v></c>'
+                          '</row></sheetData></worksheet>', wb=wb)
+        self.assertIn(("broken-reference", "A1"), codes(f))
+
+    def test_chinese_and_apostrophe_sheet_qualifiers(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c></row>'
+               '<row r="3"><c r="B3"><f>SUM(總表!A1:A2)</f>'
+               '<v>999</v></c></row></sheetData></worksheet>')
+        f = self.run_xlsx(xml, sheet_name="總表")
+        self.assertIn(("stale-or-wrong-total", "B3"), codes(f))
+        xml = xml.replace("SUM(總表!A1:A2)", "SUM('O''Brien'!A1:A2)")
+        f = self.run_xlsx(xml, sheet_name="O'Brien")
+        self.assertIn(("stale-or-wrong-total", "B3"), codes(f))
+
+    def test_formula_literal_errors(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text('a,b,c\n=#VALUE!+1,=#N/A,"note #VALUE! here"\n',
+                         encoding="utf-8")
+            f = cs.check(cs.load(p))
+        got = codes(f)
+        self.assertIn(("formula-error", "A2"), got)
+        self.assertIn(("formula-error", "B2"), got)
+        self.assertNotIn(("formula-error", "C2"), got)
+
+    def test_additive_and_parenthesised_totals(self):
+        for formula in ("B2+B3", "SUM((B2:B3))", "SUM(B2 : B3)",
+                        "((SUM(B2:B3)))"):
+            f = self.run_xlsx(
+                '<worksheet><sheetData>'
+                '<row r="2"><c r="B2"><v>10</v></c></row>'
+                '<row r="3"><c r="B3"><v>20</v></c></row>'
+                f'<row r="4"><c r="B4"><f>{formula}</f><v>999</v></c>'
+                '</row></sheetData></worksheet>')
+            self.assertIn(("stale-or-wrong-total", "B4"), codes(f),
+                          formula)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GridGumshoe — spreadsheet health checks with zero dependencies.
 
-Reads .csv and .xlsx files (Python standard library only) and reports:
+Reads .csv, .xlsx and .xlsm files (Python standard library only) and reports:
 formula errors, broken and circular references, external workbook
 links, totals that do not add up, magic numbers hard-coded inside
 formulas, hidden rows/columns/sheets, and numbers stored as text.
@@ -670,7 +670,7 @@ _STRUCTURAL_ARGS = {
     "VLOOKUP": {2}, "HLOOKUP": {2},
 }
 _FUNC_CALL = re.compile(r"\b([A-Z][A-Z0-9.]*)\s*\(", re.IGNORECASE)
-_SHEET_QUALIFIER = re.compile(r"(?:'[^']+'|[A-Za-z0-9_]+)!")
+_SHEET_QUALIFIER = re.compile(r"(?:'(?:[^']|'')+'|[^\s!]+)!")
 
 
 def _blank_structural(formula: str) -> str:
@@ -743,9 +743,9 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
 
 _AGG_CALL = re.compile(r"\b(SUM|AVERAGE|COUNT|MIN|MAX)\s*\(", re.IGNORECASE)
 _ARG_REF = re.compile(
-    r"^(?:('[^']+'|[A-Za-z0-9_]+)!)?"
-    r"(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?"
-    r"|\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?\d+:\$?\d+)$",
+    r"^(?:('(?:[^']|'')+'|[^\s!]+)!)?"
+    r"(\$?[A-Z]{1,3}\$?\d+(?:\s*:\s*\$?[A-Z]{1,3}\$?\d+)?"
+    r"|\$?[A-Z]{1,3}\s*:\s*\$?[A-Z]{1,3}|\$?\d+\s*:\s*\$?\d+)$",
     re.IGNORECASE)
 
 
@@ -795,6 +795,9 @@ def _arg_bounds(arg: str, sheet=None):
     this very sheet (SUM(Data!A1:A2) on Data) is same-sheet, and
     defined names / table columns resolve to their ranges."""
     sheet_name = sheet.name if sheet is not None else ""
+    arg = arg.strip()
+    while arg.startswith("(") and arg.endswith(")"):
+        arg = arg[1:-1].strip()
     match = _ARG_REF.match(arg)
     if match:
         qualifier = match.group(1)
@@ -803,7 +806,8 @@ def _arg_bounds(arg: str, sheet=None):
                 if qualifier.startswith("'") else qualifier
             if name.casefold() != sheet_name.casefold():
                 return None
-        ref = _REF_TOKEN.fullmatch(match.group(2))
+        ref = _REF_TOKEN.fullmatch(
+            re.sub(r"\s+", "", match.group(2)))
         return _ref_bounds(ref) if ref else None
     if sheet is None:
         return None
@@ -878,7 +882,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     for cell in ordered:
         # stored error values / literal error tokens
         if isinstance(cell.value, str) \
-                and cell.value.strip() in ERROR_TOKENS \
+                and cell.value.strip().upper() in ERROR_TOKENS \
                 and (cell.is_error or sheet.all_text):
             # In .xlsx only t="e" is a real error; a text cell that
             # merely mentions #DIV/0! is documentation, not a fault.
@@ -925,6 +929,35 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         if "#REF!" in scrubbed.upper():
             add("error", "broken-reference", cell.ref,
                 f"formula references a deleted cell/range: ={formula}")
+        for token in ERROR_TOKENS:
+            if token != "#REF!" and token in scrubbed.upper():
+                add("error", "formula-error", cell.ref,
+                    f"formula contains error value {token}: ={formula}")
+                break
+        # A defined name can itself be broken/external/circular:
+        # =Broken where Broken = #REF! is a broken reference even
+        # though the formula text looks innocent.
+        for name, target in sheet.defined_names.items():
+            if not re.search(r"(?<![A-Za-z0-9_.])" + re.escape(name) +
+                             r"(?![A-Za-z0-9_.])", scrubbed,
+                             re.IGNORECASE):
+                continue
+            if "#REF!" in target.upper():
+                add("error", "broken-reference", cell.ref,
+                    f"formula uses defined name '{name}' which "
+                    f"points at a deleted reference: {target}")
+            elif re.search(r"\[(?:\d+|[^\]]*\.(?:xlsx|xlsm|xls))\]",
+                           target, re.IGNORECASE):
+                add("warning", "external-link", cell.ref,
+                    f"formula uses defined name '{name}' which "
+                    f"reads another workbook: {target}")
+            else:
+                bounds = _arg_bounds(target, sheet)
+                if bounds and bounds[0] <= cell.row <= bounds[1] \
+                        and bounds[2] <= cell.col <= bounds[3]:
+                    add("error", "circular-reference", cell.ref,
+                        f"formula uses defined name '{name}' which "
+                        f"includes its own cell: {target}")
         # /(0) and /0 divide by zero; /(0+B1) does not -- the
         # parenthesised form must close right after the zero.
         if re.search(r"/\s*(?:\(\s*-?0+(?:\.0*)?%?\s*\)"
@@ -946,7 +979,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         # elsewhere even when the coordinates match this cell:
         # ='Other 2024'!A2 in A2 is not circular.
         own = re.sub(
-            r"(?:'[^']+'|[A-Za-z0-9_]+)!"
+            r"(?:'(?:[^']|'')+'|[^\s!]+)!"
             r"\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?",
             " ", own, flags=re.IGNORECASE)
         circular = any(
@@ -998,10 +1031,11 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             # formula: =SUM(A1:A2)+5 caches 35, not the SUM, and
             # comparing it with 30 manufactures a false alarm.
             whole = scrubbed.strip().lstrip("+").strip()
-            if whole.startswith("(") and whole.endswith(")"):
+            while whole.startswith("(") and whole.endswith(")"):
                 whole = whole[1:-1].strip()
+            call = re.sub(r"\s+", "", scrubbed[start_at:end_at])
             if not evaluable or circular or cell.number is None \
-                    or whole != scrubbed[start_at:end_at].strip():
+                    or re.sub(r"\s+", "", whole) != call:
                 continue
             numbers = list(literal_numbers)
             unknown = False
@@ -1032,6 +1066,38 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     f"{fn}({args_text}) should be {expected:g} but "
                     f"the stored value is {cell.number:g} — the file "
                     "may have been edited without recalculation")
+
+        # A plain additive formula (=B2+B3) caches a sum too:
+        # changing SUM to + must not bypass re-evaluation.
+        if cell.number is not None and not circular:
+            terms = _split_args(scrubbed.replace("+", ","))
+            # _split_args splits on , and ;; + was mapped to ,.
+            if len(terms) >= 2 and all(
+                    _arg_bounds(t, sheet) is not None
+                    or parse_number(t) is not None for t in terms):
+                numbers, unknown = [], False
+                for term in terms:
+                    bounds = _arg_bounds(term, sheet)
+                    if bounds is None:
+                        numbers.append(parse_number(term))
+                        continue
+                    r_lo, r_hi, c_lo, c_hi = bounds
+                    for other in ordered:
+                        if not (r_lo <= other.row <= r_hi
+                                and c_lo <= other.col <= c_hi):
+                            continue
+                        if other.formula and other.value is None:
+                            unknown = True
+                        elif other.number is not None:
+                            numbers.append(other.number)
+                if not unknown and numbers and not _close(
+                        cell.number, sum(numbers)):
+                    add("error", "stale-or-wrong-total", cell.ref,
+                        f"={formula} should be {sum(numbers):g} but "
+                        f"the stored value is {cell.number:g} — the "
+                        "file may have been edited without "
+                        "recalculation")
+
 
     findings.extend(_check_labelled_totals(sheet))
     return findings
@@ -1211,7 +1277,7 @@ def main(argv: list[str] | None = None) -> int:
         pass
     parser = argparse.ArgumentParser(
         prog="gridgumshoe",
-        description="Spreadsheet health checks for .csv and .xlsx files.")
+        description="Spreadsheet health checks for .csv, .xlsx and .xlsm files.")
     parser.add_argument("file", type=Path)
     parser.add_argument("--format", choices=("markdown", "json"),
                         default="markdown")
