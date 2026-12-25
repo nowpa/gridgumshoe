@@ -108,3 +108,17 @@ Reason, recorded per rule group: GridGumshoe has no paying
 or enterprise customers, no hosted service, no accounts and
 no stored user data. These activate only if that changes;
 claiming them now would be fiction.
+
+## Recorded not-applicable / deferred (2026-12-26 review)
+
+- Config precedence, log levels/redaction, network backoff,
+  concurrency locks, cache invalidation, browser/mobile/
+  print matrices, SEO/analytics: no config file, no logs
+  beyond the report, no network, no cache, no web surface.
+  The CLI reads one local file and writes one report.
+- Dry-run/undo: the tool never modifies its input, so there
+  is nothing to undo; the release dry-run is in QUEUE.md.
+- Enterprise rules (SOC 2, GDPR/CCPA as a processor,
+  penetration testing, SLA/on-call, disaster recovery):
+  not applicable until there are paying/enterprise users;
+  recorded here rather than faked.

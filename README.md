@@ -91,7 +91,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 
 ## What it checks
 
-19 checks:
+20 checks:
 
 | Check | Severity | Meaning |
 |---|---|---|
@@ -114,6 +114,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `hidden-by-format` | warning | A number whose `;;;` number format hides it from view while it still feeds totals |
 | `mixed-currency` | warning | A total mixes currencies, so conversion cannot be verified |
 | `unresolved-reference` | warning | A defined name / table / spill / `INDIRECT` / `OFFSET` / array-formula reference that could not be resolved, so its stored value was not verified (never silently clean) |
+| `formula-injection` | warning | A CSV cell a spreadsheet may execute on open: DDE/`HYPERLINK`/`WEBSERVICE` formulas, legacy `+`/`@` spellings, or text starting with `=`/`+`/`-`/`@`/`|` formula shapes |
 
 Real-world files are the point: money written as `$1,200`,
 `NT$1,200`, `NTD 1,200`, `1,200 USD`, accounting `(1,200)`,
@@ -145,8 +146,8 @@ the shape of each tool is what matters.
 | Stars (2026-12-25) | new | 15 | 0 |
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm` audit, `.csv` (limited) | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
-| Checks | 19 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
-| Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
+| Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
+| Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | Release archives with SHA-256 checksums | Rule selection, JSON findings |
 
@@ -170,13 +171,21 @@ Honest list, not fine print:
 - Recognised total labels include `Total`, `Totals`, `Total:`,
   `Total Amount`/`Sum`/`Value`/`Cost`/`Price`/`Due`/`Payable`,
   `Grand`/`Net`/`Gross Total`, `Amount Total`, `Subtotal`,
-  `Sub-total`, `Sum`, 總計／合計／小計／淨總計／總金額／總額 and
-  simplified 总计／合计／小计／总金额 (optionally with 金額／數／值，
-  a parenthetical, or a colon). Prose that merely
-  starts with those words (`Total items shipped…`, 小計畫） is not
+  `Sub-total`, `Sum`, `Total Revenue`, `Net Pay`,
+  `Amount Payable`, bare `Balance` (a summary balance due),
+  總計／合計／小計／淨總計／總金額／總額／應付金額／實領薪資／
+  金額合計／應付總金額／營收總計／訂單總額／應收總額／實付金額／
+  淨額 and simplified 总计／合计／小计／总金额， plus Korean
+  합계/총계/소계， Japanese 総計/総額/小計 and a few European
+  labels (`Gesamt`, `Totale`, `Итого`) (optionally with
+  金額／數／值， a parenthetical, brackets, or a colon; every
+  branch is anchored). Prose that merely starts with those
+  words (`Total items shipped…`, 小計畫， 應付金額說明） is not
   a label. Other label wordings may be missed — notably
-  `Closing balance` / 期末餘額 and `Total days` are not total
-  labels, and a weighted-average rate row is not verified.
+  `Closing balance` / 期末餘額 (which needs an opening
+  balance the checker cannot see, unlike bare `Balance`)
+  and `Total days` are not total labels, and a
+  weighted-average rate row is not verified.
 - Labelled-total checking sums *all* numbers above a Total row in
   that column (a text-bearing first row is treated as a header, so
   year headings are not totalled; a row total that is the product
@@ -204,26 +213,29 @@ Honest list, not fine print:
   serial-number gaps and statistical outliers are likewise
   roadmap items, not checks: they false-alarm too easily to
   ship unproven.
-- Circular references are caught when a formula directly includes
-  its own cell; longer cycles (`A1` → `B1` → `A1`), including
-  cycles routed through other sheets, are not traced.
+- Circular references are traced through the reference
+  graph, including longer cycles (`A1` → `B1` → `A1`),
+  cycles routed through other sheets, and defined-name
+  cycles (`LoopA` → `LoopB` → `LoopA`).
 - `.xlsm` macros are ignored (never executed).
 - CSV delimiters are sniffed by parsing, and `sep=;`
   directives are honoured. Encodings beyond UTF-8/16/32,
   Big5/CP950, GB18030, Shift_JIS, EUC-KR and Windows-1252 may
   still misread. A file with no cells at all exits `2` instead
   of reporting clean — nothing was checked.
-- Formula cells without a cached result (files written by openpyxl
-  and similar libraries) cannot be re-evaluated, so aggregates and
-  labelled totals that depend on them are skipped rather than
-  guessed at — no false alarms, but also no verdict.
-- A clean report means none of the 19 checks fired. It is not an
+- Formula cells without a cached result (files written by
+  openpyxl and similar libraries) are re-evaluated when the
+  formula is resolvable; when it is not, they earn an
+  `unresolved-reference` warning instead of a silent clean.
+  Checking has a 55-second budget: over-budget input exits
+  `2` rather than reporting a partial clean.
+- A clean report means none of the 20 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 121 tests
+python3 -m unittest discover -s tests   # 130 tests
 ```
 
 ## Documentation index

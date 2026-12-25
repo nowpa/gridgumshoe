@@ -934,7 +934,7 @@ class CheckerB12Tickets(unittest.TestCase):
         for header, row in [
                 ("amount,discount_rate,Total", "100,0.10,90"),
                 ("qty,price,tax,Total", "2,50,5,105"),
-                ("a,b,c,Total", "2,3,4,24"),
+                ("length,width,height,Total", "2,3,4,24"),
                 ("gross,discount,tax,Total", "100,10,5,95")]:
             f = self.run_csv(f"{header}\n{row}\n")
             self.assertEqual(f, [], (header, row, f))
@@ -1586,3 +1586,195 @@ class ProbeRound20261225Late(unittest.TestCase):
             self.assertIn("total-mismatch",
                           {c for c, _ in codes(self.run_csv(text))},
                           text)
+
+
+class ProbeRound20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    """A/B/C probe tickets: every must-flag paired with a
+    must-stay-clean case."""
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(self.run_csv(text))},
+                      text)
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def test_wrapper_and_scale_totals(self):
+        head = ('<worksheet><sheetData>'
+                '<row r="1"><c r="A1" t="inlineStr"><is><t>item</t>'
+                '</is></c><c r="B1" t="inlineStr"><is><t>amt</t>'
+                '</is></c></row>'
+                '<row r="2"><c r="B2"><v>10</v></c></row>'
+                '<row r="3"><c r="B3"><v>20</v></c></row>')
+        for formula, cached in [
+                ("SUM(B2:B2)+0", 10), ("SUM(B2:B2)-0", 10),
+                ("SUM(B2:B2)/1", 10), ("SUM(B2:B2)^1", 10),
+                ("ABS(SUM(B2:B2))", 10), ("INT(SUM(B2:B2))", 10),
+                ("IFERROR(SUM(B2:B2),0)", 10),
+                ("MAX(SUM(B2:B2))", 10),
+                ("SUM(B2:B2)*1.05", 10.5), ("B2+0", 10)]:
+            xml = (head + '<row r="4"><c r="A4" t="inlineStr">'
+                   '<is><t>Total</t></is></c>'
+                   f'<c r="B4"><f>{formula}</f><v>{cached}</v></c>'
+                   '</row></sheetData></worksheet>')
+            f = self.run_xlsx(xml)
+            self.assertIn(("total-mismatch", "B4"), codes(f), formula)
+        xml = (head + '<row r="4"><c r="A4" t="inlineStr">'
+               '<is><t>Total</t></is></c>'
+               '<c r="B4"><f>SUM(B2:B3)*1.05</f><v>31.5</v></c>'
+               '</row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertNotIn("total-mismatch", {c for c, _ in codes(f)})
+
+    def test_long_and_name_cycles(self):
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>B1</f><v>5</v></c>'
+               '<c r="B1"><f>A1</f><v>5</v></c>'
+               '</row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn(("circular-reference", "A1"), codes(f))
+        self.assertIn(("circular-reference", "B1"), codes(f))
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>B1</f><v>5</v></c>'
+               '<c r="B1"><v>5</v></c>'
+               '</row></sheetData></worksheet>')
+        self.assertEqual(self.run_xlsx(xml), [])
+
+    def test_uncached_and_text_cache(self):
+        for body, code in [
+                ('<c r="A3"><f>SUM(A1:A2)</f></c>', None),
+                ('<c r="A3"><f>UndefinedName</f></c>',
+                 "unresolved-reference"),
+                ('<c r="A3" t="str"><f>SUM(A1:A2)</f>'
+                 '<v>999</v></c>', "stale-or-wrong-total"),
+                ('<c r="A3" t="b"><f>SUM(A1:A2)</f>'
+                 '<v>1</v></c>', "stale-or-wrong-total"),
+                ('<c r="A3" t="str"><f>"123"</f>'
+                 '<v>123</v></c>', None)]:
+            xml = ('<worksheet><sheetData>'
+                   '<row r="1"><c r="A1"><v>10</v></c></row>'
+                   '<row r="2"><c r="A2"><v>5</v></c></row>'
+                   f'<row r="3">{body}</row>'
+                   '</sheetData></worksheet>')
+            f = self.run_xlsx(xml)
+            if code is None:
+                self.assertEqual(f, [], body)
+            else:
+                self.assertIn(code, {c for c, _ in codes(f)}, body)
+
+    def test_chinese_compound_amounts(self):
+        for text, value in [
+                ("1億2千萬", 120000000), ("3萬5千2百", 35200),
+                ("12萬3千456元", 123456),
+                ("新台幣1萬2千元整", 12000), ("1200元整", 1200),
+                ("一千二百元五角", 1200.5), ("廿萬", 200000),
+                ("萬分之五", 0.0005), ("千分之五", 0.005),
+                ("百分之十", 0.1), ("$1.2K", 1200), ("5塊", 5)]:
+            self.assertEqual(cs.parse_number(text), value, text)
+        self.assert_clean(
+            "項目,金額\n甲,1萬2千\n乙,3000\n總計,15000\n")
+        self.assert_flags(
+            "項目,金額\n甲,10000\n乙,2000\n"
+            "總計,新台幣9萬9千元整\n")
+
+    def test_signed_summary_blocks(self):
+        self.assert_clean(
+            "item,amt\na,100\nSubtotal,100\nb,50\nDiscount,10\n"
+            "Subtotal,40\nTotal,140\n")
+        self.assert_flags(
+            "item,amt\na,100\nSubtotal,100\nb,50\nDiscount,10\n"
+            "Subtotal,60\nTotal,160\n")
+        self.assert_flags("item,amt\nSubtotal,100\nTotal,999\n")
+        self.assert_clean("item,amt\nSubtotal,100\nTotal,100\n")
+        self.assert_flags("item,amt\na,100\nFee,0.5\nTotal,150\n")
+        self.assert_clean("item,amt\na,100\nFee,0.5\nTotal,100.5\n")
+        self.assert_clean(
+            "item,amt\na,100\nSubtotal,100\nVAT,20%\nTotal,120\n")
+        self.assert_flags(
+            "item,amt\na,100\nSubtotal,100\nVAT,20%\nTotal,100.2\n")
+        self.assert_clean(
+            "item,amt\na,100\nDiscount,10\nGross Total,110\n")
+        self.assert_clean(
+            "項目,金額\n基本薪資,50000\n勞保費,1000\n健保費,800\n"
+            "所得稅,2000\n實領薪資,46200\n")
+        self.assert_flags(
+            "項目,金額\n基本薪資,50000\n勞保費,1000\n健保費,800\n"
+            "所得稅,2000\n實領薪資,53800\n")
+        self.assert_clean(
+            "item,qty\nOpening stock,100\nPurchases,50\n"
+            "Sold,30\nTotal,120\n")
+        self.assert_flags(
+            "item,qty\nOpening stock,100\nPurchases,50\n"
+            "Sold,30\nTotal,180\n")
+
+    def test_row_subtractive_and_rates(self):
+        for text in [
+                "price,allowance,Total\n100,10,90\n",
+                "期初,提款,Total\n100,30,70\n",
+                "price,discount,tax rate,Total\n100,10,5%,94.5\n",
+                "gross,withholding rate,Total\n100,10%,90\n",
+                "price,surcharge rate,Total\n100,5%,105\n",
+                "price,discount rate,Total\n100,100%,0\n",
+                "price,tax rate,Total\n100,5,105\n",
+                "opening,deposit,withdrawal,Total\n100,50,30,120\n",
+                "qty,優惠價,Total\n2,50,100\n",
+                "price,credit card fee,Total\n100,3,103\n",
+                "price,Subtotal,tax,Total\n100,100,5,105\n",
+                "amount,fx rate,Total\n90,0.9,100\n"]:
+            self.assert_clean(text)
+        for text in [
+                "price,allowance,Total\n100,10,110\n",
+                "price,discount,tax rate,Total\n100,10,5%,105\n",
+                "price,discount,tax rate,Total\n100,10,5%,90\n",
+                "gross,withholding rate,Total\n100,10%,110\n",
+                "price,surcharge rate,Total\n100,5%,95\n",
+                "opening,deposit,Total\n100,50,5000\n",
+                "opening,deposit,withdrawal,Total\n100,50,30,180\n",
+                "price,Total\n100,999\n",
+                "amount,year,Total\n100,2024,202400\n"]:
+            self.assert_flags(text)
+        self.assert_clean("price,Total\n100,100\n")
+
+    def test_labels_and_injection(self):
+        for label in ["Net Pay", "Amount Payable", "Balance",
+                      "Total Revenue", "應付金額", "實領薪資",
+                      "金額合計", "應付總金額", "營收總計",
+                      "Total.", "【總計】"]:
+            self.assert_flags(f"item,amt\na,100\n{label},999\n")
+            self.assert_clean(f"item,amt\na,100\n{label},100\n")
+        # Closing balance / 期末餘額 is a disclosed non-label.
+        self.assert_clean("item,amt\na,100\n期末餘額,999\n")
+        self.assert_flags("item,amt\na,+2+2\n", "formula-injection")
+        self.assert_clean("item,amt\na,-5\nTotal,-5\n")
+
+    def test_subtotal_nested_and_xlookup_modes(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c></row>'
+               '<row r="3"><c r="A3"><f>SUBTOTAL(9,A1:A2)</f>'
+               '<v>30</v></c></row>'
+               '<row r="4"><c r="A4"><f>SUBTOTAL(9,A1:A3)</f>'
+               '<v>30</v></c></row>'
+               '</sheetData></worksheet>')
+        self.assertEqual(self.run_xlsx(xml), [])
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c><c r="B1"><v>100</v>'
+               '</c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c><c r="B2"><v>200</v>'
+               '</c></row>'
+               '<row r="3"><c r="A3"><v>15</v></c>'
+               '<c r="B3"><f>XLOOKUP(A3,A1:A2,B1:B2,0,-1)</f>'
+               '<v>999</v></c></row>'
+               '</sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(f)})
+
+    def test_duration_row_and_share(self):
+        self.assert_clean("a,b,Total\n1:30,2:30,4:00\n")
+        self.assert_flags("a,b,Total\n1:30,2:30,5:00\n")
+        self.assert_clean("item,share\na,0.4\nb,0.6\nTotal,100\n")
+        self.assert_flags("item,share\na,0.4\nb,0.6\nTotal,90\n")

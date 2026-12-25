@@ -30,7 +30,7 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 
 ### Added
 
-- 19 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
+- 20 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
   add up (including 總計／合計／小計 labels), stale
   `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` values, formula errors
   (including modern codes such as `#SPILL!` and `#CALC!`), broken
@@ -115,6 +115,25 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   or dotted sheet names are caught; hidden rows inside
   `COUNT`/`MIN`/`MAX` warn like `SUM`/`AVERAGE`; a
   whitespace-only file exits 2 like an empty one.
+- Probe rounds (2026-12-26): wrapper/scaled Total formulas
+  (`+0`, `ABS`, `INT`, `IFERROR`, `MAX`, tax-inclusive
+  `*1.05`) no longer escape the labelled-total check; long
+  and defined-name cycles are traced; uncached, text-cached
+  and boolean-cached formulas are re-evaluated or warned,
+  never silently clean; Chinese compound amounts
+  (`1億2千萬`, `3萬5千2百`, `新台幣…元整`, `一千二百元五角`,
+  `廿萬`, `萬分之五`), `$1.2K` and `5塊` parse; signed
+  summary blocks (salary deductions, inventory stock-out,
+  percent tax/discount rows, multi-section subtotals) and
+  row compositions (subtractive columns, signed rates,
+  FX division) share one subtractive vocabulary; nested
+  `SUBTOTAL` and `XLOOKUP` match/search modes follow Excel;
+  the 1904 date system is honoured; CSV formula injection
+  is the 20th check. `Balance`/`Net Pay`/`Amount Payable`/
+  `Total Revenue` and 應付金額／實領薪資／金額合計 are total
+  labels; `Closing balance`／期末餘額 remains a disclosed
+  non-label. Checking has a 55-second budget (exit 2, never
+  a partial clean).
 - Reports are written as UTF-8 even on a Windows console
   defaulting to cp1252; piping into `head` does not end in a
   BrokenPipe traceback; `--format json` errors are parseable JSON
@@ -122,4 +141,4 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 - Sparse-sheet performance: checks iterate only cells that exist,
   so a stray value in XFD1048576 or a `SUM` over the whole grid
   does not hang the tool; aggregates depending on formula cells
-  without cached values are skipped instead of false-flagged.
+  without cached values are re-evaluated when resolvable and warned as unresolved otherwise.

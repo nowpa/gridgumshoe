@@ -25,9 +25,10 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
   `hidden-sheet`, `hidden-by-format`, `external-link`,
   `number-as-text`, `mixed-currency`, `unresolved-reference`,
   `double-counted-subtotal`, `volatile-function`,
-  `unread-content`, `missing-value`, `ragged-row`) are
+  `unread-content`, `missing-value`, `ragged-row`,
+  `formula-injection`) are
   judgement calls — surface them, don't block on them.
-- A clean report means none of the 19 checks fired; it does not
+- A clean report means none of the 20 checks fired; it does not
   prove the numbers are right. Say so when the stakes matter.
 
 - If `gridgumshoe.py` is missing next to this file, the skill was
@@ -39,8 +40,8 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
   the `*IF` family, lookups and plain arithmetic are
   re-evaluated only over resolvable same-sheet references
   (plain ranges, defined names, and Excel table columns);
-  formula cells without cached values are skipped, not
-  guessed; multi-section sheets can false-positive on labelled
+  formula cells without cached values are re-evaluated
+  when resolvable and warned as unresolved otherwise; multi-section sheets can false-positive on labelled
   totals; there is no formula-pattern (drift) analysis yet.
   With `--format json`, parse stdout only — the human
   error line is on stderr, and the JSON carries
