@@ -54,7 +54,7 @@ TOTAL_LABEL = re.compile(
     r"NTD|RMB|due))?"
     r"(?:\s+(?:ex-tax|ex tax))?"
     r"(?:\s+(?:incl\.?|excl\.?|including|excluding)\s+"
-    r"(?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance)"
+    r"(?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?)"
     r"(?:\s+and\s+(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
@@ -100,13 +100,16 @@ TOTAL_LABEL = re.compile(
     r"net\s+cash\s+(?:from|provided\s+by|used\s+in)\s+"
     r"(?:operating|investing|financing)\s+activities|"
     r"(?:operating|investing|financing)\s+cash\s+flows?|"
+    r"cash\s+(?:provided\s+by|used\s+in)\s+"
+    r"(?:operating|investing|financing)\s+activities|"
+    r"現金淨(?:流出|流入)|"
     r"cash\s+flows?\s+from\s+operations|"
     r"(?:營業|投資|籌資|融資)活動(?:之)?(?:淨)?現金流量(?:淨額)?|"
     r"(?:營業|投資|籌資|融資)活動現金流(?:量)?淨額|"
     r"(?:營業|投資|籌資|融資)活動(?:之)?(?:淨)?現金(?:流入|流出)(?:淨額)?|"
     r"淨營收|淨銷售收入|淨營業收入|net\s+operating\s+revenue|"
     r"(?:sub)?totals?\s+before\s+(?:tax(?:es)?|vat|gst|shipping|discount|fees?)"
-    r"(?:\s+and\s+(?:tax(?:es)?|vat|gst|shipping|discount|fees?))*|"
+    r"(?:\s+(?:and|&)\s*(?:tax(?:es)?|vat|gst|shipping|discount|fees?))*|"
     r"(?:未含|不含)[一-鿿]{1,4}(?:總計|小計|合計|總額|金額)|"
     r"總運費|運費總計|學費總計|總學費|總產量|產量總計|"
     r"總用電量|用電量總計|自付總額|自付額總計|報廢總計|報廢總額|"
@@ -210,6 +213,10 @@ _EXCL_TAX = re.compile(
 def _is_tax_component(component_text) -> bool:
     """A tax row itself (稅額/營業稅/Sales tax), not a service
     whose name merely contains 稅 (稅務諮詢費)."""
+    if re.search(r"advisory|consult|preparation|service|"
+                 r"諮詢|咨询|顧問|顾问|服務|服务",
+                 component_text, re.IGNORECASE):
+        return False
     return bool(re.search(
         r"稅額|稅金|稅款|營業稅|所得稅|消費稅|增值稅|"
         r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst)"
@@ -224,13 +231,13 @@ def _excluded_component(total_text, component_text):
         return bool(_is_tax_component(component_text))
     m = re.search(
         r"(?:excl\.?|excluding)\s+"
-        r"((?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance)"
+        r"((?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?)"
         r"(?:\s+and\s+(?:tax|vat|gst|pst|hst|qst|shipping|"
         r"discount))*)",
         total_text, re.I)
     if m:
         words = re.findall(
-            r"tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance",
+            r"tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?",
             m.group(1).casefold())
         for word in words:
             if word in ("tax", "vat", "gst", "pst", "hst", "qst"):
@@ -241,8 +248,8 @@ def _excluded_component(total_text, component_text):
         return False
     m = re.search(
         r"before\s+((?:tax(?:es)?|vat|gst|shipping|discount|fees?)"
-        r"(?:\s+and\s+(?:tax(?:es)?|vat|gst|shipping|discount|"
-        r"fees?))*)",
+        r"(?:\s+(?:and|&)\s*(?:tax(?:es)?|vat|gst|shipping|"
+        r"discount|fees?))*)",
         total_text, re.I)
     if m:
         _zh = {"shipping": r"運費|运费|郵資|配送",
@@ -254,6 +261,16 @@ def _excluded_component(total_text, component_text):
                 m.group(1).casefold()):
             if word in ("tax", "taxes", "vat", "gst"):
                 if _is_tax_component(component_text):
+                    return True
+            elif word in ("fee", "fees"):
+                if re.search(r"(?<![a-z])fees?(?![a-z])|"
+                             r"手續費|手续费|費用",
+                             component_text, re.I):
+                    return True
+            elif word == "shipping":
+                if re.search(r"shipping|freight|delivery|"
+                             r"運費|运费|郵資|配送",
+                             component_text, re.I):
                     return True
             elif word in component_text.casefold() or \
                     re.search(_zh[word], component_text):
@@ -546,8 +563,8 @@ def _is_decrease_total(total_text) -> bool:
         return False
     return bool(re.search(
         r"淨減少|net\s+decrease|decrease\s+in\s+cash|"
-        r"cash\s+used\s+in\s+(?:operating|investing|"
-        r"financing)\s+activities",
+        r"cash(?:\s+flows?)?\s+used\s+in\s+"
+        r"(?:operating|investing|financing)\s+activities",
         text))
 
 
@@ -1005,8 +1022,8 @@ def _metric_kind(text):
         r"temp(?:erature)?[_\s]?[cf]\b|defects[_\s]per|"
         r"per[_\s]|_per[_\s]|per\s+(?:employee|user|customer|"
         r"capita|unit|order|head)|每(?:位|名|人|單位|单)|"
-        r"(?<![a-z])(?:conversion|utili[sz]ation|margin|"
-        r"yield)(?![a-z])|加權|"
+        r"(?<![a-z])(?:conversion|utili[sz]ation|"
+        r"yield)(?![a-z])|加權|margin\s*(?:%|rate|pct)|毛利率|"
         r"轉換率|转化率|流失率|使用率|覆蓋率|準確率|"
         r"出席率|入住率|評分|平均分")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
@@ -4683,6 +4700,8 @@ class _Evaluator:
             raise _Unknown("uncached formula input")
         if isinstance(cell.value, bool):
             return cell.value
+        if cell.is_text and isinstance(cell.value, str):
+            return cell.value  # text "5" stays text
         if cell.number is not None:
             return cell.number
         if isinstance(cell.value, str):
@@ -4764,8 +4783,11 @@ class _Evaluator:
         if isinstance(value, _Range):
             r_lo, r_hi, c_lo, c_hi = value.bounds
             if r_lo == r_hi and c_lo == c_hi:
-                return self.cell_scalar(
-                    self.sheet.cells.get((r_lo, c_lo)))
+                _cell = self.sheet.cells.get((r_lo, c_lo))
+                if _cell is None or (_cell.value is None
+                                     and not _cell.formula):
+                    return None  # blank, not 0/""
+                return self.cell_scalar(_cell)
             raise _Unknown("range in scalar context")
         if value is None:
             return 0.0
@@ -5039,8 +5061,10 @@ class _Evaluator:
                 value = self.scalar(self.eval(node))
                 if isinstance(value, bool):
                     return "TRUE" if value else "FALSE"
+                if value is None:
+                    return ""
                 if isinstance(value, float):
-                    return f"{value:g}"
+                    return _general_text(value)
                 return str(value)
             return text_of(left_node) + text_of(right_node)
         if op in ("=", "<>", "<", ">", "<=", ">="):
@@ -5146,10 +5170,19 @@ class _Evaluator:
                     offsets.add((cell.row - value_bounds[0],
                                  cell.col - value_bounds[2]))
             out = []
+            if value_bounds is None and all(
+                    _criteria_match(None, criteria,
+                                    self.sheet.date1904)
+                    for _, criteria in pairs):
+                _b = pairs[0][0]
+                _area = (_b[1] - _b[0] + 1) * (_b[3] - _b[2] + 1)
+                out.extend([1.0] * max(
+                    _area - len(offsets), 0))
             for dr, dc in sorted(offsets):
                 if all(_criteria_match(
                         self.sheet.cells.get((b[0] + dr, b[2] + dc)),
-                        criteria) for b, criteria in pairs):
+                        criteria, self.sheet.date1904)
+                        for b, criteria in pairs):
                     if value_bounds is None:
                         out.append(1.0)
                     else:
@@ -5189,7 +5222,9 @@ class _Evaluator:
         out = []
         for r in range(rows):
             for c in range(cols):
-                if all(_criteria_match(grid[r][c], criteria)
+                if all(_criteria_match(
+                        grid[r][c], criteria,
+                        self.sheet.date1904)
                        for grid, (_, criteria) in zip(grids, pairs)):
                     if value_grid is None:
                         out.append(1.0)
@@ -5699,6 +5734,8 @@ class _Evaluator:
                 if len(args) >= 5 else 0
             search_mode = int(self.number(self.eval(args[5]))) \
                 if len(args) >= 6 else 1
+            if len(key_cells) != len(value_cells):
+                raise _KnownError("XLOOKUP size mismatch")
             pairs = list(zip(key_cells, value_cells))
             if search_mode == -1:
                 pairs.reverse()
@@ -5717,8 +5754,14 @@ class _Evaluator:
                         # * in the lookup stays literal.
                         matched = _exact_match(key_cell, criteria)
                     else:
-                        matched = _criteria_match(
-                            key_cell, criteria)
+                        # Wildcard mode: the lookup is a text
+                        # pattern, never a criteria operator
+                        # (">=5" matches the text ">=5").
+                        matched = isinstance(lookup, str) and \
+                            key_cell is not None and \
+                            isinstance(key_cell.value, str) and \
+                            _wildcard_match(
+                                lookup, key_cell.value)
                     if matched:
                         return self.cell_scalar(value_cell)
             elif match_mode in (-1, 1):
@@ -5785,6 +5828,8 @@ class _Evaluator:
             return rendered
         if fn == "LEN":
             value = self.scalar(self.eval(args[0]))
+            if value is None:
+                return 0.0
             if isinstance(value, bool):
                 return 4.0 if value else 5.0
             if isinstance(value, (int, float)):
@@ -6206,18 +6251,18 @@ def _dc_criteria_excluded(formula, fn, sheet, ordered,
         bounds)
 
 
-def _node_literal(node, sheet, ordered):
+def _node_literal(node, sheet, ordered, _seen=None):
     if not isinstance(node, tuple) or not node:
         return None
     if node[0] in ("str", "num"):
         return node[1]
     if node[0] == "un" and node[1] in "+-":
-        v = _node_literal(node[2], sheet, ordered)
+        v = _node_literal(node[2], sheet, ordered, _seen)
         return -v if isinstance(v, (int, float)) and \
             node[1] == "-" else v
     if node[0] == "bin" and node[1] in ("&", "+", "-", "*"):
-        a = _node_literal(node[2], sheet, ordered)
-        b = _node_literal(node[3], sheet, ordered)
+        a = _node_literal(node[2], sheet, ordered, _seen)
+        b = _node_literal(node[3], sheet, ordered, _seen)
         if a is None or b is None:
             return None
         if node[1] == "&":
@@ -6234,13 +6279,17 @@ def _node_literal(node, sheet, ordered):
             cell = sheet.cells.get((b[0], b[2]))
             return cell.value if cell else None
     if node[0] == "name":
-        target = sheet.defined_names.get(node[1].casefold())
+        key = node[1].casefold()
+        _seen = _seen or set()
+        if key in _seen or len(_seen) > 100:
+            return None  # defined-name cycle: not a literal
+        target = sheet.defined_names.get(key)
         if target:
             try:
                 return _node_literal(
                     _parse_formula(target.lstrip("=")),
-                    sheet, ordered)
-            except _Unknown:
+                    sheet, ordered, _seen | {key})
+            except (_Unknown, RecursionError):
                 return None
     return None
 
@@ -6297,7 +6346,7 @@ def _dc_call_excluded(call, fn, sheet, ordered,
                 and any(row_matches(o.row) for o in ins))
 
 
-def _criteria_match(cell, criteria) -> bool:
+def _criteria_match(cell, criteria, date1904=False) -> bool:
     """Excel *IF criteria: ">=10", "<>x", "=x", wildcards, blanks."""
     if cell is not None and cell.formula and cell.value is None:
         raise _Unknown("uncached formula input")
@@ -6315,7 +6364,16 @@ def _criteria_match(cell, criteria) -> bool:
         op, rest = (match.group(1), match.group(2)) if match \
             else ("=", criteria)
         if rest == "":
-            return (value is None) if op == "=" else (value is not None)
+            _blank = cell is None or (
+                cell.value is None and not cell.formula)
+            _empty_str = cell is not None and cell.value == ""
+            if criteria == "":
+                return _blank or _empty_str
+            if op == "=":
+                return _blank
+            if op == "<>":
+                return not _blank
+            return value is not None
         if rest.strip().casefold() in ("true", "false"):
             # String criteria "TRUE" matches the boolean TRUE
             # and the text "TRUE" (LibreOffice/Excel *IF);
@@ -6333,11 +6391,25 @@ def _criteria_match(cell, criteria) -> bool:
                 return not matched
             return _compare(op, str(value).casefold(),
                             rest.casefold())
-        numeric = None if re.search(r"(?<!~)[*?]", rest) \
-            else parse_number(rest)
+        # Strict numeric criteria only: "一千"/"$1.2K" are
+        # text criteria, never coerced amounts.
+        _num_m = None if re.search(r"(?<!~)[*?]", rest) else \
+            re.fullmatch(
+                r"\s*([+-]?)([$€£¥]?)(\d[\d,]*(?:\.\d*)?|"
+                r"\.\d+)([eE][+-]?\d+)?(%)?\s*", rest)
+        numeric = None
+        if _num_m:
+            numeric = float(_num_m.group(3).replace(",", ""))
+            if _num_m.group(4):
+                numeric *= 10 ** int(_num_m.group(4)[1:])
+            if _num_m.group(1) == "-":
+                numeric = -numeric
+            if _num_m.group(5):
+                numeric /= 100.0
         if numeric is None:
             _dm = re.fullmatch(
-                r"(\d{4})-(\d{1,2})-(\d{1,2})", rest.strip())
+                r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})",
+                rest.strip())
             if _dm:
                 import datetime
                 _parts = tuple(int(g) for g in _dm.groups())
@@ -6346,9 +6418,12 @@ def _criteria_match(cell, criteria) -> bool:
                 else:
                     try:
                         _when = datetime.date(*_parts)
-                        numeric = float((_when - datetime.date(
-                            1899, 12, 30)).days)
-                        if _when < datetime.date(1900, 3, 1):
+                        _epoch = datetime.date(1904, 1, 1) \
+                            if date1904 else datetime.date(
+                                1899, 12, 30)
+                        numeric = float((_when - _epoch).days)
+                        if not date1904 and _when < \
+                                datetime.date(1900, 3, 1):
                             numeric -= 1
                     except ValueError:
                         numeric = None
@@ -6356,8 +6431,11 @@ def _criteria_match(cell, criteria) -> bool:
                 (numeric is not None and isinstance(value, float)):
             if value is None:
                 return op == "<>"
-            return _compare(op, value if isinstance(value, float)
-                            else str(value), numeric)
+            if not isinstance(value, float):
+                # Numeric comparison criteria match numbers
+                # only; text/booleans are not ">5".
+                return op == "<>"
+            return _compare(op, value, numeric)
         if value is None:
             return op == "<>"
         # Excel wildcard criteria match text only: COUNTIF
@@ -9635,11 +9713,19 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             _combined = _named
                     _act = _cashflow_activity(total_label_text)
                     _prev_act = _cashflow_activity(_lt_text)
+                    _seg_has = any(
+                        last_total < o.row < r
+                        and o.row not in total_rows
+                        and o.number is not None
+                        for o in column_cells)
                     if _combined is None and _act and _prev_act \
-                            and _act != _prev_act and not re.search(
-                                r"provided\s+by|used\s+in",
-                                total_label_text) and not \
-                            _is_decrease_total(total_label_text):
+                            and _act != _prev_act and (
+                                _seg_has or not re.search(
+                                    r"provided\s+by|used\s+in",
+                                    total_label_text)) and (
+                                _seg_has or not
+                                _is_decrease_total(
+                                    total_label_text)):
                         _parallel = True
                     elif _combined is None and _sec and _prev_sec \
                             and _sec != _prev_sec and (
@@ -10588,11 +10674,16 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 elif _equity_roll:
                     pass  # opening + net income - dividends
                 elif (_act and _prev_act and _act != _prev_act
-                      and not re.search(
-                          r"provided\s+by|used\s+in",
-                          header_text.get(c, ""))
-                      and not _is_decrease_total(
-                          header_text.get(c, ""))) \
+                      and (any(o.col > keep_from
+                               and effective(o) is not None
+                               and not is_total_label(
+                                   header_text.get(o.col, ""))
+                               for o in left_cells)
+                           or (not re.search(
+                               r"provided\s+by|used\s+in",
+                               header_text.get(c, ""))
+                               and not _is_decrease_total(
+                                   header_text.get(c, ""))))) \
                         or (_sec and _prev_sec
                             and _sec != _prev_sec
                             and ((_sec in _BS_SECTIONS

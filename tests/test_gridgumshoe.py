@@ -4223,6 +4223,37 @@ class AbcRound6_20261226(unittest.TestCase):
                  "小計（未含稅）,100\n")]:
             self.assert_clean(good)
             self.assert_flags(bad)
+        for good, bad in [
+                ("Operating cash flow,1000\nReceipts,500\n"
+                 "Payments,200\nNet cash provided by "
+                 "investing activities,300\n",
+                 "Operating cash flow,1000\nReceipts,500\n"
+                 "Payments,200\nNet cash provided by "
+                 "investing activities,1300\n"),
+                ("A,100\nB,200\nService fee,50\n"
+                 "Total before fees,300\n",
+                 "A,100\nB,200\nService fee,50\n"
+                 "Total before fees,350\n"),
+                ("Operating cash flow,-1000\n"
+                 "Investing cash flow,400\n"
+                 "Cash flows used in operating activities,600\n",
+                 "Operating cash flow,-1000\n"
+                 "Investing cash flow,400\n"
+                 "Cash flows used in operating activities,-600\n"),
+                ("A,100\nB,200\nFreight,50\n"
+                 "Total before shipping,300\n",
+                 "A,100\nB,200\nFreight,50\n"
+                 "Total before shipping,350\n"),
+                ("A,100\nTax advisory fee,50\n"
+                 "Total before tax,150\n",
+                 "A,100\nTax advisory fee,50\n"
+                 "Total before tax,100\n"),
+                ("A,100\nB,200\nFees,50\n"
+                 "Total excl. fees,300\n",
+                 "A,100\nB,200\nFees,50\n"
+                 "Total excl. fees,350\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
         self.assert_clean(
             "營業收入,1000\n銷貨退回,200\n淨營業收入,800\n")
         self.assert_flags(
@@ -4337,3 +4368,25 @@ class AbcRound6_20261226(unittest.TestCase):
         self.assert_formula(rows, "LET(x,1/0,5)", 5, 0)
         f = self._formula_book(rows, '"TRUE"+1', 2)
         self.assertIn("error", {x.severity for x in f})
+        # Defined-name cycle in criteria: disclose, no crash.
+        wb = ('<definedNames>'
+              '<definedName name="LoopA">LoopB</definedName>'
+              '<definedName name="LoopB">LoopA</definedName>'
+              '</definedNames>')
+        f = self._formula_book(
+            rows, "SUMIF(A1:A3,LoopA,B1:B3)", 0, wb)
+        self.assertIn("circular-reference",
+                      {c for c, _ in codes(f)})
+        # Blank scalar: ISBLANK/LEN/& see blank, not 0/"None".
+        self.assert_formula(rows, "--ISBLANK(C1)", 1, 0)
+        self.assert_formula(rows, "LEN(C1)", 0, 4)
+        self.assert_formula(
+            rows, 'C1&amp;"x"', "x", "0x", text_cache=True)
+        # XLOOKUP wildcard mode is a pattern, not an operator.
+        rows_w = "".join(
+            f'<row r="{i}"><c r="A{i}" t="inlineStr"><is>'
+            f'<t>{k}</t></is></c><c r="B{i}"><v>{i}</v></c>'
+            '</row>'
+            for i, k in enumerate([">=5", "apple"], 1))
+        self.assert_formula(
+            rows_w, 'XLOOKUP(">=5",A1:A2,B1:B2,0,2)', 1, 2)
