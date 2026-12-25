@@ -77,6 +77,16 @@ gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git 
 Dry-run ledger: each pre-tag rehearsal records date
 (Asia/Taipei), commit SHA, CI run URL and fresh-clone
 result here.
+- 2026-12-26 (Asia/Taipei), commit e85eea6: CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51823491691
+  on exact commit e85eea6262a5fd95befa183963694071f3776e99:
+  completed success, 9/9. Fresh local clone of that commit:
+  skill-copy cmp identical, demo messy exit 1 / clean exit 0
+  (20 checks), release zip listing (git archive --format=zip
+  --prefix=gridgumshoe-0.1.0/) contains no QUEUE.md/tests/
+  .github/docs. Local suite 151 tests OK. Covers e85eea6
+  only; the freeze commit needs its own exact CI + fresh
+  clone before tagging.
 - 2026-12-26 (Asia/Taipei), commit 904c106: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51818922973
   on exact commit 904c1063c2140b072b2d6536333b533c9e3d4c55:

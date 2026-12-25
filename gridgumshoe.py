@@ -82,7 +82,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|"
     r"應付總金額|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|期末庫存|結存|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額)"
+    r"銷售總額|收入總計|支出總計|期末庫存|期末餘額|結存|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+revenue|net\s+pay|amount\s+payable|balance|"
     r"ending(?:\s+balance)?|closing\s+balance|"
@@ -5262,7 +5262,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if is_non_amount(col, text)}
         _next_header = min(
             (row for col2, row in header_total_cols
-             if col2 == c and row > header_row),
+             if row > header_row),
             default=None)
         for cell in by_col.get(c, ()):
             if cell.row <= header_row or cell.is_date_format:
