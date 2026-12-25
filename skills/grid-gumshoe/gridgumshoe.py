@@ -4624,15 +4624,21 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         isinstance(o.value, str)
                         and o.value.strip().endswith("%")):
                     return True
+                header = header_text.get(o.col, "")
+                if re.search(r"fx|exchange|匯率", header):
+                    return False  # FX rate is a multiplier
                 return o.col in non_amount_cols and (
                     abs(effective(o)) < 1
+                    and re.search(
+                        r"%|tax|discount|withholding|vat|gst|pst|"
+                        r"hst|qst|commission|rebate|稅|折扣",
+                        header)
                     or (abs(effective(o)) <= 100
                         and re.search(
-                            r"rate|%|稅率|折扣率|利率",
-                            header_text.get(o.col, ""))
-                        and not re.search(
-                            r"fx|exchange|匯率",
-                            header_text.get(o.col, ""))))
+                            r"%|稅率|折扣率|"
+                            r"(?:tax|discount|withholding|vat|gst|"
+                            r"pst|hst|qst|commission|rebate)\s+rate",
+                            header)))
 
             def _rate_value(o):
                 # "100%" and percent-formatted 1.0 are already
@@ -4757,7 +4763,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if len(left) < 1:
                 continue
             if len(left) == 1 and not rates \
-                    and not multipliers_early:
+                    and not multipliers_early and not any(
+                        o.col in non_amount_cols
+                        for o in left_cells):
                 if not _tol(cell_value, left[0], 1):
                     findings.append(Finding(
                         "error", "total-mismatch", sheet.name,
