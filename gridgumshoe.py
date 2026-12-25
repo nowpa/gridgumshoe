@@ -4198,6 +4198,19 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             cell_value = cell.number
             if cell.formula:
                 bounds = _formula_ref_bounds(cell.formula, sheet)
+                if bounds is None:
+                    # =SUM(RowAmt) / =SUM(Table1[Amount]): resolve
+                    # the name/table instead of escaping the row
+                    # total check.
+                    resolved = []
+                    for arg in re.findall(
+                            r"([A-Za-z_][A-Za-z0-9_.]*"
+                            r"(?:\[[^\]]+(?:\]\[[^\]]+)?\])?)",
+                            _scrub_strings(cell.formula)):
+                        found = _arg_bounds(arg, sheet)
+                        if found is not None:
+                            resolved.append(found)
+                    bounds = resolved or None
                 if bounds is None or any(
                         r_lo != cell.row or r_hi != cell.row
                         or c_hi >= c
@@ -4619,10 +4632,14 @@ def check(sheets: list[Sheet]) -> list[Finding]:
         except _Unknown:
             continue
         stack = [node]
+        seen_names = set()
         while stack:
             item = stack.pop()
             if isinstance(item, tuple):
                 if item and item[0] == "name":
+                    if item[1].casefold() in seen_names:
+                        continue
+                    seen_names.add(item[1].casefold())
                     target = sheet.defined_names.get(
                         item[1].casefold())
                     if target:
