@@ -376,7 +376,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 192 tests
+python3 -m unittest discover -s tests   # 193 tests
 ```
 
 ## Documentation index

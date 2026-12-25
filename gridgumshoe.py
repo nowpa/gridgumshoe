@@ -84,7 +84,7 @@ TOTAL_LABEL = re.compile(
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:現金)?(?:流出|流入|支出|收入)(?:合計|總計|總額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
-    r"|^(?:total\s+(?:outflows?|inflows?|cash\s+outflows?|"
+    r"|^(?:(?:total|net|cash)\s+(?:outflows?|inflows?)|(?:inflow|outflow)\s+total|total\s+(?:cash\s+outflows?|"
     r"cash\s+inflows?))(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:現金流量淨額|淨現金流量|net\s+(?:increase|decrease)"
     r"\s+in\s+cash(?:\s+and\s+cash\s+equivalents)?|"
@@ -103,7 +103,7 @@ TOTAL_LABEL = re.compile(
     r"稅後總計|含稅金額|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|"
     r"應付總金額|營收總計|訂單總額|應收總額|實付金額|淨額|"
     r"銷售總額|收入總計|支出總計|總數量|总数量|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
-    r"流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增|自由現金流|營業現金流)"
+    r"淨流入|淨流出|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增|自由現金流|營業現金流)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity)|total\s+revenue|net\s+pay|amount\s+payable|balance|"
 
@@ -246,18 +246,18 @@ _CLOSING_NOUN_ZH = (
     r"資產|资产|會員人數|會員|用戶數|用戶|客戶數|客戶|"
     r"訂閱數|訂閱|結存|結餘|應收帳款|應付帳款|存貨|存货|"
     r"在製品|在制品|預付費用|预付费用|淨利|利潤|利润|"
-    r"員工人數|員工|訂閱者|營業收入|銷售額|會員數|会员数|訂單數|订单数|"
+    r"員工人數|員工|訂閱者|商譽|遞延收入|淨資產|營業收入|銷售額|會員數|会员数|訂單數|订单数|"
     r"訂單|订单)")
 _CLOSING_LABEL = re.compile(
     r"^(?:(?:closing|ending)\s+(?:balance|equity|"
     r"shareholders'?\s+equity|inventory|stock|cash|bank|"
-    r"headcount|users?|customers?|members?|subscribers?|employees?|staff|revenue|sales|profit|prepaid|"
+    r"headcount|users?|customers?|members?|subscribers?|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|"
     r"debt|loan|receivables?|payables?|assets?|"
     r"liabilities|capital|allowance|provision|"
     r"retained\s+earnings|fixed\s+assets?|"
     r"accumulated\s+depreciation|points?|backlog|wip|"
     r"mrr|arr|orders?|cash\s+balance|bank\s+balance|usd|eur|gbp|jpy|twd|cny|hkd)|"
-    r"(?:month|quarter|year|period)[-\s]end(?:\s+(?:balance|cash|bank|headcount|users?|inventory|employees?|subscribers?))?|end[-\s]of[-\s](?:the\s+)?period(?:\s+(?:balance|cash|bank))?|balance\s+at\s+(?:the\s+)?(?:period\s+)?end(?:\s+of\s+(?:the\s+)?period)?|"
+    r"(?:month|quarter|year|period)[-\s]end(?:\s+(?:cash\s+balance|bank\s+balance|balance|cash|bank|headcount|users?|inventory|employees?|subscribers?|members?|customers?|orders?|revenue|sales|profit|staff|mrr|arr))?|end[-\s]of[-\s](?:the\s+)?period(?:\s+(?:balance|cash|bank))?|balance\s+at\s+(?:the\s+)?(?:period\s+)?end(?:\s+of\s+(?:the\s+)?period)?|"
     r"(?:期末|月末|季末|年末)" + _CLOSING_NOUN_ZH +
     r"(?:總額|總計|合計)?|"
     r"本期結餘|本期末餘額|結存|今年" + _CLOSING_NOUN_ZH + r"|本期營收|"
@@ -268,7 +268,7 @@ _CLOSING_LABEL = re.compile(
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
 _OPENING_LABEL = re.compile(
-    r"^(?:opening(?:\s+(?:balance|equity|inventory|stock|cash|employees?|staff|revenue|sales|profit|prepaid|"
+    r"^(?:opening(?:\s+(?:cash\s+balance|bank\s+balance|balance|equity|inventory|stock|cash|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|"
     r"bank|provision|retained\s+earnings|subscribers?|"
     r"headcount|users?|customers?|points?|debt|loan|"
     r"receivables?|payables?|assets?|liabilities|capital|"
@@ -409,6 +409,27 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"deposits?(?:\s+paid|\s+received)?", row_text,
             re.IGNORECASE):
         return False  # issued gift cards grow the liability
+    if re.search(r"churn\s+recovery|win-?backs?|回流|復訂",
+                 row_text, re.IGNORECASE):
+        return False  # recovered customers add back
+    if re.search(r"gift\s+cards?\s+sold", row_text,
+                 re.IGNORECASE):
+        return False  # gift card sale is a cash inflow
+    if re.search(r"equity|權益|权益", total_text,
+                 re.IGNORECASE) and re.search(
+            r"stock\s+issued|shares?\s+issued|發行股票",
+            row_text, re.IGNORECASE):
+        return False  # issued stock grows equity
+    if re.search(r"cash|現金|现金", total_text,
+                 re.IGNORECASE) and re.search(
+            r"(?:cash|receivables?)\s+collected|收款",
+            row_text, re.IGNORECASE):
+        return False  # collected cash grows cash balance
+    if re.search(r"prepaid|預付|预付", total_text,
+                 re.IGNORECASE) and re.search(
+            r"^prepaid$|預付金額|预付金额", row_text.strip(),
+            re.IGNORECASE):
+        return False  # prepaid additions grow the asset
     if re.search(r"fixed\s+assets?|固定資產|固定资产",
                  total_text, re.IGNORECASE) and re.search(
             r"capital\s+expenditure|capex|資本支出|资本支出",
@@ -428,7 +449,7 @@ def _expense_deducts(total_text, row_text) -> bool:
     if re.search(r"dividends?\s+(?:received|income)|"
                  r"股利收入|股息收入|退款入帳|退款入賬|"
                  r"退款到帳|退款到账|"
-                 r"(?:rebate|cashback)\s+received|回扣收入|"
+                 r"(?:rebates?|cashbacks?|refunds?|discounts?|credits?)\s+received|回扣收入|"
                  r"折讓收入|loan\s+repayments?\s+received|"
                  r"chargeback\s+reversal|purchase\s+discount|"
                  r"discount\s+earned|supplier\s+rebate|rebate\s+income|cashback\s+earned|"
@@ -457,6 +478,11 @@ def _expense_deducts(total_text, row_text) -> bool:
             and re.search(r"流出|outflow", row_text,
                           re.IGNORECASE):
         return False
+    if re.search(r"流入|inflow", total_text, re.IGNORECASE):
+        if re.search(r"流出|outflow", row_text, re.IGNORECASE):
+            return True
+        if re.search(r"流入|inflow", row_text, re.IGNORECASE):
+            return False
     if re.search(r"備抵|allowance", total_text, re.IGNORECASE) \
             and re.search(r"備抵|提列|allowance", row_text,
                           re.IGNORECASE):
@@ -507,6 +533,10 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"發放股利|現金支出|^支出$|^費用支出$",
             row_text.strip(), re.IGNORECASE):
         return True
+    if re.search(r"gain\s+on\s+(?:disposal|sale)|"
+                 r"(?:disposal|sale)\s+gain|處分利益|出售利益",
+                 row_text, re.IGNORECASE):
+        return False  # disposal gain adds back
     if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
                  row_text, re.IGNORECASE):
         return False  # a tax benefit adds to net income
@@ -602,7 +632,7 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"(?:cash|receivables?)\s+collected|"
             r"(?:principal|loan)\s+repaid|"
             r"(?:interest|taxes?|wages|salaries|claims?)\s+paid|"
-            r"buybacks?|layoffs?|lost\s+subscribers?|unsubscribed|lost\s+members?|customers?\s+lost|stock\s+issued|headcount\s+reduction|spoilage|parts\s+issued|paid\s+amount|prepaid|已付金額|訂金已付|預付金額|已付|已付款|已繳款|訂金金額|付款金額|redemptions?|written\s+off|defaulted|deactivated|transferred\s+out|(?<![a-z])(?:repaid|used)(?![a-z])|[a-z]+\s+paid|"
+            r"buybacks?|layoffs?|lost\s+subscribers?|unsubscribed|lost\s+members?|customers?\s+lost|stock\s+issued|headcount\s+reduction|spoilage|parts\s+issued|paid\s+amount|prepaid|已付金額|訂金已付|預付金額|已付|已付款|已繳款|訂金金額|付款金額|已支付|支付金額|繳款金額|已匯款|匯款金額|maturities|credits?\s+issued|capex|capital\s+expenditure|資本支出|资本支出|已出售|已死亡|死亡|出售|redemptions?|written\s+off|defaulted|deactivated|transferred\s+out|(?<![a-z])(?:repaid|used)(?![a-z])|[a-z]+\s+paid|"
             r"^(?:sales|tax|wages|rent\s+paid|paid|"
             r"amount\s+paid|cash\s+paid)$|"
             r"withdrawn|spent)(?![a-z])|"
@@ -680,7 +710,7 @@ def _metric_kind(text):
 
 
 _WEIGHTED_LABEL = re.compile(
-    r"加權平均|加权平均|weighted[\s-]*(?:average|avg)|"
+    r"加權平均|加权平均|混合平均|(?:weighted|blended)[\s-]*(?:average|avg)|"
     r"wtd\.?\s*avg", re.IGNORECASE)
 
 
@@ -756,6 +786,12 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
                                 re.IGNORECASE) and re.search(
             r"流出|outflow", text, re.IGNORECASE):
         return False
+    if total_text and re.search(r"流入|inflow", total_text,
+                                re.IGNORECASE):
+        if re.search(r"流出|outflow", text, re.IGNORECASE):
+            return True
+        if re.search(r"流入|inflow", text, re.IGNORECASE):
+            return False
     if total_text and re.search(
             r"累計折舊|accumulated\s+depreciation",
             total_text, re.IGNORECASE) and re.search(
@@ -773,6 +809,9 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
             r"應付|餘額|余额", total_text, re.IGNORECASE) \
             and not _is_closing_label(total_text):
         return True  # received against an invoice balance
+    if re.search(r"gift\s+cards?\s+sold|churn\s+recovery|"
+                 r"win-?backs?|回流|復訂", text, re.IGNORECASE):
+        return False
     if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
                  text, re.IGNORECASE):
         return False  # adds to net income, unlike income tax
@@ -793,7 +832,7 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
     if re.search(r"dividends?\s+(?:received|income)|"
                  r"股利收入|股息收入|退款入帳|退款入賬|"
                  r"退款到帳|退款到账|"
-                 r"(?:rebate|cashback)\s+received|回扣收入|"
+                 r"(?:rebates?|cashbacks?|refunds?|discounts?|credits?)\s+received|回扣收入|"
                  r"折讓收入|loan\s+repayments?\s+received|"
                  r"chargeback\s+reversal|purchase\s+discount|"
                  r"discount\s+earned|supplier\s+rebate|rebate\s+income|cashback\s+earned|"
@@ -838,7 +877,7 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
             r"payments?|payment\s+received|customer\s+payment|"
             r"paid\s+amount|advance\s+payment|deposit\s+amount|"
             r"prepayment|prepaid|已付|已付金額|訂金|定金|預付金額|"
-            r"訂金已付|已付訂金|預付款|付款|收款|已付款|已繳款|訂金金額|付款金額|收款金額",
+            r"訂金已付|已付訂金|預付款|付款|收款|已付款|已繳款|已支付|已匯款|已收款|匯款金額|已繳納|部分付款|尾款已付|訂金金額|付款金額|收款金額",
             text.strip(), re.IGNORECASE):
         # Paid/deposit deduct only against an invoice bottom
         # line (Balance / Amount due / Net payable); under a
@@ -880,7 +919,7 @@ def _rate_sign(text, salary_ok=False, inventory_ctx=False,
         return -1
     if _expense_deducts(total_text, text):
         return -1
-    if _is_subtractive(text, True, salary_ok):
+    if _is_subtractive(text, True, salary_ok, total_text):
         return -1
     if _RATE_WORDS.search(text):
         return 1
@@ -5018,8 +5057,32 @@ class _Evaluator:
                      9: "SUM", 12: "MEDIAN"}
             if code not in names or not 0 <= option <= 7:
                 raise _Unknown("AGGREGATE code/option")
-            if names[code] in ("COUNTA", "MEDIAN"):
+            if names[code] == "MEDIAN":
                 raise _Unknown("AGGREGATE statistic code")
+            if names[code] == "COUNTA":
+                count = 0
+                for arg in args[2:]:
+                    value = self.eval(arg)
+                    if isinstance(value, _Range):
+                        for c in self.range_cells(value.bounds):
+                            if option in (1, 3, 5, 7) and \
+                                    c.row in \
+                                    self.sheet.hidden_rows:
+                                continue
+                            if option <= 3 and c.formula and \
+                                    re.match(
+                                        r"\s*\+?\(?\s*"
+                                        r"(?:_xlfn\.)?"
+                                        r"(?:SUBTOTAL|AGGREGATE)"
+                                        r"\s*\(", c.formula,
+                                        re.IGNORECASE):
+                                continue
+                            if c.value is not None and \
+                                    c.value != "":
+                                count += 1
+                    elif value is not None and value != "":
+                        count += 1
+                return float(count)
             numbers = self.aggregate_numbers(
                 args[2:],
                 skip_hidden=option in (1, 3, 5, 7),
@@ -5045,9 +5108,28 @@ class _Evaluator:
             base = code - 100 if code > 100 else code
             if base not in names:
                 raise _Unknown("SUBTOTAL code")
-            if names[base] in ("STDEV", "STDEVP", "VAR", "VARP",
-                               "COUNTA"):
+            if names[base] in ("STDEV", "STDEVP", "VAR", "VARP"):
                 raise _Unknown("SUBTOTAL statistic code")
+            if names[base] == "COUNTA":
+                count = 0
+                for arg in args[1:]:
+                    value = self.eval(arg)
+                    if isinstance(value, _Range):
+                        for c in self.range_cells(value.bounds):
+                            if code > 100 and c.row in \
+                                    self.sheet.hidden_rows:
+                                continue
+                            if c.formula and re.match(
+                                    r"\s*\+?\(?\s*"
+                                    r"(?:_xlfn\.)?SUBTOTAL\s*\(",
+                                    c.formula, re.IGNORECASE):
+                                continue
+                            if c.value is not None and \
+                                    c.value != "":
+                                count += 1
+                    elif value is not None and value != "":
+                        count += 1
+                return float(count)
             numbers = self.aggregate_numbers(
                 args[1:], skip_hidden=code > 100,
                 skip_subtotal=True,
@@ -5463,19 +5545,13 @@ class _Evaluator:
                 raise _KnownError("MOD by zero")
             return numbers[0] % numbers[1]
         places = int(numbers[1]) if len(numbers) > 1 else 0
-        factor = 10.0 ** places
-        scaled = numbers[0] * factor
-        if fn == "ROUND":
-            rounded = math.floor(abs(scaled) + 0.5)
-            if scaled < 0:
-                rounded = -rounded
-        elif fn == "ROUNDUP":
-            rounded = math.ceil(abs(scaled))
-            if scaled < 0:
-                rounded = -rounded
-        else:  # ROUNDDOWN / TRUNC
-            rounded = math.trunc(scaled)
-        return rounded / factor
+        from decimal import Decimal, ROUND_HALF_UP, \
+            ROUND_UP, ROUND_DOWN
+        scaled = Decimal(repr(numbers[0])).scaleb(places)
+        mode = {"ROUND": ROUND_HALF_UP,
+                "ROUNDUP": ROUND_UP}.get(fn, ROUND_DOWN)
+        rounded = scaled.quantize(Decimal(1), rounding=mode)
+        return float(rounded.scaleb(-places))
 
 
 def _compare(op, left, right) -> bool:
@@ -5880,8 +5956,12 @@ def _text_format(value, fmt, date1904=False):
         int_part = pattern.split(".")[0]
         grouping = "," in int_part
         width = int_part.count("0")
-        text = f"{magnitude:,.{decimals}f}" if grouping \
-            else f"{magnitude:.{decimals}f}"
+        from decimal import Decimal, ROUND_HALF_UP
+        _dec = Decimal(repr(magnitude)).quantize(
+            Decimal(1).scaleb(-decimals),
+            rounding=ROUND_HALF_UP)
+        text = f"{_dec:,.{decimals}f}" if grouping \
+            else f"{_dec:.{decimals}f}"
         if width:
             whole, dot, frac = text.partition(".")
             sign = "-" if whole.startswith("-") else ""
@@ -7065,18 +7145,19 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             if _ast is not None:
                 _leaf = [0]
                 def _collect(node, sign, aggregate=False,
-                             sumlike=True):
+                             sumlike=True, crit_sig=None):
                     if not isinstance(node, tuple) or not node:
                         return
                     if node[0] == "bin" and node[1] in "+-":
                         _collect(node[2], sign, aggregate,
-                                 sumlike)
+                                 sumlike, crit_sig)
                         _collect(node[3], sign if node[1] == "+"
-                                 else -sign, aggregate, sumlike)
+                                 else -sign, aggregate, sumlike,
+                                 crit_sig)
                     elif node[0] == "un":
                         _collect(node[2],
                                  -sign if node[1] == "-" else sign,
-                                 aggregate, sumlike)
+                                 aggregate, sumlike, crit_sig)
                     elif node[0] == "call" and node[1] in (
                             "SUM", "MAX", "MIN", "ABS",
                             "AVERAGE", "COUNT", "COUNTA",
@@ -7118,13 +7199,30 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                             sumlike=False)
                                     return
                             _args = [_rng] if _rng else []
+                            _pairs = []
+                            _raw = node[2]
+                            if node[1] == "SUMIF" and \
+                                    len(_raw) >= 2:
+                                _pairs = [(_raw[0], _raw[1])]
+                            elif node[1] == "SUMIFS":
+                                _pairs = [
+                                    (_raw[i], _raw[i + 1])
+                                    for i in range(
+                                        1, len(_raw) - 1, 2)]
+                            crit_sig = tuple(
+                                (_arg_bounds(r[1], sheet)
+                                 if r[0] == "ref" else None,
+                                 _node_literal(
+                                     c, sheet, ordered))
+                                for r, c in _pairs) or crit_sig
                         for _a in _args:
                             if _a[0] == "num":
                                 continue
                             _collect(
                                 _a, sign, aggregate=True,
                                 sumlike=node[1] not in (
-                                    "MAX", "MIN", "ABS"))
+                                    "MAX", "MIN", "ABS"),
+                                crit_sig=crit_sig)
                     elif node[0] == "bin" and node[1] in "*/":
                         # SUM(B3)*1 is still adding B3.
                         for _side, _other in (
@@ -7133,7 +7231,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             if _other[0] == "num" and \
                                     _other[1] == 1:
                                 _collect(_side, sign, aggregate,
-                                         sumlike)
+                                         sumlike, crit_sig)
                                 break
                     elif sign > 0 and node[0] in (
                             "ref", "name", "table"):
@@ -7151,7 +7249,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             _terms.append((
                                 _b, _leaf[0],
                                 aggregate or _b[0] != _b[1]
-                                or _b[2] != _b[3], sumlike))
+                                or _b[2] != _b[3], sumlike,
+                                crit_sig))
                 _collect(_ast, 1)
             if _ast is None:
                 for (_b, _st, _en, _arg) in _sum_bounds:
@@ -7305,6 +7404,43 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 or _terms[_j][1]
                                 in _sumlike_ids()):
                             continue
+                        _si = _terms[_i][4] if len(
+                            _terms[_i]) > 4 else None
+                        _sj = _terms[_j][4] if len(
+                            _terms[_j]) > 4 else None
+                        if _si and _sj and _si != _sj and \
+                                len(_si) == len(_sj) == 1 and \
+                                _si[0][0] == _sj[0][0]:
+                            _ca, _cb = _si[0][1], _sj[0][1]
+                            def _disjoint(a, b):
+                                if isinstance(a, str) and \
+                                        isinstance(b, str):
+                                    ma = re.fullmatch(
+                                        r"(>=|<=|<>|>|<|=)?"
+                                        r"(.+)", a.strip())
+                                    mb = re.fullmatch(
+                                        r"(>=|<=|<>|>|<|=)?"
+                                        r"(.+)", b.strip())
+                                    if ma and mb:
+                                        oa = ma.group(1) or "="
+                                        ob = mb.group(1) or "="
+                                        va, vb = ma.group(2), \
+                                            mb.group(2)
+                                        if oa == ob == "=":
+                                            return va.casefold() \
+                                                != vb.casefold()
+                                        try:
+                                            fa, fb = float(va), \
+                                                float(vb)
+                                        except ValueError:
+                                            return False
+                                        return fa == fb and {
+                                            oa, ob} in (
+                                            {">", "<="},
+                                            {">=", "<"})
+                                return a != b
+                            if _disjoint(_ca, _cb):
+                                continue  # partition, no overlap
                         if _a[0] <= _b[1] and _b[0] <= _a[1] \
                                 and _a[2] <= _b[3] \
                                 and _b[2] <= _a[3]:
@@ -7666,7 +7802,7 @@ def _tol(a: float, b: float, n: int = 1) -> bool:
     # total wrong by 5 checks clean. Cent-rounding slack is a
     # few cents, not a few units.
     return abs(a - b) <= min(0.01 + 0.005 * max(n, 1), 0.11) + \
-        1e-9 * max(abs(a), abs(b))
+        min(1e-9 * max(abs(a), abs(b)), 0.5)
 
 
 def _total_formula_scale(formula: str):
@@ -7969,7 +8105,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     r"占比|佔比|比重|比例|權重|組成|構成比|"
                     r"% of|percent of")
     _KPI_RATE = (r"margin|growth|conversion|yield|utili[sz]ation|"
-                 r"churn|毛利率|成長率|增長率|轉換率|收益率|"
+                 r"毛利率|成長率|增長率|轉換率|收益率|"
                  r"使用率|流失率")
 
     def is_share_col(col, text):
@@ -8035,7 +8171,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             r"when|日期|年月日|\bid\b|postal|phone|編號|郵遞|年份|"
             r"avg|average|unit price|%|\brate\b|費率|平均|稅率|率|"
             r"利率|毛利率|折扣率|匯率|discount_rate|tax_rate|"
-            r"margin|growth|conversion|yield|utili[sz]ation|churn|"
+            r"margin|growth|conversion|yield|utili[sz]ation|"
             r"成長率|增長率|轉換率|收益率|使用率|流失率", text))
 
     non_amount_cols = {
@@ -8486,7 +8622,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 inventory_ctx = bool(re.search(
                     r"庫存|stock|inventory", total_label_text)) or any(
                     re.search(
-                        r"opening|purchases|期初庫存|庫存|進貨",
+                        r"opening\s+(?:inventory|stock)|purchases|期初庫存|庫存|進貨",
                         normalize_label(
                             label_of(row).value).casefold()
                         if label_of(row) else "")
@@ -9642,7 +9778,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     for h in headers_by_col.values()
                     if not re.search(r"shrinkage|盤虧", h)))
             inventory_ctx = any(
-                re.search(r"inventory|stock|opening|beginning|"
+                re.search(r"inventory|stock|opening\s+(?:inventory|stock)|"
                           r"purchases|庫存|期初|進貨", h)
                 for h in headers_by_col.values()) or bool(
                 re.search(r"inventory|stock|庫存", total_header))

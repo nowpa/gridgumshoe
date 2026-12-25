@@ -4031,3 +4031,45 @@ class AbcRound5_20261226(unittest.TestCase):
             self.assert_flags(
                 f"Item,Amount\n{op},100\nAdditions,20\n"
                 f"Fees,15\n{lab},999\n")
+
+    def test_round5b(self):
+        # ROUND decimal semantics; SUMIF partition;
+        # nested SUBTOTAL wrapper shapes stay clean.
+        for formula, cached in (("ROUND(1.005,2)", 1.01),
+                                ("ROUND(2.675,2)", 2.68),
+                                ("ROUNDUP(1.001,2)", 1.01)):
+            f = self.xlsx_formula(formula, cached)
+            self.assertNotIn("stale-or-wrong-total",
+                             {c for c, _ in codes(f)}, formula)
+        rows = "".join(
+            f'<row r="{r}"><c r="A{r}" t="inlineStr">'
+            f"<is><t>{lab}</t></is></c>"
+            f'<c r="B{r}"><v>{v}</v></c></row>'
+            for r, (lab, v) in enumerate(
+                [("x", 10), ("y", 20), ("x", 30)], 1))
+        for formula, cached, dc in (
+                ('SUMIF(A1:A3,"x",B1:B3)'
+                 '+SUMIF(A1:A3,"y",B1:B3)', 60, False),
+                ('SUMIF(A1:A3,"x",B1:B3)'
+                 '+SUMIF(A1:A3,"x",B1:B3)', 80, True),
+                ('SUMIF(B1:B3,"&gt;15")'
+                 '+SUMIF(B1:B3,"&lt;=15")', 60, False)):
+            f = self.book(
+                '<worksheet><sheetData>' + rows +
+                f'<row r="5"><c r="B5"><f>{formula}</f>'
+                f'<v>{cached}</v></c></row>'
+                '</sheetData></worksheet>')
+            self.assertEqual(
+                "double-counted-subtotal" in
+                {c for c, _ in codes(f)}, dc, formula)
+        self.assert_clean(
+            "Gross,Employer pension,Tax,Net\n"
+            "100,20,10,110\n")
+        self.assert_clean(
+            "Item,Amount\nOpening equity,100\n"
+            "Stock issued,20\nDividends,15\n"
+            "Closing equity,105\n")
+        self.assert_clean(
+            "Item,Amount\nOpening cash,100\n"
+            "Gift cards sold,20\nFees,15\n"
+            "Closing cash,105\n")
