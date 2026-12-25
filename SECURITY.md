@@ -1,4 +1,3 @@
-
 # Security policy
 
 ## Reporting a vulnerability
@@ -8,8 +7,7 @@ Please report security issues privately through GitHub's
 for this repository — not as a public issue. Include the smallest
 file or input that reproduces the problem (synthetic data only,
 never a real spreadsheet with someone's data) and what you
-expected instead. Reports are acknowledged as soon as practical,
-and fixes ship as a patch release with a changelog entry.
+expected instead. Fixes ship as a patch release with a changelog entry.
 
 ## Supported versions
 

@@ -1,4 +1,3 @@
-
 ## What this changes
 
 <!-- One change per pull request. Name the spreadsheet shape that

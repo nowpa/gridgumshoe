@@ -1,4 +1,3 @@
-
 # Code of conduct
 
 GridGumshoe is a small tool with a simple expectation: be decent
