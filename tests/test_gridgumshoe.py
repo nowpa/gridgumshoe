@@ -2137,3 +2137,248 @@ class ProbeRoundABC20261226(unittest.TestCase):
             "item,amt\nRevenue,1000\nCOGS,600\nGross profit,400\n")
         self.assert_flags(
             "item,amt\nRevenue,1000\nCOGS,600\nGross profit,999\n")
+
+
+class DirectionModel20261226(unittest.TestCase):
+    """A/B/C probe tickets: shared direction vocabulary and
+    sequential composition, column and row orientations.
+    Every must-flag is paired with a must-stay-clean case;
+    clean locks findings == [], flag locks the exact code set.
+    """
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text):
+        findings = self.run_csv(text)
+        self.assertEqual({c for c, _ in codes(findings)},
+                         {"total-mismatch"}, text)
+
+    def test_dual_tax_and_discount_order(self):
+        self.assert_clean("price,GST%,PST%,Total\n100,5%,7%,112\n")
+        self.assert_flags(
+            "price,GST%,PST%,Total\n100,5%,7%,112.35\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nGST,5%\nPST,7%\nTotal,112\n")
+        self.assert_flags(
+            "item,amt\nSubtotal,100\nGST,5%\nPST,7%\nTotal,112.35\n")
+        self.assert_clean(
+            "price,discount%,GST%,PST%,Total\n"
+            "100,10%,5%,7%,100.8\n")
+        self.assert_flags(
+            "price,discount%,GST%,PST%,Total\n"
+            "100,10%,5%,7%,101.115\n")
+        self.assert_flags(
+            "price,discount%,GST%,PST%,Total\n"
+            "100,10%,5%,7%,102\n")
+        self.assert_clean(
+            "price,discount,GST%,PST%,Total\n100,10,5%,7%,100.8\n")
+        self.assert_clean(
+            "price,tax%,discount,Total\n100,10%,10,100\n")
+        self.assert_clean(
+            "price,discount,tax%,Total\n100,10,10%,99\n")
+        self.assert_clean(
+            "price,GST%,PST%,shipping,Total\n100,5%,7%,10,122\n")
+        self.assert_flags(
+            "price,GST%,PST%,shipping,Total\n100,5%,7%,10,122.35\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nShipping,10\nTax,10%\n"
+            "Total,120\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nShipping,10\nTax,10%\n"
+            "Total,121\n")
+        self.assert_flags(
+            "item,amt\nSubtotal,100\nShipping,10\nTax,10%\n"
+            "Total,110\n")
+
+    def test_rest_cumulative_stacked(self):
+        self.assert_clean("qty,price,shipping,Total\n2,50,2,102\n")
+        self.assert_flags("qty,price,shipping,Total\n2,50,2,100\n")
+        self.assert_clean("qty,price,shipping,Total\n2,50,50,150\n")
+        self.assert_clean(
+            "item,amt\na,100\nSubtotal,100\nb,50\n"
+            "Subtotal,150\nTotal,150\n")
+        self.assert_flags(
+            "item,amt\na,100\nSubtotal,100\nb,50\n"
+            "Subtotal,150\nTotal,250\n")
+        self.assert_clean(
+            "a,Subtotal,b,Subtotal,Total\n100,100,50,150,150\n")
+        self.assert_flags(
+            "a,Subtotal,b,Subtotal,Total\n100,100,50,150,250\n")
+        self.assert_clean(
+            "a,Subtotal,discount,Subtotal,Total\n"
+            "100,100,10,90,90\n")
+        self.assert_clean(
+            "item,amount\na,100\nTotal,100\nitem,amount\n"
+            "b,50\nTotal,50\n")
+        self.assert_flags(
+            "item,amount\na,100\nTotal,100\nitem,amount\n"
+            "b,50\nTotal,150\n")
+        self.assert_clean(
+            "Item,Amount\na,100\nTotal,100\nProduct,Price\n"
+            "b,50\nTotal,50\n")
+        self.assert_flags(
+            "Item,Amount\na,100\nTotal,100\nProduct,Price\n"
+            "b,50\nTotal,150\n")
+        self.assert_clean(
+            "Price,Discount,Total\n100,10,90\n"
+            "Price,Shipping,Total\n100,20,120\n")
+        self.assert_flags(
+            "Price,Discount,Total\n100,10,90\n"
+            "Price,Shipping,Total\n100,20,80\n")
+
+    def test_vocabulary_both_orientations(self):
+        pairs = [
+            ("item,amt\nBeginning balance,100\nShrinkage,10\n"
+             "Total,90\n",
+             "item,amt\nBeginning balance,100\nShrinkage,10\n"
+             "Total,110\n"),
+            ("item,amt\nRent,100\nInventory shrinkage,10\n"
+             "Total,110\n",
+             "item,amt\nRent,100\nInventory shrinkage,10\n"
+             "Total,90\n"),
+            ("item,amt\nGross salary,1000\n"
+             "Transportation allowance,100\nNet pay,1100\n",
+             "item,amt\nGross salary,1000\n"
+             "Transportation allowance,100\nNet pay,900\n"),
+            ("base salary,shift allowance,night allowance,"
+             "Total\n1000,50,30,1080\n",
+             "base salary,shift allowance,night allowance,"
+             "Total\n1000,50,30,920\n"),
+            ("revenue,COGS,Gross profit\n1000,600,400\n",
+             "revenue,COGS,Gross profit\n1000,600,1600\n"),
+            ("item,amt\nRevenue,1000\nCost of sales,600\n"
+             "Gross profit,400\n",
+             "item,amt\nRevenue,1000\nCost of sales,600\n"
+             "Gross profit,1600\n"),
+            ("revenue,operating expenses,net income\n"
+             "1000,600,400\n",
+             "revenue,operating expenses,net income\n"
+             "1000,600,1600\n"),
+            ("item,amt\nSubtotal,100\nCredits,10\nTotal,90\n",
+             "item,amt\nSubtotal,100\nCredits,10\nTotal,110\n"),
+            ("item,amt\nSubtotal,100\nMarkdown,10\nTotal,90\n",
+             "item,amt\nSubtotal,100\nMarkdown,10\nTotal,110\n"),
+            ("item,amt\nSubtotal,100\nReturn shipping,10\n"
+             "Total,110\n",
+             "item,amt\nSubtotal,100\nReturn shipping,10\n"
+             "Total,90\n"),
+            ("opening stock,returns,Total\n100,10,110\n",
+             "opening stock,returns,Total\n100,10,90\n"),
+            ("gross sales,returns,net sales\n1000,100,900\n",
+             "gross sales,returns,net sales\n1000,100,1100\n"),
+            ("purchases,returns,Total\n500,50,550\n",
+             "purchases,returns,Total\n500,50,450\n"),
+            ("purchases,purchase returns,Total\n500,50,450\n",
+             "purchases,purchase returns,Total\n500,50,550\n"),
+            ("price,credit,Total\n100,10,90\n",
+             "price,credit,Total\n100,10,110\n"),
+            ("item,amt\nA,100\nCredit,10\nTotal,90\n",
+             "item,amt\nA,100\nCredit,10\nTotal,110\n"),
+            ("price,credits earned,Total\n100,10,110\n",
+             "price,credits earned,Total\n100,10,90\n"),
+            ("item,amt\nSubtotal,100\nPayment received,40\n"
+             "Balance,60\n",
+             "item,amt\nSubtotal,100\nPayment received,40\n"
+             "Balance,140\n"),
+            ("price,retention%,Total\n1000,10%,900\n",
+             "price,retention%,Total\n1000,10%,1100\n"),
+            ("revenue,depreciation,net income\n1000,200,800\n",
+             "revenue,depreciation,net income\n1000,200,1200\n"),
+        ]
+        for clean, flag in pairs:
+            self.assert_clean(clean)
+            self.assert_flags(flag)
+
+    def test_excl_and_rates(self):
+        self.assert_clean("price,tax,Total excl tax\n100,10,100\n")
+        self.assert_flags("price,tax,Total excl tax\n100,10,110\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nTax,10\n"
+            "Total excl tax,100\n")
+        self.assert_flags(
+            "item,amt\nSubtotal,100\nTax,10\n"
+            "Total excl tax,110\n")
+        self.assert_clean("price,vat,Total excl VAT\n100,20,100\n")
+        self.assert_clean(
+            "price,gst,shipping,Total excl GST and shipping\n"
+            "100,5,10,100\n")
+        self.assert_flags(
+            "price,gst,shipping,Total excl GST and shipping\n"
+            "100,5,10,115\n")
+        self.assert_clean("price,tax rate,Total\n100,150,250\n")
+        self.assert_clean("price,tax,Total\n100,0.05,105\n")
+        self.assert_clean("price,interest rate,Total\n100,5,105\n")
+        self.assert_flags("price,interest rate,Total\n100,5,500\n")
+        self.assert_clean("price,markup rate,Total\n100,5,105\n")
+        self.assert_clean("price,surcharge rate,Total\n100,5,105\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nTax rate,5\nTotal,105\n")
+        self.assert_flags(
+            "item,amt\nSubtotal,100\nTax rate,5\nTotal,150\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nContingency,10%\nTotal,110\n")
+        self.assert_flags(
+            "item,amt\nSubtotal,100\nContingency,10%\nTotal,90\n")
+        self.assert_clean("price,折讓率,Total\n100,10,90\n")
+        self.assert_clean("discount%,price,Total\n10%,100,90\n")
+        self.assert_flags("discount%,price,Total\n10%,100,110\n")
+        self.assert_clean(
+            "item,amt\nDiscount,10%\nSubtotal,100\nTotal,90\n")
+
+    def test_iferror_and_qualifiers(self):
+        f = self.run_csv("a\n=IFERROR(#REF!,0)\n")
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"broken-reference"})
+        self.assert_clean('a,b\n5,"=IFERROR(A2/0,0)"\n')
+        f = self.run_csv("a\n=缺失!A1\n")
+        self.assertIn("broken-reference", {c for c, _ in codes(f)})
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>IF(FALSE,缺失!A1,5)</f><v>5</v></c>'
+               '</row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn("broken-reference", {c for c, _ in codes(f)})
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>IF(FALSE,UndefinedName,5)</f>'
+               '<v>5</v></c></row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn("unresolved-reference",
+                      {c for c, _ in codes(f)})
+
+    def test_cf_dv_table_filter(self):
+        styles = ('<styleSheet><dxfs count="1"><dxf><font>'
+                  '<color rgb="FFFFFFFF"/></font></dxf></dxfs>'
+                  '</styleSheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    'relationships"><sheets><sheet name="Data" '
+                    'sheetId="1" r:id="rId1"/></sheets></workbook>')
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships"><Relationship Id="rId1" '
+                    'Target="worksheets/sheet1.xml"/>'
+                    '</Relationships>')
+                z.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    '<worksheet><sheetData><row r="1">'
+                    '<c r="A1"><v>10</v></c></row></sheetData>'
+                    '<conditionalFormatting sqref="A1">'
+                    '<cfRule type="cellIs" operator="greaterThan" '
+                    'dxfId="0"><formula>$Z$1</formula></cfRule>'
+                    '</conditionalFormatting>'
+                    '<dataValidations><dataValidation type="list" '
+                    'sqref="A1"><formula1>Missing!$A$1:$A$3'
+                    '</formula1></dataValidation>'
+                    '</dataValidations></worksheet>')
+                z.writestr("xl/styles.xml", styles)
+            f = cs.check(cs.load(p))
+        self.assertIn("unread-content", {c for c, _ in codes(f)})

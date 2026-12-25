@@ -11,12 +11,11 @@ in `.gitattributes`, along with `tests/`, `.github/` and
 
 ## Open (roadmap, not release blockers)
 
-- [ ] 156-rule + 24-item queue: docs/rule-applicability.md
-      is a grouped matrix, not a per-rule numbered ledger.
-      Either build the per-item ledger (applies / deferred /
-      not-applicable + evidence) or record the coordinator's
-      explicit acceptance of the grouped matrix; until then
-      do not claim per-rule verification.
+- [x] 156-rule + 24-item queue: per-item ledger built at
+      docs/rule-ledger.md (R001-R156 + Q01-Q24, applies /
+      deferred / enterprise-off with reasons), reviewed
+      2026-12-26. docs/rule-applicability.md remains the
+      grouped summary only.
 
 - [ ] Formula-pattern analysis: inconsistent formulas down a
   column, a constant interrupting a formula run, `SUM`
@@ -70,9 +69,9 @@ python3 -m unittest discover -s tests  # all pass
 python3 gridgumshoe.py examples/messy.csv; echo $?  # 1
 python3 gridgumshoe.py examples/clean.csv; echo $?  # 0
 cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py
-git archive HEAD | tar -tf -      # no QUEUE/tests/.github/docs
+git archive --format=zip --prefix=gridgumshoe-0.1.0/ HEAD --output=/tmp/gg.zip && unzip -l /tmp/gg.zip  # no QUEUE/tests/.github/docs
 gh label list --repo nowpa/gridgumshoe --limit 50  # 17 labels
-gh run list --repo nowpa/gridgumshoe --limit 3      # CI 9/9
+gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git rev-parse HEAD)  # exact SHA, CI 9/9
 ```
 
 Dry-run ledger: each pre-tag rehearsal records date
@@ -140,8 +139,11 @@ result here.
       1 warning) and clean exit 0 verbatim from README,
       skill-copy `cmp`, release-zip listing contains no
       QUEUE.md/tests/.github/docs.
-- [ ] History scan: no secrets/personal data; every commit
-      author/committer is the noreply address.
+- [ ] History scan: `gitleaks git --log-opts="--all" .`
+      (record tool version, command, date Asia/Taipei and
+      result here; no findings expected) plus
+      `git log --format='%ae %ce' | sort -u` noreply-only.
+      No secrets/personal data in history.
 - [ ] Labels synced from `.github/labels.yml` (17 labels:
       bug, enhancement, question, documentation,
       accessibility, security, conduct, needs-triage,
@@ -179,8 +181,13 @@ result here.
       `test (windows-latest, 3.12)`,
       `test (windows-latest, 3.13)`,
       `test (macos-latest, 3.9)`, `test (macos-latest, 3.12)`,
-      `test (macos-latest, 3.13)`, `dependency-review` —
-      require linear history, require conversation
+      `test (macos-latest, 3.13)` — exactly these 9 required
+      checks (coordinator spec). `dependency-review` is NOT
+      a required check: it only runs on pull requests and
+      cannot go green while private, so requiring it would
+      stall the first post-public PR; its green evidence is
+      recorded from that PR run instead. Require linear
+      history, require conversation
       resolution, block force-pushes and deletions. Do not
       require code-owner review approval while CODEOWNERS is
       solely `@nowpa` (self-approval deadlock); require PRs
@@ -190,7 +197,11 @@ result here.
 - [ ] Secret scanning + push protection on, including
       validity checks and non-provider patterns where
       available.
-- [ ] Private vulnerability reporting on.
+- [ ] Private vulnerability reporting on FIRST after going
+      public (SECURITY.md/security.txt link to it; while
+      private the link 404s — do not announce before PVR is
+      live), then unauthenticated clone + link scan of
+      README/SECURITY/security.txt/homepage.
 - [ ] CodeQL default setup on (or record why deferred).
 - [ ] Dependabot alerts and security updates: already on
       (verified live 2026-12-26, including automated

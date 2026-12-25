@@ -11,6 +11,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
   id-token: write
   attestations: write
 
@@ -26,6 +27,42 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Tagged commit must be on main with exact 9/9 CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The tag must point at a commit on main whose exact
+          # push CI run completed success with all 9 matrix jobs
+          # (cancelled/queued/in-progress never counts).
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+          python - <<'PY'
+          import json, os, subprocess, sys
+          sha = subprocess.check_output(
+              ["git", "rev-parse", "HEAD"], text=True).strip()
+          repo = os.environ["GITHUB_REPOSITORY"]
+          out = subprocess.check_output(
+              ["gh", "api",
+               f"repos/{repo}/actions/runs?head_sha={sha}"
+               "&event=push&per_page=20"], text=True)
+          runs = [r for r in json.loads(out)["workflow_runs"]
+                  if r["name"] == "CI"
+                  and r["status"] == "completed"
+                  and r["conclusion"] == "success"]
+          if not runs:
+              sys.exit(f"no successful CI run for exact {sha}")
+          jobs_out = subprocess.check_output(
+              ["gh", "api",
+               f"repos/{repo}/actions/runs/{runs[0]['id']}/jobs"
+               "?per_page=50"], text=True)
+          jobs = json.loads(jobs_out)["jobs"]
+          ok = [j for j in jobs
+                if j["status"] == "completed"
+                and j["conclusion"] == "success"]
+          if len(jobs) != 9 or len(ok) != 9:
+              sys.exit(f"exact CI not 9/9: {len(ok)}/{len(jobs)}")
+          print(f"exact CI 9/9 for {sha}: run {runs[0]['id']}")
+          PY
       - name: Check count must agree across docs
         run: |
           python - <<'PY'
@@ -169,7 +206,26 @@ jobs:
                 "gridgumshoe-v${version}.zip"
               echo "${assets}" | grep -qx \
                 "gridgumshoe-v${version}.zip.sha256"
-              echo "release ${TAG} already published with assets"
+              # Verify content, not just names: download and
+              # compare hash and notes with this run's build.
+              mkdir -p dist/published
+              gh release download "${TAG}" \
+                --dir dist/published --clobber
+              cmp "${zip}" \
+                "dist/published/gridgumshoe-v${version}.zip"
+              cmp "${zip}.sha256" \
+                "dist/published/gridgumshoe-v${version}.zip.sha256"
+              gh release view "${TAG}" --json body \
+                --jq .body > dist/published-notes.md
+              python - <<'PY'
+          import pathlib, sys
+          want = pathlib.Path("release-notes.md").read_text()
+          got = pathlib.Path(
+              "dist/published-notes.md").read_text()
+          if want.strip() != got.strip():
+              sys.exit("published release notes differ")
+          PY
+              echo "release ${TAG} already published; verified"
             fi
           else
             gh release create "${TAG}" "${zip}" "${zip}.sha256" \

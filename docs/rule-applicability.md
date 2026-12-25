@@ -9,7 +9,8 @@ of 40, 30, 8, 12 and 15 (51+40+30+8+12+15 = 156), plus a
 24-item implementation queue. This matrix groups them by
 applicability; it is not a per-rule numbered ledger, and
 no rule is claimed satisfied by grouping alone. The
-auditable per-item evidence lives in QUEUE.md (publish-day
+auditable per-item ledger is docs/rule-ledger.md
+(R001-R156 + Q01-Q24); publish-day evidence lives in QUEUE.md (publish-day
 checklist, dry-run ledger, open tickets) and the release
 gates in the workflows; items not yet triggered are
 recorded below with reasons, not silently skipped.

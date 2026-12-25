@@ -2,10 +2,11 @@
 
 ## Unreleased
 
-First public release, v0.1.0. The release date is set when the
-tag is cut; until then this section is the release notes draft,
-and the release workflow refuses a tag while any "Unreleased"
-section remains or stray text sits above the version section.
+First public release, v0.1.0. (Freeze step: replace this
+paragraph and the heading with the assigned release date;
+the release workflow refuses a tag while any "Unreleased"
+section remains or stray text sits above the version section,
+so this draft wording cannot reach the release notes.)
 
 ### Install
 
@@ -27,6 +28,29 @@ Verify a download before running it:
 sha256sum -c gridgumshoe-v0.1.0.zip.sha256
 gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 ```
+
+### Fixed
+
+- Direction model unified across column and row totals:
+  dual taxes add on one base (never compounded), discount
+  shrinks the tax base, cumulative subtotals replace rather
+  than add, stacked tables restart at their header,
+  `excl. tax/VAT/shipping/discount` excludes the component,
+  and one shared vocabulary signs amount/percent/rate shapes
+  (credits, markdown, shrinkage, retention, COGS under gross
+  profit, returns into inventory vs out of gross sales,
+  positive allowances, payment/gift-card deductions).
+- Rate cells: qualified rate columns (interest/markup/
+  surcharge/fee/tax rate, Chinese 折讓率/優惠率/退款率) are
+  percents at any magnitude and never multipliers; bare
+  fractional tax is a rate.
+- `IFERROR` no longer downgrades broken references, external
+  links, circular/volatile/indirect faults or broken defined
+  names; Chinese sheet qualifiers and undefined names in dead
+  branches are reported; conditional-format formula
+  thresholds, data-validation missing sheets/names, table
+  autoFilters, broken hyperlinks and multi-argument
+  double-counted subtotals are no longer silently clean.
 
 ### Added
 

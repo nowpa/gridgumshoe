@@ -187,13 +187,14 @@ Honest list, not fine print:
   branch is anchored). Prose that merely starts with those
   words (`Total items shipped…`, 小計畫， 應付金額說明） is not
   a label. Other label wordings may be missed — notably
-  `Closing balance` / 期末餘額 (which needs an opening
-  balance the checker cannot see, unlike bare `Balance`)
-  and `Total days` are not total labels, and a
-  weighted-average rate row is not verified.
-- A row-total header (`Total`, `Total Amount USD`, …) is
-  recognised only in the first 10 rows; a header below that
-  is not checked as a row total.
+  `Closing balance` / 期末餘額 is a total label checked
+  against the rows above it (an opening balance row, when
+  present, composes; without one it can false-alarm), while
+  `Total days` is not a total label and a weighted-average
+  rate row is not verified.
+- A row-total header (`Total`, `Total Amount USD`, …) must
+  be a header-shaped row (at least two text labels); stacked
+  tables repeat headers and each governs only its segment.
 - Labelled-total checking sums *all* numbers above a Total row in
   that column (a text-bearing first row is treated as a header, so
   year headings are not totalled; a row total that is the product
@@ -250,13 +251,27 @@ Honest list, not fine print:
 - Row totals with two qty × price pairs, or hours × wage
   under other header wordings, are not composed; a correct
   total there can false-alarm.
+- Direction semantics are a documented policy, shared by
+  column summary blocks and row totals: dual taxes (GST+PST)
+  add on one base and are never compounded unless tax-on-tax
+  is explicit; a discount shrinks the tax base; shipping/fee
+  may be taxed or tax-exempt (both bases accepted, compounding
+  is not); cumulative subtotals replace earlier subtotals;
+  `Total excl. tax/VAT/shipping/discount` excludes that
+  component; COGS/cost of sales deduct only under a gross
+  profit/net income total; bare `Credit`/`Payment` deduct
+  (credits *earned* add); returns add back into inventory but
+  deduct from gross sales; interest/markup/surcharge *rate*
+  columns are percents (5 means 5%, 150 means 150%); stacked
+  tables restart at their repeated header. Ambiguous labels
+  outside this vocabulary can still false-alarm or pass.
 - A clean report means none of the 20 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 145 tests
+python3 -m unittest discover -s tests   # 151 tests
 ```
 
 ## Documentation index
