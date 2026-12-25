@@ -5158,6 +5158,13 @@ class _Evaluator:
         """Numeric values (or count markers) where all criteria hit."""
         # Whole-column ranges: iterate cells that exist instead
         # of materialising a million-row grid.
+        _shapes = {(b[1] - b[0], b[3] - b[2]) for b, _ in pairs}
+        if len(_shapes) > 1:
+            raise _KnownError("criteria ranges differ in size")
+        if value_bounds is not None and (
+                value_bounds[1] - value_bounds[0],
+                value_bounds[3] - value_bounds[2]) not in _shapes:
+            raise _KnownError("value range differs in size")
         if any((b[1] - b[0] + 1) * (b[3] - b[2] + 1) > 1_000_000
                for b, _ in pairs):
             offsets = set()
@@ -6266,9 +6273,13 @@ def _node_literal(node, sheet, ordered, _seen=None):
         if a is None or b is None:
             return None
         if node[1] == "&":
-            return f"{a:g}" if isinstance(a, float) else \
-                str(a) + (f"{b:g}" if isinstance(b, float)
-                          else str(b))
+            def _txt(v):
+                if isinstance(v, bool):
+                    return "TRUE" if v else "FALSE"
+                if isinstance(v, float):
+                    return _general_text(v)
+                return str(v)
+            return _txt(a) + _txt(b)
         if isinstance(a, (int, float)) and \
                 isinstance(b, (int, float)):
             return {"+": a + b, "-": a - b, "*": a * b}[node[1]]
@@ -6645,7 +6656,12 @@ def _text_format(value, fmt, date1904=False):
         weekdays = ("Monday", "Tuesday", "Wednesday",
                     "Thursday", "Friday", "Saturday",
                     "Sunday")
-        if not date1904 and 60 <= number < 61:
+        if number < 0:
+            return None  # Excel renders ########: disclose
+        if not date1904 and number < 1:
+            # Serial 0 is the fictitious 1900-01-00.
+            year, month, day, iso = 1900, 1, 0, 7
+        elif not date1904 and 60 <= number < 61:
             year, month, day, iso = 1900, 2, 29, 3
         else:
             epoch = datetime.datetime(1904, 1, 1) \
@@ -11374,7 +11390,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         r"^(?:monthly\s+|每月|月)?"
         r"(?:(?:grand\s+)?total|subtotal|總計|合計|小計|"
         r"median|cumulative|peak|maximum|unique|distinct|"
-        r"average|中位數|累計|峰值|最高|平均|不重複|去重)"
+        r"average|overall|中位數|累計|峰值|最高|平均|總|"
+        r"不重複|去重)?"
+        r"(?:\s*(?:conversion\s+rate|nps|aov|arpu|ctr|cpc|"
+        r"roas|roi|roe|roa|retention(?:\s+rate)?|"
+        r"occupancy|轉換率|毛利率|流失率|使用率|覆蓋率|"
+        r"準確率|出席率|入住率))?"
         r"(?:\s+(?:total|unique|distinct|median|cumulative|"
         r"peak|average|users?|總計|合計))?"
         r"(?:\s+users?)?(?:用戶數|用戶|總數|總計|合計|值|數){0,2}"

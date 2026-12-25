@@ -4390,3 +4390,21 @@ class AbcRound6_20261226(unittest.TestCase):
             for i, k in enumerate([">=5", "apple"], 1))
         self.assert_formula(
             rows_w, 'XLOOKUP(">=5",A1:A2,B1:B2,0,2)', 1, 2)
+        # Criteria ranges must share a shape (*IFS).
+        f = self._formula_book(
+            rows, 'COUNTIFS(A:A,"&gt;0",B1:B2,"&gt;0")', 3)
+        self.assertIn("error", {x.severity for x in f})
+        f = self._formula_book(
+            rows, 'SUMIFS(B1:B2,A:A,"&gt;0")', 60)
+        self.assertIn("error", {x.severity for x in f})
+        # TEXT serial 0 is 1900-01-00; negative discloses.
+        self.assertEqual(
+            cs._text_format(0, "yyyy-mm-dd"), "1900-01-00")
+        self.assertIsNone(cs._text_format(-1, "yyyy-mm-dd"))
+        # KPI bounded labels.
+        for lab in ("Total conversion rate", "Total NPS",
+                    "總轉換率", "平均毛利率"):
+            self.assert_clean(
+                f"Item,Value\nA,10\nB,20\n{lab},15\n")
+            self.assert_flags(
+                f"Item,Value\nA,10\nB,20\n{lab},999\n")
