@@ -45,9 +45,9 @@ ERROR_TOKENS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!",
 # colon) so prose like "Total items shipped yesterday" in a
 # notes column is not mistaken for a total row.
 TOTAL_LABEL = re.compile(
-    r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final)[\s-]*)?"
+    r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final|blended|weighted)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|to\s+pay|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|weight|hours|score|rating|points|days|volume|area|length|distance|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -58,7 +58,7 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+and\s+(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
-    r"|^(?:amount\s+total|line\s+total|share\s+total|extended\s+price|balance\s+payable|"
+    r"|^(?:(?:outstanding|remaining|total)\s+balance|(?:total|amount)\s+outstanding|net\s+amount\s+due|payable\s+amount|amount\s+to\s+pay|total\s+due|overall\s+score|outstanding|amount\s+total|line\s+total|share\s+total|(?:quantity|units|count|weight|hours)\s+total|extended\s+price|balance\s+payable|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
     r"(?:\s+(?:amount|sum|value|cost|price|due|payable|"
     r"USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|NTD|RMB))?"
@@ -102,7 +102,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|"
     r"應付總金額|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總數量|总数量|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
+    r"銷售總額|收入總計|支出總計|總數量|总数量|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
     r"流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增|自由現金流|營業現金流)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity)|total\s+revenue|net\s+pay|amount\s+payable|balance|"
@@ -246,21 +246,21 @@ _CLOSING_NOUN_ZH = (
     r"資產|资产|會員人數|會員|用戶數|用戶|客戶數|客戶|"
     r"訂閱數|訂閱|結存|結餘|應收帳款|應付帳款|存貨|存货|"
     r"在製品|在制品|預付費用|预付费用|淨利|利潤|利润|"
-    r"員工人數|營業收入|銷售額|會員數|会员数|訂單數|订单数|"
+    r"員工人數|員工|訂閱者|營業收入|銷售額|會員數|会员数|訂單數|订单数|"
     r"訂單|订单)")
 _CLOSING_LABEL = re.compile(
     r"^(?:(?:closing|ending)\s+(?:balance|equity|"
     r"shareholders'?\s+equity|inventory|stock|cash|bank|"
-    r"headcount|users?|customers?|members?|subscribers?|"
+    r"headcount|users?|customers?|members?|subscribers?|employees?|staff|revenue|sales|profit|prepaid|"
     r"debt|loan|receivables?|payables?|assets?|"
     r"liabilities|capital|allowance|provision|"
     r"retained\s+earnings|fixed\s+assets?|"
     r"accumulated\s+depreciation|points?|backlog|wip|"
     r"mrr|arr|orders?|cash\s+balance|bank\s+balance|usd|eur|gbp|jpy|twd|cny|hkd)|"
-    r"(?:month|quarter|year)[-\s]end(?:\s+(?:balance|cash|bank))?|balance\s+at\s+(?:the\s+)?end|"
+    r"(?:month|quarter|year|period)[-\s]end(?:\s+(?:balance|cash|bank|headcount|users?|inventory|employees?|subscribers?))?|end[-\s]of[-\s](?:the\s+)?period(?:\s+(?:balance|cash|bank))?|balance\s+at\s+(?:the\s+)?(?:period\s+)?end(?:\s+of\s+(?:the\s+)?period)?|"
     r"(?:期末|月末|季末|年末)" + _CLOSING_NOUN_ZH +
     r"(?:總額|總計|合計)?|"
-    r"本期結餘|結存|今年" + _CLOSING_NOUN_ZH + r"|本期營收|"
+    r"本期結餘|本期末餘額|結存|今年" + _CLOSING_NOUN_ZH + r"|本期營收|"
     r"current\s+(?:revenue|sales|ebitda|ebit|income|profit)|"
     r"carried\s+forward|balance\s+c/f|"
     r"remaining\s+budget|剩餘預算)"
@@ -268,7 +268,7 @@ _CLOSING_LABEL = re.compile(
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
 _OPENING_LABEL = re.compile(
-    r"^(?:opening(?:\s+(?:balance|equity|inventory|stock|cash|"
+    r"^(?:opening(?:\s+(?:balance|equity|inventory|stock|cash|employees?|staff|revenue|sales|profit|prepaid|"
     r"bank|provision|retained\s+earnings|subscribers?|"
     r"headcount|users?|customers?|points?|debt|loan|"
     r"receivables?|payables?|assets?|liabilities|capital|"
@@ -295,7 +295,7 @@ _OPENING_LABEL = re.compile(
     r"保留盈餘|股本|借款|負債|负债|點數|点数|積分|积分|"
     r"資產|资产|會員|用戶|客户|客戶|訂閱|結存|結餘|"
     r"應收帳款|應付帳款|存貨|存货|在製品|在制品|"
-    r"預付費用|预付费用|會員人數|員工人數|用戶數|客戶數|"
+    r"預付費用|预付费用|會員人數|員工人數|員工|訂閱者|用戶數|客戶數|"
     r"訂閱數|淨利|利潤|利润|會員數|会员数|訂單數|订单数|"
     r"訂單|订单|股東權益|股东权益)?)"
     r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
@@ -403,13 +403,37 @@ def _expense_deducts(total_text, row_text) -> bool:
     # closing-outflow vocabulary below would deduct).
     if _is_opening_label(row_text.strip()):
         return False
+    if re.search(r"liabilit|負債|负债", total_text,
+                 re.IGNORECASE) and re.search(
+            r"gift\s+cards?\s+(?:issued|sales|sold)|"
+            r"deposits?(?:\s+paid|\s+received)?", row_text,
+            re.IGNORECASE):
+        return False  # issued gift cards grow the liability
+    if re.search(r"fixed\s+assets?|固定資產|固定资产",
+                 total_text, re.IGNORECASE) and re.search(
+            r"capital\s+expenditure|capex|資本支出|资本支出",
+            row_text, re.IGNORECASE):
+        return False  # capex grows fixed assets (FCF deducts)
+    if re.search(r"expenses?|costs?|費用|成本|receivables?|"
+                 r"應收|payables?|應付", total_text,
+                 re.IGNORECASE) and re.search(
+            r"dividends?\s+(?:received|income)|股利收入|"
+            r"股息收入|股利收到|退款|refunds?|rebate|cashback|回扣|"
+            r"折讓|discount|credit\s+notes?|collections?|"
+            r"supplier\s+refunds?|供應商退款|收到折扣",
+            row_text, re.IGNORECASE) and re.search(
+            r"expenses?|costs?|費用|成本|receivables?|應收|"
+            r"payables?|應付", total_text, re.IGNORECASE):
+        return True  # inflow offsets expense/receivable/payable
     if re.search(r"dividends?\s+(?:received|income)|"
                  r"股利收入|股息收入|退款入帳|退款入賬|"
                  r"退款到帳|退款到账|"
                  r"(?:rebate|cashback)\s+received|回扣收入|"
                  r"折讓收入|loan\s+repayments?\s+received|"
                  r"chargeback\s+reversal|purchase\s+discount|"
-                 r"discount\s+earned|supplier\s+rebate|"
+                 r"discount\s+earned|supplier\s+rebate|rebate\s+income|cashback\s+earned|"
+                 r"(?:vat|tax)\s+refund|discount\s+received|收到折扣|"
+                 r"supplier\s+refunds?|供應商退款|credit\s+notes?\s+received|collections?\s+received|advance\s+payment\s+received|(?:refund|discount|collection|credit\s+note)\s+income|回扣收到|折扣收到|股利入帳|(?:rebate|cashback)\s+income|股利收到|股息收到|"
                  r"^收款$|^收回$|收款入帳",
                  row_text, re.IGNORECASE):
         return False  # received/earned inflows
@@ -419,7 +443,7 @@ def _expense_deducts(total_text, row_text) -> bool:
         # Charged interest grows a loan/debt closing balance;
         # it drains a cash closing balance.
         return not re.search(
-            r"loan|debt|借款|負債|负债", total_text,
+            r"loan|debt|liabilit|借款|負債|负债", total_text,
             re.IGNORECASE)
     # A contra account deducts from its gross asset, but not
     # from itself: 期末累計折舊 = 期初累計折舊 + 本期折舊,
@@ -572,11 +596,17 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"fulfilled|delivered|consumed|goods\s+issued|"
             r"collections?|disbursed|remittances?|outgoing|"
             r"spending|settled|defaults?|voided|drawings?|"
-            r"cleared\s+checks?|"
+            r"cleared\s+checks?|unsubscriptions?|"
+            r"lost\s+customers?|members?\s+lost|"
+            r"(?:inventory|materials?)\s+issued|breakage|"
+            r"(?:cash|receivables?)\s+collected|"
+            r"(?:principal|loan)\s+repaid|"
+            r"(?:interest|taxes?|wages|salaries|claims?)\s+paid|"
+            r"buybacks?|layoffs?|lost\s+subscribers?|unsubscribed|lost\s+members?|customers?\s+lost|stock\s+issued|headcount\s+reduction|spoilage|parts\s+issued|paid\s+amount|prepaid|已付金額|訂金已付|預付金額|已付|已付款|已繳款|訂金金額|付款金額|redemptions?|written\s+off|defaulted|deactivated|transferred\s+out|(?<![a-z])(?:repaid|used)(?![a-z])|[a-z]+\s+paid|"
             r"^(?:sales|tax|wages|rent\s+paid|paid|"
             r"amount\s+paid|cash\s+paid)$|"
             r"withdrawn|spent)(?![a-z])|"
-            r"退休|付款|售出|退貨|退款|結清|清償|償付|支付|辭職|資遣|還款|發貨|交付|失效|解約|終止|刪除|移除|繳稅|納稅|匯款|提現|兌現|撥付|完工|結業|繳款|"
+            r"退休|付款|售出|盤損|損耗|裁員|結案數|匯出金額|退貨|退款|結清|清償|償付|支付|辭職|資遣|還款|發貨|交付|失效|解約|終止|刪除|移除|繳稅|納稅|匯款|提現|兌現|撥付|完工|結業|繳款|"
             r"領取|提領|出清|核退",
             row_text, re.IGNORECASE):
         return True
@@ -616,7 +646,7 @@ def _metric_kind(text):
         r"(?<![a-z])(?:nps|csat|ctr|cpc|cpm|cpa|roas|roi|"
         r"roe|roa|gpa|cgpa|mpg|pace|speed|aht|aov|arpu|"
         r"sla|dso|dio|dpo|cac|ltv)(?![a-z])|"
-        r"(?<![a-z])(?:rating|score|occupancy|coverage|"
+        r"(?<![a-z])(?:occupancy|coverage|"
         r"retention|satisfaction|turnover)(?![a-z])|revpar|"
         r"\badr\b|客單價|週轉|周转|"
         r"滿意|满意|良率|稼動|稼动|"
@@ -626,8 +656,8 @@ def _metric_kind(text):
         r"temp(?:erature)?[_\s]?[cf]\b|defects[_\s]per|"
         r"per[_\s]|_per[_\s]|per\s+(?:employee|user|customer|"
         r"capita|unit|order|head)|每(?:位|名|人|單位|单)|"
-        r"(?<![a-z])(?:conversion|churn|utili[sz]ation|margin|"
-        r"yield|overall|blended|weighted)(?![a-z])|加權|"
+        r"(?<![a-z])(?:conversion|utili[sz]ation|margin|"
+        r"yield)(?![a-z])|加權|"
         r"轉換率|转化率|流失率|使用率|覆蓋率|準確率|"
         r"出席率|入住率|評分|平均分")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
@@ -735,6 +765,14 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
                                 re.IGNORECASE) and re.search(
             r"備抵|提列|allowance", text, re.IGNORECASE):
         return False
+    if text.strip() == "收款" and total_text and re.search(
+            r"balance|amount\s+due|net\s+payable|payable|"
+            r"total\s+due|total\s+to\s+pay|outstanding|"
+            r"應繳總額|未付|尚欠|待付|應收金額|"
+            r"amount\s+to\s+pay|應繳|結欠|未付|"
+            r"應付|餘額|余额", total_text, re.IGNORECASE) \
+            and not _is_closing_label(total_text):
+        return True  # received against an invoice balance
     if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
                  text, re.IGNORECASE):
         return False  # adds to net income, unlike income tax
@@ -758,7 +796,9 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
                  r"(?:rebate|cashback)\s+received|回扣收入|"
                  r"折讓收入|loan\s+repayments?\s+received|"
                  r"chargeback\s+reversal|purchase\s+discount|"
-                 r"discount\s+earned|supplier\s+rebate|"
+                 r"discount\s+earned|supplier\s+rebate|rebate\s+income|cashback\s+earned|"
+                 r"(?:vat|tax)\s+refund|discount\s+received|收到折扣|"
+                 r"supplier\s+refunds?|供應商退款|credit\s+notes?\s+received|collections?\s+received|advance\s+payment\s+received|(?:refund|discount|collection|credit\s+note)\s+income|回扣收到|折扣收到|股利入帳|(?:rebate|cashback)\s+income|股利收到|股息收到|"
                  r"^收款$|^收回$|收款入帳",
                  text, re.I):
         return False  # received/earned inflows, not deductions
@@ -791,19 +831,34 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
         return False  # pay-component allowance adds to gross pay
     if salary_ok and _SALARY_DEDUCTION.search(text):
         return True
-    if re.fullmatch(r"paid|amount\s+paid|已付",
-                    text.strip(), re.IGNORECASE):
-        return not (total_text
-                    and _is_closing_label(total_text))
-    if re.fullmatch(r"deposit|訂金|定金",
-                    text.strip(), re.IGNORECASE):
-        # A deposit deducts only in an invoice summary
-        # (Balance/payable); it adds to a closing balance
-        # and to a plain Total (opening+deposit-withdrawal).
+    if re.fullmatch(
+            r"paid|amount\s+paid|deposit(?:\s+paid)?|deposits|"
+            r"paid\s+deposit|deposit\s+received|advance\s+paid|"
+            r"amount\s+received|received|paid\s+in\s+full|"
+            r"payments?|payment\s+received|customer\s+payment|"
+            r"paid\s+amount|advance\s+payment|deposit\s+amount|"
+            r"prepayment|prepaid|已付|已付金額|訂金|定金|預付金額|"
+            r"訂金已付|已付訂金|預付款|付款|收款|已付款|已繳款|訂金金額|付款金額|收款金額",
+            text.strip(), re.IGNORECASE):
+        # Paid/deposit deduct only against an invoice bottom
+        # line (Balance / Amount due / Net payable); under a
+        # plain Total they add (Rent + Paid = Total), and a
+        # closing balance signs them via the closing-outflow
+        # vocabulary, not here.
         return bool(total_text and re.search(
-            r"balance|payable|invoice|應付|餘額|余额",
+            r"balance|amount\s+due|net\s+payable|payable|"
+            r"total\s+due|total\s+to\s+pay|outstanding|"
+            r"應繳總額|未付|尚欠|待付|應收金額|"
+            r"amount\s+to\s+pay|應繳|結欠|未付|"
+            r"invoice|應付|餘額|余额",
             total_text, re.IGNORECASE)
             and not _is_closing_label(total_text))
+    if total_text and re.search(
+            r"liabilit|負債|负债", total_text, re.IGNORECASE) \
+            and re.search(
+                r"gift\s+cards?\s+(?:issued|sales|sold)", text,
+                          re.IGNORECASE):
+        return False
     return bool(_SUBTRACTIVE.search(text))
 
 
@@ -1328,7 +1383,7 @@ def normalize_label(text: str) -> str:
     folded = folded.translate(_HOMOGLYPHS).replace("ſ", "s")
     if re.fullmatch(r"[Tt]otaI", folded.strip()):
         folded = "Total"
-    return folded.strip()
+    return folded.replace("_", " ").strip()
 
 
 def is_total_label(text) -> bool:
@@ -1392,6 +1447,8 @@ class Sheet:
     ragged_rows: list = field(default_factory=list)
     full_calc_on_load: bool = False
     workbook_sheets: set = field(default_factory=set)
+    qualified_names: dict = field(default_factory=dict)
+    cf_dv_formulas: list = field(default_factory=list)
     date1904: bool = False  # workbookPr date1904: serials +1462
 
     def add(self, cell: Cell) -> None:
@@ -1958,7 +2015,35 @@ _EXCEL_FUNCTIONS = {
 }
 
 
-def _formula_rot_parts(formula, defined_names, tables=()):
+def _bound_names(formula):
+    """LET/LAMBDA bound variable names (casefolded)."""
+    scrub = _scrub_strings(formula or "")
+    bound = set()
+    for _lm in re.finditer(
+            r"\b(?:_xlfn\.)?(LET|LAMBDA)\s*\(", scrub,
+            re.IGNORECASE):
+        _depth, _end = 0, None
+        for _i in range(_lm.end() - 1, len(scrub)):
+            if scrub[_i] == "(":
+                _depth += 1
+            elif scrub[_i] == ")":
+                _depth -= 1
+                if _depth == 0:
+                    _end = _i
+                    break
+        if _end is None:
+            continue
+        _args = _split_args(scrub[_lm.end():_end])
+        _names = (_args[0::2][:-1] if len(_args) >= 3 else []) \
+            if _lm.group(1).upper() == "LET" else _args[:-1]
+        for _nm in _names:
+            _nm = _nm.strip().removeprefix("_xlpm.")
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
+                bound.add(_nm.casefold())
+    return bound
+
+def _formula_rot_parts(formula, defined_names, tables=(),
+                       qualified=None):
     """(local_rot, referenced defined names) for one formula:
     unknown function, undefined name, #REF! or external
     [Book] reference in the formula text itself, plus the
@@ -1967,6 +2052,38 @@ def _formula_rot_parts(formula, defined_names, tables=()):
     scrub = _scrub_strings(formula or "")
     refs = set()
     local = False
+    _bound = set()
+    for _lm in re.finditer(
+            r"\b(?:_xlfn\.)?(LET|LAMBDA)\s*\(", scrub,
+            re.IGNORECASE):
+        _depth, _end = 0, None
+        for _i in range(_lm.end() - 1, len(scrub)):
+            if scrub[_i] == "(":
+                _depth += 1
+            elif scrub[_i] == ")":
+                _depth -= 1
+                if _depth == 0:
+                    _end = _i
+                    break
+        if _end is None:
+            continue
+        _args = _split_args(scrub[_lm.end():_end])
+        _names = (_args[0::2][:-1] if len(_args) >= 3 else []) \
+            if _lm.group(1).upper() == "LET" else _args[:-1]
+        for _nm in _names:
+            _nm = _nm.strip().removeprefix("_xlpm.")
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
+                _bound.add(_nm.casefold())
+    if qualified:
+        def _qual(_m):
+            _sh = (_m.group(1) or _m.group(2)).replace(
+                "''", "'").casefold()
+            if _m.group(3).casefold() in qualified.get(_sh, ()):
+                return " "
+            return _m.group(0)
+        scrub = re.sub(
+            r"(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!"
+            r"([A-Za-z_][A-Za-z0-9_.]*)", _qual, scrub)
     if re.search(r"\[[^\]]+\]\s*'?[^'!]*'?!", scrub):
         local = True
     for fn in re.findall(
@@ -1989,6 +2106,8 @@ def _formula_rot_parts(formula, defined_names, tables=()):
             r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*",
             scan):
         if word.upper() in ("TRUE", "FALSE"):
+            continue
+        if word.casefold() in _bound:
             continue
         if word.casefold() in defined_names:
             refs.add(word.casefold())
@@ -2062,12 +2181,39 @@ def _defined_name_rot(defined_names, tables=()):
     return rot
 
 
-def _formula_rot(formula, defined_names, tables=(), _depth=0):
+_VOLATILE_EXTERNAL = re.compile(
+    r"\b(?:INDIRECT|OFFSET|NOW|TODAY|RAND|RANDBETWEEN|"
+    r"RANDARRAY|CELL|INFO|HYPERLINK|WEBSERVICE)\s*\(|"
+    r"\[(?:\d+|[^\]]*\.(?:xlsx|xlsm|xlsb|xls|csv|xltx|"
+    r"xltm|xlam))\]", re.IGNORECASE)
+
+
+def _volatile_via_names(formula, defined_names) -> bool:
+    """Volatile/external call in a CF/DV formula or in any
+    defined name it reads, transitively (Stamp=NOW())."""
+    seen = set()
+    stack = [formula or ""]
+    while stack:
+        text = stack.pop()
+        if _VOLATILE_EXTERNAL.search(_scrub_strings(text)):
+            return True
+        for word in re.findall(
+                r"[A-Za-z_][A-Za-z0-9_.]*",
+                _scrub_strings(text)):
+            key = word.casefold()
+            if key in defined_names and key not in seen:
+                seen.add(key)
+                stack.append(defined_names[key])
+    return False
+
+
+def _formula_rot(formula, defined_names, tables=(),
+                 _depth=0, qualified=None):
     """Unknown function, undefined/broken name, or external
     [Book] reference in a CF/DV/defined-name formula,
     following defined-name chains of any length."""
     local, refs = _formula_rot_parts(
-        formula, defined_names, tables)
+        formula, defined_names, tables, qualified)
     if local:
         return True
     if not refs:
@@ -2607,6 +2753,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             name, hidden=state in ("hidden", "veryHidden"),
             defined_names={**global_names,
                            **local_names.get(sheet_index, {})})
+        sheet.qualified_names = {
+            sheets_meta[i][0].casefold(): set(names_)
+            for i, names_ in local_names.items()
+            if i < len(sheets_meta)}
         sheet.full_calc_on_load = full_calc
         sheet.date1904 = date1904
         if sheet_index == 0:
@@ -2772,17 +2922,18 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         if _local(_e.tag) == "cfvo"
                         and _e.get("type") == "formula"
                         and _e.get("val")]
+                    sheet.cf_dv_formulas.extend(_cf_formulas)
                     for _ft in _cf_formulas:
                         _scrub = _scrub_strings(_ft)
                         if _formula_rot(
                                 _ft, sheet.defined_names,
-                                sheet.tables) or \
+                                sheet.tables,
+                                qualified=sheet.qualified_names) or \
+                                _volatile_via_names(
+                                    _ft, sheet.defined_names) or \
                                 any(tok in _scrub.upper()
                                for tok in ERROR_TOKENS) \
                                 or re.search(
-                                r"\b(?:INDIRECT|OFFSET|NOW|TODAY|RAND|RANDBETWEEN|RANDARRAY|CELL|INFO|HYPERLINK|WEBSERVICE)\s*\(|"
-                                r"\[(?:\d+|[^\]]*\."
-                                r"(?:xlsx|xlsm|xlsb|xls|csv))\]|"
                                 r"/\s*0(?:\.0+)?(?![\d.])",
                                 _scrub, re.IGNORECASE) or any(
                                 (q.group(1) or q.group(2)
@@ -2903,6 +3054,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         _wb_sheet_names = {n.casefold()
                            for n, _p, _st in sheets_meta}
         sheet.workbook_sheets = _wb_sheet_names
+        sheet.qualified_names = {
+            sheets_meta[i][0].casefold(): set(names_)
+            for i, names_ in local_names.items()
+            if i < len(sheets_meta)}
         for elem in root.iter():
             if _local(elem.tag) == "dataValidation":
                 # Structure: sqref (attr or x14 xm:sqref
@@ -2950,13 +3105,17 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                + [ _e for _e in elem.iter()
                                    if _local(_e.tag) == "f"]):
                     text = (f_elem.text or "").strip()
+                    sheet.cf_dv_formulas.append(text)
                     _tbl = re.match(
                         r"([A-Za-z_\u4e00-\u9fff]"
                         r"[A-Za-z0-9_.\u4e00-\u9fff]*)\[", text)
                     _scrub = _scrub_strings(text)
                     bad = _formula_rot(
                         text, sheet.defined_names,
-                        sheet.tables) or any(
+                        sheet.tables,
+                        qualified=sheet.qualified_names) \
+                        or _volatile_via_names(
+                        text, sheet.defined_names) or any(
                         tok in _scrub.upper()
                         for tok in ERROR_TOKENS) \
                         or re.search(
@@ -3005,11 +3164,60 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             # SUM(UndefinedName) and a defined
                             # name pointing at a missing sheet
                             # or INDIRECT are broken too.
+                            def _dv_qual(_m):
+                                _sh = (_m.group(1)
+                                       or _m.group(2)).replace(
+                                           "''", "'").casefold()
+                                return " " if _m.group(3) \
+                                    .casefold() in \
+                                    sheet.qualified_names.get(
+                                        _sh, ()) else _m.group(0)
+                            _scan_dv = re.sub(
+                                r"(?:'((?:[^']|'')+)'|"
+                                r"([A-Za-z_\u4e00-\u9fff]"
+                                r"[A-Za-z0-9_.\u4e00-\u9fff]*))!"
+                                r"([A-Za-z_\u4e00-\u9fff]"
+                                r"[A-Za-z0-9_.\u4e00-\u9fff]*)",
+                                _dv_qual, _scrub)
                             _scan_dv = re.sub(
                                 r"(?:'(?:[^']|'')+'|"
                                 r"[A-Za-z_\u4e00-\u9fff]"
                                 r"[A-Za-z0-9_.\u4e00-\u9fff]*)!",
-                                " ", _scrub)
+                                " ", _scan_dv)
+                            _dv_bound = set()
+                            for _lm in re.finditer(
+                                    r"\b(?:LET|LAMBDA)\s*\(",
+                                    _scrub, re.IGNORECASE):
+                                _d, _e = 0, None
+                                for _i in range(
+                                        _lm.end() - 1,
+                                        len(_scrub)):
+                                    if _scrub[_i] == "(":
+                                        _d += 1
+                                    elif _scrub[_i] == ")":
+                                        _d -= 1
+                                        if _d == 0:
+                                            _e = _i
+                                            break
+                                if _e is None:
+                                    continue
+                                _la = _split_args(
+                                    _scrub[_lm.end():_e])
+                                _ln = (_la[0::2][:-1]
+                                       if "LET" in _lm.group(0)
+                                       .upper() else _la[:-1])
+                                for _nm2 in _ln:
+                                    _nm2 = _nm2.strip() \
+                                        .removeprefix("_xlpm.")
+                                    if re.fullmatch(
+                                            r"[A-Za-z_]"
+                                            r"[A-Za-z0-9_.]*",
+                                            _nm2):
+                                        _dv_bound.add(
+                                            _nm2.casefold())
+                            _scan_dv = re.sub(
+                                r"[A-Za-z_][A-Za-z0-9_.]*\s*\(",
+                                "(", _scan_dv)
                             _scan_dv = re.sub(
                                 r"\$?[A-Za-z]{1,3}\$?\d+"
                                 r"(?::\$?[A-Za-z]{1,3}\$?\d+)?",
@@ -3020,7 +3228,9 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                     r"[A-Za-z0-9_.\u4e00-\u9fff]*)"
                                     r"(?!\s*[(!])", _scan_dv):
                                 _word = _nm.group(1)
-                                if _word.upper() in (
+                                if _word.casefold() in \
+                                        _dv_bound or \
+                                        _word.upper() in (
                                         "TRUE", "FALSE") or \
                                         re.fullmatch(
                                             r"[A-Za-z]{1,3}\d+",
@@ -3609,6 +3819,9 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
 _AGG_CALL = re.compile(
     r"\b(SUMIFS|SUMIF|COUNTIFS|COUNTIF|AVERAGEIFS|AVERAGEIF|"
     r"MINIFS|MAXIFS|SUMPRODUCT|SUBTOTAL|SUM|AVERAGE|COUNTA|COUNT|"
+    r"MEDIAN|STDEV\.P|STDEV\.S|STDEVA|STDEV|AGGREGATE|SUMSQ|"
+    r"LARGE|SMALL|PERCENTILE\.INC|PERCENTILE\.EXC|PERCENTILE|"
+    r"COUNTBLANK|AVERAGEA|MAXA|MINA|NPV|"
     r"MIN|MAX|PRODUCT)\s*\(", re.IGNORECASE)
 _ARG_REF = re.compile(
     r"^(?:('(?:[^']|'')+'|[^\s!]+)!)?"
@@ -4795,6 +5008,32 @@ class _Evaluator:
             if chosen is None:
                 raise _KnownError("MATCH not found", kind="na")
             return float(chosen)
+        if fn == "AGGREGATE":
+            if len(args) < 3:
+                raise _Unknown("AGGREGATE arity")
+            code = int(self.number(self.eval(args[0])))
+            option = int(self.number(self.eval(args[1])))
+            names = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA",
+                     4: "MAX", 5: "MIN", 6: "PRODUCT",
+                     9: "SUM", 12: "MEDIAN"}
+            if code not in names or not 0 <= option <= 7:
+                raise _Unknown("AGGREGATE code/option")
+            if names[code] in ("COUNTA", "MEDIAN"):
+                raise _Unknown("AGGREGATE statistic code")
+            numbers = self.aggregate_numbers(
+                args[2:],
+                skip_hidden=option in (1, 3, 5, 7),
+                skip_subtotal=option <= 3,
+                ignore_errors=option in (2, 3, 6, 7))
+            if names[code] == "PRODUCT":
+                result = 1.0
+                for n in numbers:
+                    result *= n
+                return result if numbers else 0.0
+            result = _aggregate(names[code], numbers)
+            if result is None:
+                raise _KnownError("aggregate of no numbers")
+            return result
         if fn == "SUBTOTAL":
             if len(args) < 2:
                 raise _Unknown("SUBTOTAL arity")
@@ -4951,7 +5190,8 @@ class _Evaluator:
                         text = f"{value:.10f}".rstrip("0") \
                             .rstrip(".")
                 return float(len(text))
-            return float(len(str(value)))
+            return float(len(str(value).encode(
+                "utf-16-le")) // 2)  # Excel: UTF-16 units
         if fn == "VALUE":
             value = self.scalar(self.eval(args[0]))
             text = str(value).strip()
@@ -5202,7 +5442,8 @@ class _Evaluator:
             text = str(self.scalar(self.eval(args[0])))
             if not text:
                 raise _KnownError("CODE of empty text")
-            return float(ord(text[0]))
+            return float(int.from_bytes(
+                text.encode("utf-16-le")[:2], "little"))
         numbers = [self.number(self.eval(a)) for a in args]
         if fn == "ABS":
             return abs(numbers[0])
@@ -5329,6 +5570,132 @@ def _exact_match(cell, criteria) -> bool:
     return value == criteria
 
 
+def _dc_criteria_excluded(formula, fn, sheet, ordered,
+                          total_label_rows, bounds):
+    """SUMIF/SUMIFS criteria (evaluated on the criteria
+    range, aligned by row) exclude the subtotal or all its
+    inputs: no double count. Non-literal criteria do not
+    exclude."""
+    try:
+        ast = _parse_formula(formula)
+    except _Unknown:
+        return False
+    calls = []
+    stack = [ast]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, tuple):
+            if node and node[0] == "call" and node[1] == fn:
+                calls.append(node)
+            stack.extend(node)
+        elif isinstance(node, list):
+            stack.extend(node)
+    if not calls:
+        return False
+    if len(calls) > 1:
+        # Excluded only when every matching call excludes;
+        # one including call double-counts regardless of
+        # order. Recurse per call via a synthetic formula
+        # is fragile, so evaluate each call node directly.
+        return all(_dc_call_excluded(
+            c, fn, sheet, ordered, total_label_rows, bounds)
+            for c in calls)
+    return _dc_call_excluded(
+        calls[0], fn, sheet, ordered, total_label_rows,
+        bounds)
+
+
+def _node_literal(node, sheet, ordered):
+    if not isinstance(node, tuple) or not node:
+        return None
+    if node[0] in ("str", "num"):
+        return node[1]
+    if node[0] == "un" and node[1] in "+-":
+        v = _node_literal(node[2], sheet, ordered)
+        return -v if isinstance(v, (int, float)) and \
+            node[1] == "-" else v
+    if node[0] == "bin" and node[1] in ("&", "+", "-", "*"):
+        a = _node_literal(node[2], sheet, ordered)
+        b = _node_literal(node[3], sheet, ordered)
+        if a is None or b is None:
+            return None
+        if node[1] == "&":
+            return f"{a:g}" if isinstance(a, float) else \
+                str(a) + (f"{b:g}" if isinstance(b, float)
+                          else str(b))
+        if isinstance(a, (int, float)) and \
+                isinstance(b, (int, float)):
+            return {"+": a + b, "-": a - b, "*": a * b}[node[1]]
+        return None
+    if node[0] == "ref":
+        b = _arg_bounds(node[1], sheet)
+        if b and b[0] == b[1] and b[2] == b[3]:
+            cell = sheet.cells.get((b[0], b[2]))
+            return cell.value if cell else None
+    if node[0] == "name":
+        target = sheet.defined_names.get(node[1].casefold())
+        if target:
+            try:
+                return _node_literal(
+                    _parse_formula(target.lstrip("=")),
+                    sheet, ordered)
+            except _Unknown:
+                return None
+    return None
+
+
+def _dc_call_excluded(call, fn, sheet, ordered,
+                      total_label_rows, bounds):
+    args = call[2]
+    if fn == "SUMIF":
+        if len(args) < 2:
+            return False
+        pairs = [(args[0], args[1])]
+    else:
+        pairs = [(args[i], args[i + 1])
+                 for i in range(1, len(args) - 1, 2)]
+    crit = []
+    for rng, c in pairs:
+        value = _node_literal(c, sheet, ordered)
+        if value is None or rng[0] != "ref":
+            return False
+        b = _arg_bounds(rng[1], sheet)
+        if b is None:
+            return False
+        crit.append((b, value))
+    if not crit:
+        return False
+    r_lo, r_hi, c_lo, c_hi = bounds
+    def row_matches(row):
+        for (b, c) in crit:
+            # criteria cell aligned by row (or column for
+            # horizontal ranges)
+            cell = None
+            for o in ordered:
+                if b[0] <= o.row <= b[1] and \
+                        b[2] <= o.col <= b[3] and \
+                        (o.row == row or b[0] == b[1]):
+                    cell = o
+                    break
+            try:
+                if not _criteria_match(cell, c):
+                    return False
+            except _Unknown:
+                return True
+        return True
+    subs = [o for o in ordered
+            if r_lo <= o.row <= r_hi and c_lo <= o.col <= c_hi
+            and o.number is not None
+            and (o.row in total_label_rows or o.formula)]
+    ins = [o for o in ordered
+           if r_lo <= o.row <= r_hi and c_lo <= o.col <= c_hi
+           and o.number is not None and o not in subs]
+    if not subs:
+        return False
+    return not (any(row_matches(o.row) for o in subs)
+                and any(row_matches(o.row) for o in ins))
+
+
 def _criteria_match(cell, criteria) -> bool:
     """Excel *IF criteria: ">=10", "<>x", "=x", wildcards, blanks."""
     if cell is not None and cell.formula and cell.value is None:
@@ -5421,6 +5788,21 @@ def _text_format(value, fmt, date1904=False):
     else:
         sec = sections[0]
     unquoted = re.sub(r'"[^"]*"', "", sec)
+    # Fraction (?/?), scaling commas (0.0,, / 0,), locale or
+    # currency brackets ([$$-409]), zero-padding ?s, _) paren
+    # alignment, sysdate/DBNum and similar shapes are not
+    # re-evaluated here: disclose, never hard-judge stale.
+    # (A slash between date tokens, yyyy/mm/dd, is a date.)
+    if re.search(r"\?|\[|\]|_\)|\*\)|sysdate|dbnum|"
+                 r"[#0]\s*,+(?:\s*$|\s*[);])|"
+                 r",\s*(?:$|[);])|"
+                 r"(?<![ymd])\s*/\s*(?![ymd])",
+                 unquoted, re.IGNORECASE):
+        return None
+    if re.search(r"yyyy|yy|mmm|ddd", unquoted.lower()) and \
+            re.search(r"h|am/pm|a/p|:s|\bs\b",
+                      unquoted.lower()):
+        return None  # date+time: hh/mm not re-evaluated
     # Date/time formats: y/m/d tokens with separators.
     # mmm/mmmm and ddd/dddd are English month/weekday names
     # (never a guessed number); other letter shapes return
@@ -5472,6 +5854,9 @@ def _text_format(value, fmt, date1904=False):
     core = re.search(r"[#0][#0,]*(?:\.[#0]+)?(?:[eE][+-]0+)?%?",
                      unquoted)
     if not core:
+        _lits = re.findall(r'"([^"]*)"', sec)
+        if _lits and not unquoted.strip(" \t"):
+            return "".join(_lits)
         if not unquoted.strip(" \t"):
             return ""
         return None
@@ -5536,7 +5921,7 @@ def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None):
             result = _Evaluator(sheet, ordered, by_col,
                                 by_row, row=row).scalar(result)
         if isinstance(result, bool):
-            return (1.0 if result else 0.0), False
+            return result, False
         if isinstance(result, (int, float)) and math.isfinite(result):
             return float(result), False
         if isinstance(result, str):
@@ -5811,6 +6196,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                       if (c.row in sheet.hidden_rows
                           or c.col in sheet.hidden_cols)
                       and (c.number is not None or c.formula)]
+    hidden_any = [c for c in ordered
+                  if (c.row in sheet.hidden_rows
+                      or c.col in sheet.hidden_cols)
+                  and c.value is not None]
     if sheet.hidden and ordered:
         add("warning", "hidden-sheet", "(sheet)",
             f"sheet '{sheet.name}' is hidden but holds "
@@ -5878,9 +6267,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             # merely mentions #DIV/0! is documentation, not a fault.
             add("error", "formula-error", cell.ref,
                 f"cell contains error value {cell.value.strip()}")
-        if cell.hidden_format and cell.number is not None:
+        if cell.hidden_format and cell.value is not None \
+                and str(cell.value) != "":
             add("warning", "hidden-by-format", cell.ref,
-                "cell holds a number but its formatting (;;; / [White] / "
+                "cell holds a value but its formatting (;;; / [White] / "
                 "white font) hides it from view; it still feeds totals")
         # numbers stored as text (xlsx only; every CSV cell is text)
         if cell.is_text and cell.formula is None and isinstance(cell.value, str):
@@ -6020,7 +6410,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         # though the formula text looks innocent.
         used_names = {t.casefold() for t in re.findall(
             r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*",
-            scrubbed)}
+            scrubbed)} - _bound_names(formula)
         for name in sorted(used_names & sheet.defined_names.keys()):
             target = sheet.defined_names[name]
             # General name graph: A=B+1, B=C+1, C=A+1 and
@@ -6498,6 +6888,23 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         for _tok in ERROR_TOKENS:
             _scan = re.sub(re.escape(_tok), " ", _scan,
                            flags=re.IGNORECASE)
+        # Sheet-qualified defined name (Data!LocalRate): the
+        # name is local to that sheet, not undefined here.
+        def _qualified_name(_m):
+            _sheet = (_m.group(1) or _m.group(2)).replace(
+                "''", "'").casefold()
+            _name = _m.group(3).casefold()
+            if _name in sheet.qualified_names.get(_sheet, ()) \
+                    or _name in sheet.defined_names:
+                return " "
+            return _m.group(0)
+        _scan = re.sub(
+            r"(?:'((?:[^']|'')+)'|"
+            r"([A-Za-z_\u4e00-\u9fff]"
+            r"[A-Za-z0-9_.\u4e00-\u9fff]*))!"
+            r"([A-Za-z_\u4e00-\u9fff]"
+            r"[A-Za-z0-9_.\u4e00-\u9fff]*)",
+            _qualified_name, _scan)
         _scan = re.sub(
             r"(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!",
             "", _scan)
@@ -6579,7 +6986,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 _b = _arg_bounds(_arg, sheet)
                 if _b:
                     _sum_bounds.append((_b, _st, _en, _arg))
-        if _sum_bounds or "+" in scrubbed:
+        if _sum_bounds or "+" in scrubbed or any(
+                _f in ("SUMPRODUCT", "SUBTOTAL", "SUMIF",
+                       "SUMIFS", "PRODUCT", "AGGREGATE",
+                       "AVERAGE", "COUNT", "COUNTA")
+                for _f, _a, _s, _e in
+                _aggregate_calls(formula)):
             _rest = list(scrubbed)
             for _fn2, _at, _st, _en in _aggregate_calls(
                     formula):
@@ -6652,26 +7064,67 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 _ast = None
             if _ast is not None:
                 _leaf = [0]
-                def _collect(node, sign, aggregate=False):
+                def _collect(node, sign, aggregate=False,
+                             sumlike=True):
                     if not isinstance(node, tuple) or not node:
                         return
                     if node[0] == "bin" and node[1] in "+-":
-                        _collect(node[2], sign)
+                        _collect(node[2], sign, aggregate,
+                                 sumlike)
                         _collect(node[3], sign if node[1] == "+"
-                                 else -sign)
+                                 else -sign, aggregate, sumlike)
                     elif node[0] == "un":
                         _collect(node[2],
-                                 -sign if node[1] == "-" else sign)
+                                 -sign if node[1] == "-" else sign,
+                                 aggregate, sumlike)
                     elif node[0] == "call" and node[1] in (
                             "SUM", "MAX", "MIN", "ABS",
-                            "SUMPRODUCT", "SUBTOTAL"):
+                            "AVERAGE", "COUNT", "COUNTA",
+                            "SUMPRODUCT", "SUBTOTAL", "SUMIF",
+                            "SUMIFS", "PRODUCT", "AGGREGATE"):
                         _args = node[2]
-                        if node[1] == "SUBTOTAL":
-                            _args = _args[1:]
+                        if node[1] in ("SUBTOTAL", "AGGREGATE"):
+                            _code = _args[0][1] if _args and \
+                                _args[0][0] == "num" else None
+                            if _code not in (9, 109):
+                                return
+                            _args = _args[2:] if node[1] == \
+                                "AGGREGATE" else _args[1:]
+                        elif node[1] == "SUMPRODUCT" and \
+                                len(_args) != 1:
+                            return  # a product, not a sum
+                        elif node[1] in ("SUMIF", "SUMIFS"):
+                            _rng = (_args[2] if len(_args) > 2
+                                    else _args[0]) \
+                                if node[1] == "SUMIF" else \
+                                (_args[0] if _args else None)
+                            if _rng is not None and \
+                                    _rng[0] == "ref":
+                                _b = _arg_bounds(
+                                    _rng[1], sheet)
+                                if _b and _dc_criteria_excluded(
+                                        formula, node[1], sheet,
+                                        ordered,
+                                        total_label_rows, _b):
+                                    # Excluded alone, but the
+                                    # selected subtotal still
+                                    # double-counts against a
+                                    # separate inputs term:
+                                    # collect as non-sumlike.
+                                    if _rng:
+                                        _collect(
+                                            _rng, sign,
+                                            aggregate=True,
+                                            sumlike=False)
+                                    return
+                            _args = [_rng] if _rng else []
                         for _a in _args:
                             if _a[0] == "num":
                                 continue
-                            _collect(_a, sign, aggregate=True)
+                            _collect(
+                                _a, sign, aggregate=True,
+                                sumlike=node[1] not in (
+                                    "MAX", "MIN", "ABS"))
                     elif node[0] == "bin" and node[1] in "*/":
                         # SUM(B3)*1 is still adding B3.
                         for _side, _other in (
@@ -6679,7 +7132,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 (node[3], node[2])):
                             if _other[0] == "num" and \
                                     _other[1] == 1:
-                                _collect(_side, sign)
+                                _collect(_side, sign, aggregate,
+                                         sumlike)
                                 break
                     elif sign > 0 and node[0] in (
                             "ref", "name", "table"):
@@ -6697,7 +7151,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             _terms.append((
                                 _b, _leaf[0],
                                 aggregate or _b[0] != _b[1]
-                                or _b[2] != _b[3]))
+                                or _b[2] != _b[3], sumlike))
                 _collect(_ast, 1)
             if _ast is None:
                 for (_b, _st, _en, _arg) in _sum_bounds:
@@ -6710,6 +7164,42 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 return {t[1] for t in _terms
                         if t[0][0] <= row <= t[0][1]
                         and t[0][2] <= col <= t[0][3]}
+
+            def _sumlike_ids():
+                return {t[1] for t in _terms
+                        if len(t) < 4 or t[3]}
+            def _ignores_nested(node):
+                if not isinstance(node, tuple) or not node:
+                    return False
+                if node[0] == "un":
+                    return _ignores_nested(node[2])
+                if node[0] == "bin" and node[1] in "+*":
+                    for side, other in ((node[2], node[3]),
+                                        (node[3], node[2])):
+                        if other[0] == "num" and (
+                                (node[1] == "+"
+                                 and other[1] == 0)
+                                or (node[1] == "*"
+                                    and other[1] == 1)):
+                            return _ignores_nested(side)
+                    return False
+                if node[0] == "call" and node[1] == "SUM" \
+                        and len(node[2]) == 1:
+                    return _ignores_nested(node[2][0])
+                if node[0] == "call" and node[1] == "SUBTOTAL":
+                    return bool(node[2]
+                                and node[2][0][0] == "num"
+                                and node[2][0][1] in (9, 109))
+                if node[0] == "call" and \
+                        node[1] == "AGGREGATE":
+                    return bool(
+                        len(node[2]) >= 2
+                        and node[2][0][0] == "num"
+                        and node[2][0][1] == 9
+                        and node[2][1][0] == "num"
+                        and node[2][1][1] <= 3)
+                return False
+            _outer_ignores_subtotal = _ignores_nested(_ast)
             _dc_labelled = None
             for _row in total_label_rows:
                 for _sub in by_row.get(_row, ()):
@@ -6717,6 +7207,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             (_sub.row, _sub.col) == \
                             (cell.row, cell.col):
                         continue
+                    if _outer_ignores_subtotal and \
+                            _sub.formula and re.match(
+                                r"\s*\+?\(?\s*(?:_xlfn\.)?"
+                                r"(?:SUBTOTAL|AGGREGATE)\s*\(",
+                                _sub.formula, re.IGNORECASE):
+                        continue  # Excel skips nested SUBTOTAL
                     _sub_terms = _term_ids(_sub.row, _sub.col)
                     if not _sub_terms:
                         continue
@@ -6737,7 +7233,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         _o_terms = _term_ids(_o.row, _o.col)
                         if not _o_terms:
                             continue
-                        if _o.row < _row or (
+                        if (_o.row < _row and (
+                                _sub_terms & _sumlike_ids()
+                                or _o_terms - _sub_terms)) or (
                                 not _has_above
                                 and _o_terms - _sub_terms):
                             _dc_labelled = _sub
@@ -6779,7 +7277,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 _o.row, _o.col)
                             if not _o_terms:
                                 continue
-                            if _o.col < _col or (
+                            if (_o.col < _col and (
+                                    _sub_terms & _sumlike_ids()
+                                    or _o_terms - _sub_terms)) or (
                                     not _has_left
                                     and _o_terms - _sub_terms):
                                 _dc_labelled = _sub
@@ -6800,6 +7300,11 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                          if len(_terms[_j]) > 2
                                          else True):
                             continue  # A1+A1 is doubling
+                        if not (_terms[_i][1]
+                                in _sumlike_ids()
+                                or _terms[_j][1]
+                                in _sumlike_ids()):
+                            continue
                         if _a[0] <= _b[1] and _b[0] <= _a[1] \
                                 and _a[2] <= _b[3] \
                                 and _b[2] <= _a[3]:
@@ -6820,7 +7325,15 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     f"{_dc_labelled.ref} and the cells it "
                     "already totals, counting them twice")
         for fn, args_text, start_at, end_at in _aggregate_calls(formula):
-            if fn == "SUM":
+            _dc_fn = fn in ("SUM", "PRODUCT", "SUMIF",
+                            "SUMIFS") or (
+                fn == "SUMPRODUCT"
+                and len(_split_args(args_text)) == 1) or (
+                fn in ("SUBTOTAL", "AGGREGATE")
+                and _split_args(args_text)
+                and _split_args(args_text)[0].strip()
+                in ("9", "109"))
+            if fn in ("SUM", "PRODUCT"):
                 # Multi-argument / overlapping double count:
                 # SUM(B3,B1:B2) where B3 is the subtotal of
                 # B1:B2 counts them twice across arguments.
@@ -6890,6 +7403,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             "verified")
                     continue
                 r_lo, r_hi, c_lo, c_hi = bounds
+                _dc_arg = _dc_fn
+                if fn in ("SUMIF", "SUMIFS") and _dc_arg and \
+                        _dc_criteria_excluded(
+                            formula, fn, sheet, ordered,
+                            total_label_rows, bounds):
+                    _dc_arg = False
                 if r_lo <= cell.row <= r_hi and \
                         c_lo <= cell.col <= c_hi and not circular:
                     add("error", "circular-reference", cell.ref,
@@ -6906,13 +7425,22 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     and not (subtotal_code and subtotal_code > 100
                              and o.row in sheet.hidden_rows
                              and o.col not in sheet.hidden_cols)
-                    for o in hidden_numeric)
+                    and not (fn == "AGGREGATE"
+                             and len(_split_args(args_text)) > 1
+                             and _split_args(args_text)[1]
+                             .strip() in ("1", "3", "5", "7")
+                             and o.row in sheet.hidden_rows
+                             and o.col not in sheet.hidden_cols)
+                    for o in (hidden_any if fn in (
+                        "COUNTIF", "COUNTIFS", "COUNTA",
+                        "COUNTBLANK", "AVERAGEA", "MAXA",
+                        "MINA") else hidden_numeric))
                 if True:
                     if hidden:
                         add("warning", "hidden-in-aggregate", cell.ref,
                             f"{fn}({arg}) includes hidden "
                             "row(s)/column(s); hidden values still count")
-                if fn == "SUM":
+                if _dc_arg:
                     # SUM over a SUBTOTAL cell plus its inputs
                     # counts them twice (Excel SUBTOTAL would
                     # skip the nested subtotal; SUM does not).
@@ -6921,8 +7449,18 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 and c_lo <= o.col <= c_hi
                                 and o.formula and re.match(
                                     r"\s*\+?\(?\s*(?:_xlfn\.)?"
-                                    r"SUBTOTAL\s*\(",
-                                    o.formula, re.IGNORECASE)):
+                                    r"(?:SUBTOTAL|SUM|SUMPRODUCT|"
+                                    r"SUMIF|SUMIFS|PRODUCT)\s*\(",
+                                    o.formula, re.IGNORECASE)
+                                and not (
+                                    fn in ("SUBTOTAL",
+                                           "AGGREGATE")
+                                    and re.match(
+                                        r"\s*\+?\(?\s*"
+                                        r"(?:_xlfn\.)?SUBTOTAL"
+                                        r"\s*\(",
+                                        o.formula,
+                                        re.IGNORECASE))):
                             continue
                         inner = _formula_ref_bounds(
                             o.formula, sheet)
@@ -6934,10 +7472,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 "double-counted-subtotal",
                                 cell.ref,
                                 f"{fn}({arg}) includes the "
-                                f"SUBTOTAL at {o.ref} and its "
+                                f"subtotal at {o.ref} and its "
                                 "inputs, counting them twice")
                             break
-                if fn == "SUM":
+                if _dc_arg:
                     # Horizontal: =SUM(A2:C2) where C2 sits under
                     # a Subtotal header and A2:B2 are its inputs.
                     if r_lo == r_hi and c_lo < c_hi:
@@ -6982,7 +7520,17 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                  and o.number is not None]
                         if subtotal_cell is not None \
                                 and subtotal_cell.number is not None \
-                                and above:
+                                and above and not (
+                                    fn in ("SUBTOTAL",
+                                           "AGGREGATE")
+                                    and subtotal_cell.formula
+                                    and re.match(
+                                        r"\s*\+?\(?\s*"
+                                        r"(?:_xlfn\.)?"
+                                        r"(?:SUBTOTAL|AGGREGATE)"
+                                        r"\s*\(",
+                                        subtotal_cell.formula,
+                                        re.IGNORECASE)):
                             add("warning", "double-counted-subtotal",
                                 cell.ref,
                                 f"{fn}({arg}) includes the labelled "
@@ -7043,7 +7591,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY",
                     "CHAR", "CODE", "TEXT", "NA", "INDIRECT", "OFFSET",
                     "NOW", "TODAY", "RAND", "RANDBETWEEN",
-                    "RANDARRAY", "WEBSERVICE", "HYPERLINK"}
+                    "RANDARRAY", "WEBSERVICE", "HYPERLINK",
+                    "AGGREGATE"}
                 unknown_fns = sorted({
                     fn.upper().removeprefix("_XLFN.")
                     for fn in re.findall(
@@ -7082,6 +7631,18 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         f"the stored value is {cell.value!r} — "
                         "the file may have been edited without "
                         "recalculation")
+            elif isinstance(expected, bool):
+                add("error", "stale-or-wrong-total", cell.ref,
+                    f"={formula} is {str(expected).upper()} "
+                    f"but the stored value is {cell.value!r} "
+                    "— the file may have been edited without "
+                    "recalculation")
+            elif isinstance(expected, float) and cell.is_text:
+                add("error", "stale-or-wrong-total", cell.ref,
+                    f"={formula} is a number ({expected:g}) "
+                    f"but the stored value is text "
+                    f"{cell.value!r} — the file may have been "
+                    "edited without recalculation")
             elif isinstance(expected, float) and not _close(
                     cell.number, expected):
                 note = (" (fullCalcOnLoad is set, so Excel will "
@@ -8050,7 +8611,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         subtractive_row = True
                     if _is_closing_label(total_label_text) \
                             and re.search(
-                                r"credits?|貸方|存入", row_label,
+                                r"credits?(?!\s+notes?)|貸方|存入", row_label,
                                 re.IGNORECASE):
                         subtractive_row = False
                     if inventory_ctx and re.search(
@@ -9725,6 +10286,14 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                     break
     # Unused defined names that are broken/external are still
     # workbook rot a reader should see, once per name.
+    # Reachable from a cell/CF/DV formula (transitively
+    # through other names) is used; a name only another
+    # unused name reads is still unused, and its rot is
+    # judged on the whole chain (Foo=Bar+1, Bar=#REF!).
+    _all_names = {}
+    for sheet in sheets:
+        for _n, _t in sheet.defined_names.items():
+            _all_names.setdefault(_n, _t)
     used_anywhere = set()
     for sheet in sheets:
         for cell in sheet.cells.values():
@@ -9732,17 +10301,64 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                 used_anywhere |= {t.casefold() for t in re.findall(
                     r"[A-Za-z_][A-Za-z0-9_.]*",
                     _scrub_strings(cell.formula))}
-    for sheet in sheets:
-        for target in sheet.defined_names.values():
+        for _f in sheet.cf_dv_formulas:
             used_anywhere |= {t.casefold() for t in re.findall(
                 r"[A-Za-z_][A-Za-z0-9_.]*",
-                _scrub_strings(target))}
+                _scrub_strings(_f))}
+    _frontier = [n for n in used_anywhere if n in _all_names]
+    while _frontier:
+        _cur = _frontier.pop()
+        for _w in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
+                             _scrub_strings(
+                                 _all_names.get(_cur, ""))):
+            if _w.casefold() in _all_names and \
+                    _w.casefold() not in used_anywhere:
+                used_anywhere.add(_w.casefold())
+                _frontier.append(_w.casefold())
+    # Report each unused rot chain once, at its root (a name
+    # no other unused name reads); a pure cycle has no root,
+    # so report its first member once.
+    _unused = {n for n in _all_names if n not in used_anywhere}
+    _read_by_unused = set()
+    for _n in _unused:
+        for _w in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
+                             _scrub_strings(_all_names[_n])):
+            if _w.casefold() in _unused and _w.casefold() != _n:
+                _read_by_unused.add(_w.casefold())
+    _roots = _unused - _read_by_unused
+    if _unused and not _roots:
+        _roots = {sorted(_unused)[0]}
     seen_names = set()
     for sheet in sheets:
-        for name, target in sorted(sheet.defined_names.items()):
-            if name in used_anywhere or name in seen_names:
+        for name, _own in sorted(sheet.defined_names.items()):
+            if name not in _roots or name in seen_names:
                 continue
             seen_names.add(name)
+            # Chain-expanded target text for classification.
+            _chain, _seen_chain, _stack = [], set(), [name]
+            while _stack:
+                _cur = _stack.pop()
+                if _cur in _seen_chain or _cur not in _all_names:
+                    continue
+                _seen_chain.add(_cur)
+                _chain.append(_all_names[_cur])
+                _stack.extend(
+                    w.casefold() for w in re.findall(
+                        r"[A-Za-z_][A-Za-z0-9_.]*",
+                        _scrub_strings(_all_names[_cur])))
+            target = " ; ".join(_chain)
+            _cyclic = any(
+                w.casefold() in _seen_chain
+                for _t in _chain
+                for w in re.findall(
+                    r"[A-Za-z_][A-Za-z0-9_.]*",
+                    _scrub_strings(_t))
+                if w.casefold() in _all_names) and \
+                len(_seen_chain) >= 1 and any(
+                    name in {w.casefold() for w in re.findall(
+                        r"[A-Za-z_][A-Za-z0-9_.]*",
+                        _scrub_strings(_t))}
+                    for _t in _chain)
             if "#REF!" in target.upper():
                 findings.append(Finding(
                     "warning", "unresolved-reference", sheet.name,
@@ -9788,6 +10404,14 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                     sheet.name, "(sheet)",
                     f"defined name '{name}' uses INDIRECT/"
                     f"OFFSET or an unknown function and is not "
+                    f"used by any formula: {target}"))
+            elif _formula_rot(
+                    _own, sheet.defined_names, sheet.tables):
+                findings.append(Finding(
+                    "warning", "unresolved-reference",
+                    sheet.name, "(sheet)",
+                    f"defined name '{name}' is circular or "
+                    f"reads a broken/undefined name and is not "
                     f"used by any formula: {target}"))
             else:
                 for qm in re.finditer(

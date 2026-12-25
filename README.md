@@ -252,7 +252,7 @@ Honest list, not fine print:
   or blank-row break between anchor and closing, and prose
   (`Closing remarks`, 去年餘額已結清, 期末會議) never
   anchors or closes. Without one they are disclosed
-  non-labels, as is `Total days`. KPI totals are verified
+  non-labels. KPI totals are verified
   against their parts, not summed: `Peak` is the maximum,
   `Total unique`/`Total distinct` must lie between the
   largest part and their sum, `Cumulative` is the last
@@ -376,7 +376,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 191 tests
+python3 -m unittest discover -s tests   # 192 tests
 ```
 
 ## Documentation index

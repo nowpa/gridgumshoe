@@ -3821,3 +3821,213 @@ class AbcRound4_20261226(unittest.TestCase):
                       "examples/messy.csv"],
                      ["--bogus", "examples/clean.csv"]):
             self.assertEqual(wrapper.main(argv), 2, argv)
+
+class AbcRound5_20261226(unittest.TestCase):
+    """Fifth round: UTF-16 LEN/CODE, TEXT downgrade,
+    SUMIF/SUMIFS/SUMPRODUCT/SUBTOTAL double count, unused
+    name-chain rot, CF/DV via names, qualified local names,
+    hidden aggregates, Paid/Deposit gate, Overall/score,
+    total-label nouns, underscore labels, closing variants.
+    Paired flag/clean throughout."""
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def xlsx_formula(self, formula, cached, text_cache=False):
+        t = ' t="str"' if text_cache else ""
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>1.5</v></c>'
+               f'<c r="Z1"{t}><f>{formula}</f>'
+               f'<v>{cached}</v></c>'
+               '</row></sheetData></worksheet>')
+        return self.book(xml)
+
+    def test_round5(self):
+        # LEN/CODE count UTF-16 code units (Excel).
+        for formula, good, bad in [
+                ('LEN("😀")', 2, 1), ('LEN("🇹🇼")', 4, 2),
+                ('CODE("😀")', 55357, 128512)]:
+            self.assertNotIn("stale-or-wrong-total", {
+                c for c, _ in codes(
+                    self.xlsx_formula(formula, good))}, formula)
+            self.assertIn("stale-or-wrong-total", {
+                c for c, _ in codes(
+                    self.xlsx_formula(formula, bad))}, formula)
+        # Unrecognised TEXT formats disclose, never error.
+        for fmt in ("# ?/?", "0.0,,", "0,", "[$$-409]#,##0",
+                    "??0.00", "0_)", "#??/16",
+                    "yyyy-mm-dd hh:mm"):
+            f = self.xlsx_formula(
+                f'TEXT(A1,"{fmt}")', "x", text_cache=True)
+            self.assertNotIn(
+                "error", {x.severity for x in f}, fmt)
+        # Double count: SUMIF/SUMIFS/SUMPRODUCT/SUBTOTAL(9)/
+        # PRODUCT over a labelled subtotal; MAX/MIN/ABS and
+        # SUBTOTAL(1) and excluding criteria stay clean of it.
+        def dc(formula, cached=60, label="Subtotal",
+               inner=None):
+            rows = ""
+            for r, (lab, v) in enumerate(
+                    [("a", 10), ("b", 20), (label, 30),
+                     ("c", 5)], 1):
+                cell = (f'<c r="B{r}"><f>{inner}</f>'
+                        f'<v>{v}</v></c>'
+                        if inner and r == 3 else
+                        f'<c r="B{r}"><v>{v}</v></c>')
+                rows += (f'<row r="{r}"><c r="A{r}" '
+                         f't="inlineStr"><is><t>{lab}</t>'
+                         f'</is></c>{cell}</row>')
+            return self.book(
+                '<worksheet><sheetData>' + rows +
+                f'<row r="6"><c r="B6"><f>{formula}</f>'
+                f'<v>{cached}</v></c></row>'
+                '</sheetData></worksheet>')
+        for formula in ("SUMPRODUCT(B1:B3)",
+                        "SUBTOTAL(9,B1:B3)",
+                        'SUMIF(B1:B3,"&gt;0")',
+                        'SUMIFS(B1:B3,B1:B3,"&gt;0")',
+                        "PRODUCT(B1:B3)"):
+            self.assertIn("double-counted-subtotal", {
+                c for c, _ in codes(dc(formula))}, formula)
+            self.assertIn("double-counted-subtotal", {
+                c for c, _ in codes(dc(
+                    formula, label="c2",
+                    inner="SUM(B1:B2)"))}, formula)
+        for formula, cached in (("MAX(B1:B3)", 30),
+                                ("MIN(B1:B3)", 10),
+                                ("SUBTOTAL(1,B1:B3)", 20),
+                                ('SUMIF(B1:B3,"&gt;25")', 30),
+                                ("SUBTOTAL(9,B3:B4)", 35)):
+            self.assertNotIn("double-counted-subtotal", {
+                c for c, _ in codes(dc(formula, cached))},
+                formula)
+        self.assertEqual(dc("SUBTOTAL(9,B1:B3)", 30,
+                            label="c2",
+                            inner="SUBTOTAL(9,B1:B2)"), [])
+        # Unused name-chain rot, one report per chain.
+        for names in ({"foo": "Bar+1", "bar": "#REF!"},
+                      {"foo": "Bar+1", "bar": "NOSUCHFN(1)"},
+                      {"foo": "Bar+1",
+                       "bar": "[Book.xlsx]Sheet1!A1"},
+                      {"foo": "Bar+1", "bar": "NOW()"},
+                      {"foo": "Foo+1"},
+                      {"alpha": "Beta", "beta": "Alpha"},
+                      {"foo": "MissingName+1"}):
+            sh = cs.Sheet("Data")
+            sh.add(cs.Cell(1, 1, value=1))
+            sh.defined_names = names
+            f = cs.check([sh])
+            self.assertEqual(len(f), 1, (names, f))
+        sh = cs.Sheet("Data")
+        sh.add(cs.Cell(1, 1, value=1))
+        sh.defined_names = {"foo": "Bar+1",
+                            "bar": "Data!$A$1"}
+        self.assertEqual(cs.check([sh]), [])
+        # Paid/Deposit/Payment: add under plain Total,
+        # deduct only under an invoice bottom line.
+        for lab, tot, good, bad in [
+                ("Paid", "Total", 140, 60),
+                ("Deposit", "Total", 140, 60),
+                ("Paid", "Balance", 60, 140),
+                ("Deposit paid", "Balance due", 60, 140),
+                ("Amount received", "Balance due", 60, 140),
+                ("收款", "Balance due", 60, 140),
+                ("預付款", "Amount due", 60, 140)]:
+            base = "Rent" if tot == "Total" else "Subtotal"
+            self.assert_clean(
+                f"Item,Amount\n{base},100\n{lab},40\n"
+                f"{tot},{good}\n")
+            self.assert_flags(
+                f"Item,Amount\n{base},100\n{lab},40\n"
+                f"{tot},{bad}\n")
+            self.assert_clean(
+                f"{base},{lab},{tot}\n100,40,{good}\n")
+            self.assert_flags(
+                f"{base},{lab},{tot}\n100,40,{bad}\n")
+        # Overall total / score totals are sums.
+        self.assert_clean(
+            "Item,Amount\nA,10\nB,20\nOverall total,30\n")
+        self.assert_flags(
+            "Item,Amount\nA,10\nB,20\nOverall total,999\n")
+        self.assert_clean("item,score\na,10\nb,20\nTotal,30\n")
+        self.assert_flags("item,score\na,10\nb,20\nTotal,15\n")
+        # Total-label nouns and underscore labels.
+        for lab in ("Total count", "Total weight",
+                    "Total hours", "Quantity total",
+                    "Units total", "Total score",
+                    "total_amount", "grand_total",
+                    "overall_total", "總重量", "總時數",
+                    "合計數量", "數量合計"):
+            self.assert_clean(
+                f"Item,Amount\nA,10\nB,20\n{lab},30\n")
+            self.assert_flags(
+                f"Item,Amount\nA,10\nB,20\n{lab},999\n")
+        self.assert_clean(
+            "Item,Amount\nopening_balance,100\n"
+            "Additions,20\nFees,15\nclosing_balance,105\n")
+        self.assert_flags(
+            "Item,Amount\nopening_balance,100\n"
+            "Additions,20\nFees,15\nclosing_balance,999\n")
+        # Closing outflow/inflow morphology, both orientations.
+        for word in ("Unsubscriptions", "Lost customers",
+                     "Inventory issued", "Breakage", "盤損",
+                     "Cash collected", "Principal repaid",
+                     "Interest paid", "Buybacks", "Layoffs",
+                     "裁員", "Repaid", "Written off"):
+            t = ("Item,Amount\nOpening balance,100\n"
+                 f"Additions,20\n{word},15\n"
+                 "Closing balance,105\n")
+            self.assert_clean(t)
+            self.assert_flags(t.replace(",105", ",135"))
+            t2 = (f"Opening balance,Additions,{word},"
+                  "Closing balance\n100,20,15,105\n")
+            self.assert_clean(t2)
+            self.assert_flags(t2.replace(",105", ",135"))
+        for word in ("Rebate income", "Cashback earned",
+                     "VAT refund", "Discount received",
+                     "收到折扣", "Supplier refunds",
+                     "Credit note received",
+                     "Collections received", "股利收到"):
+            t = ("Item,Amount\nOpening balance,100\n"
+                 f"{word},20\nFees,15\n"
+                 "Closing balance,105\n")
+            self.assert_clean(t)
+            self.assert_flags(t.replace(",105", ",65"))
+            t2 = (f"Opening balance,{word},Fees,"
+                  "Closing balance\n100,20,15,105\n")
+            self.assert_clean(t2)
+            self.assert_flags(t2.replace(",105", ",65"))
+        # Context: gift cards issued grow liabilities;
+        # capex grows fixed assets.
+        self.assert_clean(
+            "Item,Amount\nOpening liabilities,100\n"
+            "Gift cards issued,20\nFees,15\n"
+            "Closing liabilities,105\n")
+        self.assert_flags(
+            "Item,Amount\nOpening liabilities,100\n"
+            "Gift cards issued,20\nFees,15\n"
+            "Closing liabilities,65\n")
+        self.assert_clean(
+            "Item,Amount\nOpening fixed assets,100\n"
+            "資本支出,20\nFees,15\n"
+            "Closing fixed assets,105\n")
+        # Closing variants.
+        for lab, op in (("Period-end", "Opening balance"),
+                        ("End of period", "Opening balance"),
+                        ("Balance at period end",
+                         "Opening balance"),
+                        ("期末訂閱者", "期初訂閱者"),
+                        ("期末員工", "期初員工")):
+            self.assert_clean(
+                f"Item,Amount\n{op},100\nAdditions,20\n"
+                f"Fees,15\n{lab},105\n")
+            self.assert_flags(
+                f"Item,Amount\n{op},100\nAdditions,20\n"
+                f"Fees,15\n{lab},999\n")

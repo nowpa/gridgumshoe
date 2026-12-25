@@ -38,14 +38,15 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   (`.pre-commit-hooks.yaml`, `language: script`, entry
   `gridgumshoe_precommit.py` checks every staged file);
   Marketplace listing publishes with the public release.
-  Both interfaces are self-tested in CI (action on Linux
-  and Windows; pre-commit entry executed directly with
+  Both interfaces are self-tested in CI (action on Linux,
+  Windows and macOS; pre-commit entry executed directly with
   multiple files, its `files` regex and executable bit
   asserted) — evidence is the CI run on the exact release
   commit, recorded in QUEUE.md at freeze. The
   release zip includes `action.yml`,
   `.pre-commit-hooks.yaml` and `gridgumshoe_precommit.py`
   (verified against the `git archive` listing at freeze).
+- Fifth probe round: `LEN`/`CODE` count UTF-16 code units; unrecognised `TEXT` formats (fractions, scaling commas, locale brackets, date+time) disclose instead of erroring; `SUMIF`/`SUMIFS`/`SUMPRODUCT`/`SUBTOTAL(9)`/`PRODUCT` double-counted subtotals are flagged (excluding criteria and nested `SUBTOTAL` stay clean); unused defined-name chain rot and CF/DV volatile/hyperlink via defined names are reported; sheet-qualified local names resolve; hidden rows inside `MEDIAN`/`STDEV`/`AGGREGATE`/`COUNTIF`/`COUNTA` and peers warn; Paid/Deposit deduct only against invoice bottom lines; `Overall total`, score totals, `Total count/weight/hours`, underscore labels (`total_amount`, `closing_balance`) and `Period-end`/期末員工 closings are recognised.
 - 20 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
   add up (including 總計／合計／小計 labels), stale
   `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` values, formula errors

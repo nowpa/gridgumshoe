@@ -49,8 +49,8 @@ in `.gitattributes`, along with `tests/`, `.github/` and
   with a budget anchor) reconcile only with a same-kind
   opening anchor in the label column of the same block;
   prose never anchors or closes; without one they are
-  disclosed non-labels. `Total days` is a disclosed
-  non-label. Revisit with real-world samples.
+  disclosed non-labels. `Total days`/總天數 is a recognised
+  total label (fifth probe round).
 - [x] Dash naming decision (2026-12-26): product/repo/
   file `gridgumshoe` (one word), bundled skill
   `grid-gumshoe` (hyphenated skill-name convention).
@@ -208,7 +208,7 @@ result, zip allowlist and gitleaks version/command here.
       .github/docs, and assert the zip listing equals the
       allowlist above exactly (denylist alone is not
       evidence); confirm CI action self-test (Linux +
-      Windows, exit-code 0/1) and pre-commit direct-entry
+      Windows + macOS, exit-code 0/1) and pre-commit direct-entry
       self-test (files regex, executable bit, .xlsx) ran
       on the freeze commit. Order: Dependabot merges →
       freeze edits → push freeze commit → exact-commit CI
