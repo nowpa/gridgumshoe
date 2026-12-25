@@ -96,7 +96,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | Check | Severity | Meaning |
 |---|---|---|
 | `total-mismatch` | error | A row/column labelled Total (or 總計／合計／小計） doesn't equal the sum of the numbers it claims to total |
-| `stale-or-wrong-total` | error | A re-evaluable formula (`SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX`/`PRODUCT`/`SUMPRODUCT`, the `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family, `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`INDEX`/`MATCH`, `SUBTOTAL`, or plain arithmetic such as `=A1-B1`/`=A1*B1`/`=A1`) disagrees with the value stored in the file (edited without recalculation) |
+| `stale-or-wrong-total` | error | A re-evaluable formula (`SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX`/`PRODUCT`/`SUMPRODUCT`, the `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family, `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`, `SUBTOTAL`, or plain arithmetic such as `=A1-B1`/`=A1*B1`/`=A1`) disagrees with the value stored in the file (edited without recalculation) |
 | `double-counted-subtotal` | warning | A `SUM` range includes a labelled subtotal/total row and the rows it already totals, counting them twice |
 | `volatile-function` | warning | `NOW`/`TODAY`/`RAND` and friends: the stored value changes on every recalculation and is not a record |
 | `unread-content` | warning | The workbook contains parts whose contents were not checked, including pivot caches/tables, VBA macros, dormant external links, drawings, charts, comments, embedded objects and external connections |

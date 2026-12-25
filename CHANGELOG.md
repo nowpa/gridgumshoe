@@ -62,7 +62,7 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   Excel shared-formula follower cells. Stale-cache
   re-evaluation also covers `PRODUCT`/`SUMPRODUCT`, the
   `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family,
-  `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`INDEX`/`MATCH`,
+  `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`,
   `SUBTOTAL`, plain arithmetic (`=A1-B1`, `=A1*B1`, `=A1`), and
   a Total row whose own formula sums too short a range.
   `INDIRECT`/`OFFSET` and unresolvable array formulas warn

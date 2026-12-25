@@ -71,19 +71,21 @@ result here.
 - 2026-12-26 (Asia/Taipei), commit 75e4ed7: fresh clone,
   demo messy exit 1 / clean exit 0 (20 checks), skill-copy
   cmp identical, `git archive` listing contains no
-  QUEUE.md/tests/.github/docs. CI run 51814495524 on that
-  commit (9-job matrix; see run for conclusion). This is
+  QUEUE.md/tests/.github/docs. CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51814495524
+  on that commit: success, 9/9. This is
   a pre-freeze rehearsal, not the release dry-run.
 
 - [ ] Confirm queue position: coordinator assigns the date;
       no other project publishes that day.
-- [ ] Dependabot PR #1 (actions/checkout 4.4.0 → 7.0.1) and
-      PR #2 (actions/setup-python 5.6.0 → 7.1.0): both are
-      major bumps on stale bases. Read each upstream
-      changelog, rebase onto current main, re-run the full
-      matrix (PR #1's Windows failures were on the old base).
-      Merge both, or record an explicit deferral with reason
-      in this file. Dependency-review cannot go green while
+- [ ] Dependabot: PR #1 (actions/checkout 4.4.0 → 7.0.1)
+      merged 2026-12-26 after rebasing onto current main
+      and a green 9/9 matrix (dependency-review failing
+      only with the private-staging Forbidden). PR #2
+      (actions/setup-python 5.6.0 → 7.1.0) merged
+      2026-12-26 likewise (9/9 matrix green;
+      dependency-review private-staging Forbidden only).
+      Both Dependabot majors are now disposed of. Dependency-review cannot go green while
       private (`Forbidden` staging issue), so its green
       evidence is the first post-public pull request run
       against the same tree; if the first release must ship
