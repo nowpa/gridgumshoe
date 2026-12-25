@@ -9,8 +9,13 @@ that don't add up, formula errors, circular and broken references,
 magic numbers hard-coded inside formulas, hidden rows silently
 included in a `SUM`, and links to other workbooks.
 
-Zero dependencies — one Python file, standard library only
-(Python 3.9+). No network, no telemetry, no account: your file
+Zero dependencies — the checker is one Python file, standard
+library only (Python 3.9+; CI tests 3.9, 3.12 and 3.13 —
+3.10/3.11/3.14 are expected to work but are not CI-tested).
+The repo also ships an identical copy inside
+`skills/grid-gumshoe/` for agent-skill installs; a test and a
+CI `cmp` guard keep the two copies byte-identical.
+No network, no telemetry, no account: your file
 never leaves your machine, and the checker never modifies it.
 
 ## See it in 10 seconds
@@ -57,31 +62,46 @@ messy example produces four findings):
 
 ```json
 {
+  "schema_version": 1,
   "file": "examples/messy.csv",
+  "error": null,
   "findings": [
     {"severity": "error", "code": "total-mismatch",
      "sheet": "messy", "cell": "C4",
      "message": "labelled total is 999 but the 2 numbers above add up to 50"}
-  ]
+  ],
+  "summary": {"sheets": 1, "cells": 18, "errors": 3, "warnings": 1}
 }
 ```
 
-With `--format json`, the report is JSON on **stdout**, and so is
-the exit-`2` error object (`{"file": ..., "error": ...,
-"findings": []}`); the human-readable error line goes
+With `--format json`, the report is JSON on **stdout** with a
+`"schema_version": 1` field, and so is
+the exit-`2` error object (`{"schema_version": 1, "file": ...,
+"error": ..., "findings": [], "summary": {...}}` — including bad-argument
+errors); the human-readable error line goes
 to **stderr**, so parse stdout only — merging the streams
 (`2>&1`) will not parse.
 
+One file at a time: no stdin mode, no `--fix` (the checker
+never modifies input — a mismatch can mean the inputs are
+wrong, not the total), and `--format` is Markdown or JSON.
 There is nothing to install: cloning the repo is the install, and
 `gridgumshoe.py` can be copied anywhere on its own. It is not on
 PyPI; do not `pip install gridgumshoe` from an unrelated source.
 
 ## What it checks
 
+19 checks:
+
 | Check | Severity | Meaning |
 |---|---|---|
 | `total-mismatch` | error | A row/column labelled Total (or 總計／合計／小計） doesn't equal the sum of the numbers it claims to total |
-| `stale-or-wrong-total` | error | `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` (or a plain additive formula such as `=B2+B3`) disagrees with the value stored in the file (edited without recalculation) |
+| `stale-or-wrong-total` | error | A re-evaluable formula (`SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX`/`PRODUCT`/`SUMPRODUCT`, the `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family, `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`INDEX`/`MATCH`, `SUBTOTAL`, or plain arithmetic such as `=A1-B1`/`=A1*B1`/`=A1`) disagrees with the value stored in the file (edited without recalculation) |
+| `double-counted-subtotal` | warning | A `SUM` range includes a labelled subtotal/total row and the rows it already totals, counting them twice |
+| `volatile-function` | warning | `NOW`/`TODAY`/`RAND` and friends: the stored value changes on every recalculation and is not a record |
+| `unread-content` | warning | The workbook contains a pivot cache, VBA macros, a dormant external-link part, or drawings whose contents were not checked |
+| `missing-value` | warning | A `-`/`N/A`/`TBD`-style marker inside a numeric column, silently excluded from totals |
+| `ragged-row` | warning | A CSV row with a different field count than the rest; amounts may sit in the wrong column |
 | `formula-error` | error | Cell contains `#DIV/0!`, `#VALUE!`, `#REF!`, … |
 | `broken-reference` | error | Formula contains `#REF!` |
 | `circular-reference` | error | Formula refers to its own cell, directly or through a range |
@@ -93,27 +113,39 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `number-as-text` | warning | A number stored as text (`"1,200"`), which `SUM` silently skips |
 | `hidden-by-format` | warning | A number whose `;;;` number format hides it from view while it still feeds totals |
 | `mixed-currency` | warning | A total mixes currencies, so conversion cannot be verified |
-| `unresolved-reference` | warning | An aggregate over a defined name / table / spill reference that could not be resolved, so its stored value was not verified (never silently clean) |
+| `unresolved-reference` | warning | A defined name / table / spill / `INDIRECT` / `OFFSET` / array-formula reference that could not be resolved, so its stored value was not verified (never silently clean) |
 
 Real-world files are the point: money written as `$1,200`,
-`NT$1,200`, `1,200 USD`, accounting `(1,200)` or trailing-minus
-`1,200-` counts as a number; Big5/CP950 and UTF-16/32 CSV exports,
-`;`-delimited files with decimal commas (`1.200,50` = 1200.50),
-Excel shared formulas, multi-argument and whole-column aggregates
-(`SUM(A1,B1)`, `SUM(A:A)`) are all read as written. Text inside a
+`NT$1,200`, `NTD 1,200`, `1,200 USD`, accounting `(1,200)`,
+trailing-minus `1,200-`, footnote-marked `1,200*`, ledger
+`1,200 CR`, full-width `（1,200）` and Chinese-numeral
+`一千二百` counts as a number. CSV is decoded as UTF-8,
+UTF-16/32, Big5/CP950, GB18030, Shift_JIS or EUC-KR (scored,
+so mojibake does not check clean), with `;`/tab/pipe delimiters
+and decimal commas (`1.200,50` = 1200.50). Excel shared
+formulas, multi-argument and whole-column aggregates
+(`SUM(A1,B1)`, `SUM(A:A)`) are read as written. Text inside a
 formula string (`="see #REF!"`) is not mistaken for a formula.
+Corrupt workbooks (dangling shared-string index, duplicate
+cell, non-finite value, out-of-grid reference) exit `2`
+instead of reporting clean, and input is capped (256 MiB
+file / decompressed workbook, 2M cells) so an untrusted file
+cannot exhaust memory.
 
 ## How it compares
 
-Honest version, checked 2026-12-25. Star counts move; the shape of
-each tool is what matters.
+Honest version, checked 2026-12-25. Feature rows summarise
+each project's own README on that date; a feature not listed
+there is "not listed", not proof of absence. Star counts move;
+the shape of each tool is what matters.
 
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
+| Stars (2026-12-25) | new | 15 | 0 |
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm` audit, `.csv` (limited) | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
-| Checks | 14 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
-| Recalculation | Re-evaluates plain aggregates and additive formulas against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
+| Checks | 19 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
+| Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | Release archives with SHA-256 checksums | Rule selection, JSON findings |
 
@@ -141,7 +173,9 @@ Honest list, not fine print:
   simplified 总计／合计／小计／总金额 (optionally with 金額／數／值，
   a parenthetical, or a colon). Prose that merely
   starts with those words (`Total items shipped…`, 小計畫） is not
-  a label. Other label wordings may be missed.
+  a label. Other label wordings may be missed — notably
+  `Closing balance` / 期末餘額 and `Total days` are not total
+  labels, and a weighted-average rate row is not verified.
 - Labelled-total checking sums *all* numbers above a Total row in
   that column (a text-bearing first row is treated as a header, so
   year headings are not totalled; a row total that is the product
@@ -150,54 +184,71 @@ Honest list, not fine print:
   section and the grand `Total` against the subtotals; sections
   separated only by blank rows or headings, with no subtotal row,
   can still produce false positives.
-- Only a formula that *is* a plain `SUM`/`AVERAGE`/`COUNT`/`MIN`/
-  `MAX` (or a plain additive formula such as `=B2+B3`) over
-  resolvable same-sheet references — plain ranges, defined names,
-  and Excel table columns — is re-evaluated; `=SUM(A1:A2)+5`,
-  cross-sheet ranges, and computed arguments are checked for
-  errors and magic numbers but not recomputed, and a name/table/
-  spill reference that cannot be resolved earns an
-  `unresolved-reference` warning instead of a silent pass.
-  Other functions (`SUMIF`/`SUMIFS`, `PRODUCT`, …) and a Total
-  row whose own formula sums too short a range are not
-  re-evaluated, so a stale cached value there can still check
-  clean. There is no formula-pattern analysis (inconsistent
-  formulas, ranges stopping one row short) and no workbook diff.
+- Re-evaluation covers aggregates, `PRODUCT`/`SUMPRODUCT`, the
+  `*IF`/`*IFS` family, `IF`/`IFERROR`, common lookups
+  (`VLOOKUP`/`HLOOKUP`/`INDEX`/`MATCH`), `SUBTOTAL`, and plain
+  arithmetic over resolvable same-sheet references (plain
+  ranges, defined names including sheet-local ones, and Excel
+  table columns). A Total row whose own formula sums too short
+  a range is checked against the numbers above it. Cross-sheet
+  ranges and functions outside that set are checked for errors
+  and magic numbers but not recomputed, so a stale cached
+  value there can still check clean; `INDIRECT`/`OFFSET`,
+  array formulas and data tables that cannot be resolved earn
+  an `unresolved-reference` warning instead of a silent pass.
+  There is no formula-pattern analysis yet (inconsistent
+  formulas down a column, a constant interrupting a formula
+  run, ranges stopping one row short — tracked in
+  QUEUE.md in the repo) and no workbook diff. Duplicate rows,
+  serial-number gaps and statistical outliers are likewise
+  roadmap items, not checks: they false-alarm too easily to
+  ship unproven.
 - Circular references are caught when a formula directly includes
   its own cell; longer cycles (`A1` → `B1` → `A1`), including
   cycles routed through other sheets, are not traced.
 - `.xlsm` macros are ignored (never executed).
-- CSV input is decoded as UTF-8 (a BOM is consumed), UTF-16/32
-  with a BOM (Excel "Unicode Text"), Big5/CP950 (what Excel on
-  Traditional-Chinese Windows writes), with Windows-1252 as a
-  last-resort fallback (so a cp1252 `€` still reads as money); `;`- and tab-delimited files are detected by
-  sniffing the first lines (quoted fields blanked, counts must be
-  consistent), and `;` files are read with decimal commas.
-  Other encodings/delimiters may still misread. A file with no
-  cells at all exits `2` instead of reporting clean — nothing was
-  checked.
+- CSV delimiters are sniffed by parsing, and `sep=;`
+  directives are honoured. Encodings beyond UTF-8/16/32,
+  Big5/CP950, GB18030, Shift_JIS, EUC-KR and Windows-1252 may
+  still misread. A file with no cells at all exits `2` instead
+  of reporting clean — nothing was checked.
 - Formula cells without a cached result (files written by openpyxl
   and similar libraries) cannot be re-evaluated, so aggregates and
   labelled totals that depend on them are skipped rather than
   guessed at — no false alarms, but also no verdict.
-- A clean report means none of the 14 checks fired. It is not an
+- A clean report means none of the 19 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 94 tests
+python3 -m unittest discover -s tests   # 120 tests
 ```
 
-Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)
-and the [code of conduct](CODE_OF_CONDUCT.md). Release history:
-[CHANGELOG.md](CHANGELOG.md). Security reports:
-[SECURITY.md](SECURITY.md) (machine-readable contact:
-[security.txt](security.txt)). Questions and support:
-[SUPPORT.md](SUPPORT.md). Accessibility:
-[ACCESSIBILITY.md](ACCESSIBILITY.md). 繁體中文摘要：
-[README.zh-TW.md](README.zh-TW.md). Citation:
-[CITATION.cff](CITATION.cff).
+## Documentation index
+
+- [CONTRIBUTING.md](CONTRIBUTING.md) — how to contribute,
+  including the skill-copy sync rule
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- [CHANGELOG.md](CHANGELOG.md) — release history
+- [SECURITY.md](SECURITY.md) — reporting and threat model
+  (machine-readable contact: [security.txt](security.txt);
+  note it lives at the repo root, not `/.well-known/`, because
+  GitHub Pages is not enabled — the canonical contact is
+  GitHub private vulnerability reporting)
+- [SUPPORT.md](SUPPORT.md) — questions and support
+- [ACCESSIBILITY.md](ACCESSIBILITY.md)
+- [README.zh-TW.md](README.zh-TW.md) — 繁體中文摘要
+- [CITATION.cff](CITATION.cff) — citation metadata
+- QUEUE.md — open probe tickets and roadmap (in the repo
+  for transparency; excluded from the release zip, so this
+  entry is plain text rather than a link that would break
+  inside the zip)
+- docs/rule-applicability.md — which of the maintainer's
+  156 release rules apply here (repo-only, not in the zip)
+- docs/promotion-baseline.md — competitor baseline and
+  north-star metric (repo-only, not in the zip)
+- `skills/grid-gumshoe/SKILL.md` — agent skill wrapper
 
 ## License
 

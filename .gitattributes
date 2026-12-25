@@ -1,4 +1,3 @@
-
 * text=auto eol=lf
 *.md text eol=lf
 *.py text eol=lf
@@ -8,3 +7,12 @@
 *.csv text eol=lf
 *.xlsx binary
 *.xlsm binary
+
+# Release zip is user-facing only: internal queue, tests, CI
+# config and maintainer docs stay in the repo, not the zip.
+QUEUE.md export-ignore
+tests/ export-ignore
+.github/ export-ignore
+docs/ export-ignore
+.gitattributes export-ignore
+.gitignore export-ignore

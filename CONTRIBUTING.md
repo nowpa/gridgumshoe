@@ -7,9 +7,15 @@ change, see [SUPPORT.md](SUPPORT.md).
 
 ## Ground rules
 
-- **Zero dependencies.** GridGumshoe is one Python file using only
-  the standard library (Python 3.9+). A change that adds a
-  dependency needs a very good reason and a license check first.
+- **Zero dependencies.** The checker is one Python file using
+  only the standard library (Python 3.9+; CI tests 3.9, 3.12
+  and 3.13). A change that adds a dependency needs a very good
+  reason and a license check first.
+- **Skill copy stays in sync.** `skills/grid-gumshoe/gridgumshoe.py`
+  is a byte-identical copy of the root checker for agent-skill
+  installs. After editing `gridgumshoe.py`, copy it over
+  (`cp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py`); a
+  test and a CI `cmp` guard fail otherwise.
 - **No network, no telemetry, never modify the input file.** The
   checker reads a spreadsheet and reports; it must stay safe to
   point at an untrusted file.
@@ -39,8 +45,16 @@ anyone's data — synthetic examples only.
 
 - Keep one change per pull request and explain the spreadsheet
   shape that motivated it.
-- CI (tests on Linux/macOS/Windows, Python 3.9, 3.12, and 3.13, plus
-  dependency review) must pass.
+- CI (tests on Linux/macOS/Windows, Python 3.9, 3.12, and 3.13,
+  plus dependency review) must pass. While the repo is private
+  staging, dependency review is expected to fail with
+  `Forbidden` (the dependency graph is unavailable); that one
+  failure is waived pre-publication and required green after.
+- Dependabot: minor/patch action updates are grouped weekly.
+  Major-version PRs are reviewed individually against the
+  upstream changelog within 7 days (security updates within
+  48 hours); a major bump is never merged on a stale base —
+  rebase and re-run the full matrix first.
 - By contributing, you agree that your contribution is licensed
   under the same MIT License as the project (inbound = outbound).
   Only submit code and text you have the right to license that way.

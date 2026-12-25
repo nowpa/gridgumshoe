@@ -5,6 +5,10 @@ on:
     tags:
       - "v[0-9]+.[0-9]+.[0-9]+"
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: write
   id-token: write
@@ -24,11 +28,38 @@ jobs:
           python-version: "3.12"
       - name: Check count must agree across docs
         run: |
-          grep -q "14 listed above" README.md
-          grep -q "14 checks" README.md
-          grep -q "14 checks" CHANGELOG.md
-          grep -q "14 checks" skills/grid-gumshoe/SKILL.md
+          python - <<'PY'
+          # Derived guard: count the checks table in README,
+          # verify every code exists in the checker, and require
+          # the claimed number to match in every doc. A stale
+          # "14 checks" string cannot pass by itself.
+          import pathlib, re, sys
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8")
+          table = readme.split("## What it checks", 1)[1].split(
+              "Real-world files", 1)[0]
+          codes = re.findall(r"^\| `([a-z-]+)` \|", table, re.M)
+          checker = pathlib.Path("gridgumshoe.py").read_text(
+              encoding="utf-8")
+          missing = [c for c in codes if f'"{c}"' not in checker]
+          claimed = set()
+          for name in ("README.md", "CHANGELOG.md",
+                       "skills/grid-gumshoe/SKILL.md",
+                       "README.zh-TW.md"):
+              text = pathlib.Path(name).read_text(encoding="utf-8")
+              claimed |= {int(n) for n in
+                          re.findall(r"(\d+) checks", text)}
+              claimed |= {int(n) for n in
+                          re.findall(r"(\d+) listed above", text)}
+              claimed |= {int(n) for n in
+                          re.findall(r"共 (\d+) 項檢查", text)}
+          if missing or claimed != {len(codes)}:
+              sys.exit(f"check count drift: table={len(codes)} "
+                       f"claimed={sorted(claimed)} missing={missing}")
+          print(f"check count OK: {len(codes)}")
+          PY
           test "$(head -n 1 skills/grid-gumshoe/SKILL.md)" = "---"
+      - name: Skill copy must match the root checker
+        run: cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py
       - name: Run the test suite
         run: python -m unittest discover -s tests -v
       - name: Demo must report findings (exit 1) and clean must pass (exit 0)
@@ -41,6 +72,8 @@ jobs:
           print(messy.stdout); print(clean.stdout);
           sys.exit(0 if messy.returncode == 1 and
           'total-mismatch' in messy.stdout and
+          '3 error(s), 1 warning(s)' in messy.stdout and
+          'No problems found' in clean.stdout and
           clean.returncode == 0 else 1)"
       - name: Verify tag, version, and changelog agree
         env:
@@ -48,6 +81,8 @@ jobs:
         run: |
           version="${TAG#v}"
           test "$(python gridgumshoe.py --version)" = "gridgumshoe ${version}"
+          grep -qx "version: ${version}" CITATION.cff
+          grep -qE "^date-released: [0-9]{4}-[0-9]{2}-[0-9]{2}$" CITATION.cff
           VERSION="${version}" python - <<'PY'
           import os
           import pathlib
@@ -68,7 +103,7 @@ jobs:
               sys.exit("CHANGELOG.md has stray text above the "
                        f"version section: {stray[0]!r}")
           match = re.search(
-              rf"^## v{re.escape(version)}(?:\s+—\s+\d{{4}}-\d{{2}}-\d{{2}})?\s*$",
+              rf"^## v{re.escape(version)}\s+—\s+\d{{4}}-\d{{2}}-\d{{2}}\s*$",
               changelog,
               flags=re.MULTILINE,
           )
@@ -99,15 +134,40 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: "dist/gridgumshoe-v*.zip"
-      - name: Create GitHub release
+      - name: Publish GitHub release (idempotent, draft-first)
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           version="${TAG#v}"
-          gh release create "${TAG}" \
-            "dist/gridgumshoe-v${version}.zip" \
-            "dist/gridgumshoe-v${version}.zip.sha256" \
-            --title "GridGumshoe ${TAG}" \
-            --notes-file release-notes.md \
-            --verify-tag
+          zip="dist/gridgumshoe-v${version}.zip"
+          # Draft-first: an interrupted run leaves a draft that a
+          # re-run can complete, never a half-published immutable
+          # release that cannot be repaired.
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            is_draft="$(gh release view "${TAG}" --json isDraft \
+              --jq .isDraft)"
+            if [ "${is_draft}" = "true" ]; then
+              gh release upload "${TAG}" "${zip}" "${zip}.sha256" \
+                --clobber
+              gh release edit "${TAG}" \
+                --title "GridGumshoe ${TAG}" \
+                --notes-file release-notes.md --draft=false
+            else
+              # Already published (immutable): a re-run succeeds
+              # only if both assets are present; never clobber.
+              assets="$(gh release view "${TAG}" --json assets \
+                --jq '.assets[].name')"
+              echo "${assets}" | grep -qx \
+                "gridgumshoe-v${version}.zip"
+              echo "${assets}" | grep -qx \
+                "gridgumshoe-v${version}.zip.sha256"
+              echo "release ${TAG} already published with assets"
+            fi
+          else
+            gh release create "${TAG}" "${zip}" "${zip}.sha256" \
+              --title "GridGumshoe ${TAG}" \
+              --notes-file release-notes.md \
+              --verify-tag --draft
+            gh release edit "${TAG}" --draft=false
+          fi

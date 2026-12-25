@@ -5,4 +5,5 @@ abstract: "A detective for your spreadsheets: catches totals that don't add up, 
 authors:
   - name: "nowpa"
 repository-code: "https://github.com/nowpa/gridgumshoe"
+version: 0.1.0
 license: MIT

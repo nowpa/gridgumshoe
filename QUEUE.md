@@ -1,44 +1,150 @@
 # Queue
 
-Open tickets from the read-only A/B/C probe rounds. Fixed items
-move to CHANGELOG.md; this file only holds what is still open.
+Open tickets from the read-only A/B/C probe rounds and the
+publish-day checklist. Fixed items move to CHANGELOG.md.
 
-## Open (2026-12-25 evening A/B round)
+Decision (2026-12-25): this file stays in the public repo
+for transparency — it contains no secrets or personal data —
+but is excluded from the release zip via `export-ignore`
+in `.gitattributes`, along with `tests/`, `.github/` and
+`docs/`. The zip is the user-facing surface only.
 
-- [ ] P1 (A1): a Total row whose own formula sums too short a
-  range (`Total` + `=SUM(B2:B2)` over B2:B3) checks clean —
-  labelled-total checking skips formula cells and aggregate
-  re-evaluation only verifies the formula's own range. Check a
-  Total-row formula's cached value against the numbers above.
-- [ ] P1 (A3): stale cached values from `SUMIF`/`SUMIFS`,
-  `PRODUCT`, `=A1-B1`, `=A1*B1` check silently clean. Either
-  re-evaluate the common ones or warn `unresolved-reference`
-  instead of a silent pass (README already discloses this).
-- [ ] P2 (B3): row total `qty,price,discount%,Total`
-  (2×50×(1−10%)=90) and the `tax%` variant false-alarm; the
-  discount-amount and tax-amount variants are clean.
-- [ ] P2 (A5): a column with `width="0"` but no `hidden`
-  attribute inside a `SUM` does not warn `hidden-in-aggregate`.
-- [ ] P3 (B5): `=B2*100` (decimal→percent) and `=B2/12`
-  (year→month) warn `hardcoded-in-formula`; consider exempting
-  unit-conversion constants like the existing structural ones.
-- [ ] Demo image / social preview PNG (text demo only so far);
-  upload via repo Settings → Social preview at publish time.
+## Open (roadmap, not release blockers)
 
-## Publish-day checklist (2026-12-26, gates must all pass first)
+- [ ] Formula-pattern analysis: inconsistent formulas down a
+  column, a constant interrupting a formula run, `SUM`
+  stopping one row short. Needs false-positive evidence
+  before shipping (README limitations disclose the gap).
+- [ ] Duplicate invoice rows, blank gaps, serial-number
+  gaps, statistical outliers. Same false-positive bar.
+- [ ] Data-validation and sheet-protection presence notes;
+  print settings and freeze panes are out of scope.
+- [ ] Thin packaging evaluation (PEP 723 inline metadata /
+  pyproject / PyPI / uvx) against the one-file promise,
+  consistent with the other Python projects. Post-v0.1.0.
+- [ ] OpenSSF Scorecard: prepare (pinned actions, branch
+  protection, security policy already align); run and badge
+  only after going public, with the score verified then.
+- [ ] Profile README/badges: prepare the GridGumshoe entry
+  text after publication; do not push profile changes
+  without nowpa's go-ahead.
+- [ ] Weighted-average rate rows and `Closing balance` /
+  期末餘額 / `Total days` labels: disclosed as not verified
+  in README limitations; revisit with real-world samples.
 
-- [ ] CHANGELOG `## Unreleased` → `## v0.1.0 — 2026-12-26`
-      (release workflow refuses a tag while Unreleased remains).
-- [ ] Full test suite + fresh-clone demo/install pass on the
-      exact release commit; CI green (not queued/cancelled).
-- [ ] Make the repo public, then immediately apply the settings
-      that were unavailable while private: branch protection
-      (required checks = full CI matrix + strict + linear +
-      conversation resolution), tag ruleset, secret scanning +
-      push protection, private vulnerability reporting, CodeQL,
-      immutable releases.
-- [ ] Dependabot PR #2 (actions/setup-python 7.1.0): its
-      dependency-review check failed with `Forbidden` while the
-      repo was private; re-run/merge after going public.
-- [ ] Tag `v0.1.0`, verify the Release zip + `.sha256` +
-      attestation, then send only the repo URL to nowpa.
+## Publish-day checklist (date assigned by coordinator)
+
+No date is assumed here. GridGumshoe publishes only on its
+assigned day in the five-project queue (one project per day,
+Asia/Taipei), after every gate below passes on the exact
+release commit. Order matters: settings that need a public
+repo are applied immediately after going public, Dependabot
+PRs are merged before the final freeze, and the tagged
+commit is the verified commit — never verify one commit and
+tag another.
+
+### Before going public (while private)
+
+- [ ] Confirm queue position: coordinator assigns the date;
+      no other project publishes that day.
+- [ ] Dependabot PR #1 (actions/checkout 4.4.0 → 7.0.1) and
+      PR #2 (actions/setup-python 5.6.0 → 7.1.0): both are
+      major bumps on stale bases. Read each upstream
+      changelog, rebase onto current main, re-run the full
+      matrix (PR #1's Windows failures were on the old base).
+      Merge both, or record an explicit deferral with reason
+      in this file. Dependency-review failures while private
+      are the known `Forbidden` staging issue.
+- [ ] Freeze: CHANGELOG `## Unreleased` →
+      `## v0.1.0 — <assigned date>`; CITATION.cff version
+      0.1.0 and `date-released` set to the same date.
+- [ ] Push the freeze commit; CI green 9/9 on that exact
+      commit while still private (cancelled/queued does not
+      count); dependency-review is the only expected
+      private-staging failure.
+- [ ] Fresh-clone verification of the exact release commit:
+      full test suite, demo messy exit 1 (3 errors,
+      1 warning) and clean exit 0 verbatim from README,
+      skill-copy `cmp`, release-zip listing contains no
+      QUEUE.md/tests/.github/docs.
+- [ ] History scan: no secrets/personal data; every commit
+      author/committer is the noreply address.
+- [ ] Labels synced from `.github/labels.yml` (17 labels:
+      bug, enhancement, question, documentation,
+      accessibility, security, conduct, needs-triage,
+      false-positive, false-negative, good first issue,
+      help wanted, duplicate, invalid, wontfix,
+      dependencies, github-actions) — verify against the
+      remote with `gh label list` at publish time.
+- [ ] Description set ("A detective for your spreadsheets:
+      catches totals that don't add up, formula errors,
+      circular/broken references, magic numbers, and hidden
+      rows in SUMs. One Python file, zero dependencies, no
+      network."), topics set (agent-skill, ci, cli, csv,
+      data-quality, data-validation, developer-tools, excel,
+      lint, open-source, python, spreadsheet, xlsx,
+      zero-dependencies), homepage points at the releases
+      page (accept the brief empty window before the first
+      release exists; verify it resolves after tagging).
+- [ ] Social preview PNG ready: `docs/social-preview.png`
+      (1280×640) with alt text in `docs/social-preview.md`.
+- [ ] Discussions decision recorded: leave Discussions,
+      Wiki and Projects off (no empty surfaces); revisit
+      when users arrive. No FUNDING file.
+- [ ] Exit-code/JSON contract re-checked against README:
+      0 clean, 1 findings at/above `--fail-on`, 2 unreadable
+      or bad arguments; JSON carries `schema_version: 1`
+      with symmetric `error`/`findings`/`summary` keys.
+
+### Go public, then immediately apply settings
+
+- [ ] Make the repo public.
+- [ ] Branch protection on `main`: require pull requests,
+      required status checks (strict, up-to-date branches)
+      with exactly these names — `test (ubuntu-24.04, 3.9)`,
+      `test (ubuntu-24.04, 3.12)`, `test (ubuntu-24.04, 3.13)`,
+      `test (windows-latest, 3.9)`,
+      `test (windows-latest, 3.12)`,
+      `test (windows-latest, 3.13)`,
+      `test (macos-latest, 3.9)`, `test (macos-latest, 3.12)`,
+      `test (macos-latest, 3.13)`, `dependency-review` —
+      require linear history, require conversation
+      resolution, block force-pushes and deletions. Do not
+      require code-owner review approval while CODEOWNERS is
+      solely `@nowpa` (self-approval deadlock); require PRs
+      without mandatory approval, admin enforcement on.
+- [ ] Tag ruleset for `v*`: restrict creation to the
+      maintainer, no bypass actors.
+- [ ] Secret scanning + push protection on, including
+      validity checks and non-provider patterns where
+      available.
+- [ ] Private vulnerability reporting on.
+- [ ] CodeQL default setup on (or record why deferred).
+- [ ] Dependabot alerts and security updates on.
+- [ ] Actions permissions: default workflow permissions
+      read-only; fork PR workflows require approval.
+- [ ] Immutable releases on — before tagging, so the first
+      release is immutable from birth (the workflow is
+      draft-first and idempotent for re-runs).
+- [ ] Upload social preview PNG; confirm Discussions/Wiki/
+      Projects remain off.
+- [ ] Empty-window handling: between going public and
+      tagging, the repo has no release and the homepage
+      link is empty. Keep the window short (same sitting),
+      apply settings in the order above, and verify each
+      with its settings page or `gh api` before tagging.
+
+### Tag and verify
+
+- [ ] CI green 9/9 + dependency-review on the exact commit
+      to be tagged (cancelled/queued does not count).
+- [ ] Tag `v0.1.0`; release workflow builds the zip,
+      `.sha256` and attestation, draft-first.
+- [ ] Verify the published Release: zip contents (no
+      QUEUE/tests/.github/docs), `sha256sum -c`,
+      `gh attestation verify`, homepage link resolves.
+- [ ] Re-record promotion baseline (stars/forks/watchers/
+      views/clones, competitor stars via GitHub API) in
+      `docs/promotion-baseline.md` via a post-release PR
+      (branch protection requires PRs).
+- [ ] Send only the repo URL to nowpa.

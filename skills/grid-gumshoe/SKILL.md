@@ -16,16 +16,18 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
   (default: any finding). `1`: findings at or above it. `2`: unreadable
   input, or a file with no cells (nothing was checked — never report
   that as clean). With `--format json`, exit `2` still prints a
-  parseable `{"file": ..., "error": ..., "findings": []}` object.
+  parseable `{"schema_version": 1, "file": ..., "error": ..., "findings": [], "summary": {...}}` object.
 - Report errors first, with sheet and cell references, and quote the
   expected vs. stored values from the finding message.
 - Do not silently "fix" a total: a mismatch can mean the inputs are
   wrong, not the total. Ask which side is authoritative.
 - Warnings (`hardcoded-in-formula`, `hidden-in-aggregate`,
   `hidden-sheet`, `hidden-by-format`, `external-link`,
-  `number-as-text`, `mixed-currency`, `unresolved-reference`) are judgement
-  calls — surface them, don't block on them.
-- A clean report means none of the 14 checks fired; it does not
+  `number-as-text`, `mixed-currency`, `unresolved-reference`,
+  `double-counted-subtotal`, `volatile-function`,
+  `unread-content`, `missing-value`, `ragged-row`) are
+  judgement calls — surface them, don't block on them.
+- A clean report means none of the 19 checks fired; it does not
   prove the numbers are right. Say so when the stakes matter.
 
 - If `gridgumshoe.py` is missing next to this file, the skill was
@@ -33,10 +35,13 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
   https://github.com/nowpa/gridgumshoe instead of improvising.
 
 - Key limits to state when they matter: only `.csv`/`.xlsx`/`.xlsm`
-  are read (no `.xls`, no Google Sheets import); aggregates and
-  plain additive formulas are re-evaluated only over resolvable
-  same-sheet references (plain ranges, defined names, and Excel
-  table columns); formula cells without cached values are skipped, not
+  are read (no `.xls`, no Google Sheets import); aggregates,
+  the `*IF` family, lookups and plain arithmetic are
+  re-evaluated only over resolvable same-sheet references
+  (plain ranges, defined names, and Excel table columns);
+  formula cells without cached values are skipped, not
   guessed; multi-section sheets can false-positive on labelled
-  totals. With `--format json`, parse stdout only — the human
-  error line is on stderr.
+  totals; there is no formula-pattern (drift) analysis yet.
+  With `--format json`, parse stdout only — the human
+  error line is on stderr, and the JSON carries
+  `"schema_version": 1`.

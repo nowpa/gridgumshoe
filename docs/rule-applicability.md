@@ -1,0 +1,110 @@
+# Release-rule applicability matrix
+
+The maintainer's release rulebook has 156 rules. This file
+records, for GridGumshoe, which apply now, which apply later,
+and which do not apply — with reasons, so nothing is silently
+skipped or faked with empty documents. Reviewed 2026-12-25.
+
+## Applies now (release gate)
+
+- Completion before publication; every gate item must pass.
+- Name/trademark collision check before building on a name
+  (done for GridGumshoe; rename immediately on collision).
+- Original code only; copyright-doubtful material replaced.
+- LICENSE attribution: nowpa (MIT).
+- No secrets or personal data in repo or history; public
+  commits use the GitHub noreply address only.
+- README demo and install path verified from a fresh clone;
+  tests pass; CHANGELOG, tag, Release and SHA-256 agree.
+- No empty Wiki/Projects/Discussions/FUNDING surfaces.
+- Publish queue ledger: one project per day (Asia/Taipei),
+  in completion order, on a coordinator-assigned date.
+- Private staging checklist before going public (see QUEUE.md).
+- CI cancelled/queued does not count as passing; the exact
+  release commit must be green.
+- Dependabot SLA: major PRs reviewed within 7 days against
+  the upstream changelog, security updates within 48 hours;
+  never merge a major bump on a stale base.
+- Flaky tests fixed at the root cause, never retried away.
+- Rename synchronisation across code, docs and artifacts.
+- Documentation staleness sweep each release (check-count
+  guard is derived from the README table, not a fixed string).
+- Performance/resource caps: 256 MiB input/decompressed,
+  2M cells, 10k zip entries; over-cap input exits 2.
+- Path safety, atomic/deterministic output, exit-code
+  contract (0/1/2), JSON `schema_version`.
+- Accessibility statement, encoding/locale handling,
+  examples exercised in CI, promotion baseline recorded
+  before promotion (docs/promotion-baseline.md).
+- Token least privilege in workflows (`contents: read` for
+  CI; write only in the release job), CODEOWNERS file (review approval not required while
+  sole owner, to avoid self-approval deadlock),
+  PR/commit conventions, stale-issue and moderation basics
+  via issue templates and the code of conduct.
+- AI-assistance disclosure: this project is developed with
+  AI assistance; findings and fixes are test-verified.
+- Telemetry: none, opt-in or otherwise. No network at all.
+- User-problem evidence, competitor ceiling, north-star
+  metric, 10-second demo, one-command install (clone),
+  first-run experience, empty-state and error-recovery
+  behaviour, environment variables: none required.
+- Date/timezone, number/currency formats, Unicode
+  normalisation (labels), large-file behaviour (caps above).
+- Threat model (SECURITY.md), data classification (the tool
+  reads local files and stores nothing), package-name
+  namespace check (not on PyPI; README warns against
+  unrelated installs), pronounceable/spellable name,
+  screenshot alt text (docs/social-preview.md), CITATION.cff,
+  succession/archive plan (single-file MIT; forkable as-is).
+- security.txt at repo root (not `/.well-known/`; GitHub
+  Pages is off, so no RFC 9116 compliance is claimed),
+  accessibility statement, social-handle consistency
+  (nowpa everywhere).
+
+## Applies when triggered (recorded, not faked)
+
+- Fuzz/property tests, mutation threshold, critical-path
+  coverage: add when the checker surface stabilises
+  post-v0.1.0; probe-round regression tests cover the
+  known failure families meanwhile.
+- SBOM/provenance verification: release zip carries a
+  build-provenance attestation and SHA-256; a full SBOM is
+  disproportionate for zero dependencies.
+- Reproducible zip: `git archive` output; verify at release.
+- Yank/rollback: if a published release is broken, delete
+  the release and tag, patch, and re-release as a new patch
+  version; never rewrite a published immutable release.
+- Support matrix/EOL: latest 0.1.x supported (SECURITY.md);
+  Python 3.9/3.12/3.13 CI-tested.
+- Dependency age, automatic licence scan: no runtime
+  dependencies; GitHub Actions are SHA-pinned and
+  Dependabot-managed.
+- ADR/postmortem: start when the first architectural
+  reversal or incident happens.
+- Export/import, API quota alerts, feature flags/canary,
+  A/B tests, user-research consent, translation glossary,
+  status page, governance: no service, no accounts, no
+  users yet; revisit if a hosted version ever exists.
+- Discussions/docs site/Sponsor/FUNDING/web scanner/paid
+  tier: only with users and an explicit decision; not
+  opened empty.
+- PyPI/uvx, Homebrew/Docker, MCP, VS Code extension,
+  thin packaging (PEP 723 / pyproject): evaluate after
+  v0.1.0 against the one-file promise; not release blockers.
+- Formula-pattern (drift) analysis, duplicate-row and
+  outlier checks: roadmap in QUEUE.md, ship only with
+  false-positive evidence.
+
+## Enterprise rules (15) — not activated
+
+SOC 2/ISO 27001, GDPR/CCPA programme, penetration testing,
+bug-bounty safe harbour, SLA/SLO/error budget, on-call,
+disaster recovery RTO/RPO, multi-region backup/failover,
+supplier risk, procurement/legal review, background checks
+and offboarding revocation, data residency, HSM key
+rotation, audit-log retention, insurance/liability caps.
+
+Reason, recorded per rule group: GridGumshoe has no paying
+or enterprise customers, no hosted service, no accounts and
+no stored user data. These activate only if that changes;
+claiming them now would be fiction.
