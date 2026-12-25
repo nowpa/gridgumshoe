@@ -22,6 +22,13 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
+      - name: Check count must agree across docs
+        run: |
+          grep -q "14 listed above" README.md
+          grep -q "14 checks" README.md
+          grep -q "14 checks" CHANGELOG.md
+          grep -q "14 checks" skills/grid-gumshoe/SKILL.md
+          test "$(head -n 1 skills/grid-gumshoe/SKILL.md)" = "---"
       - name: Run the test suite
         run: python -m unittest discover -s tests -v
       - name: Demo must report findings (exit 1) and clean must pass (exit 0)
@@ -49,12 +56,11 @@ jobs:
 
           version = os.environ["VERSION"]
           changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
-          unreleased = re.search(
-              r"^## Unreleased\s*$(.*?)(?=^## |\Z)", changelog,
-              flags=re.MULTILINE | re.DOTALL)
-          if unreleased and unreleased.group(1).strip():
-              sys.exit("CHANGELOG.md still has Unreleased content; "
-                       "move it into the version section first")
+          if re.search(r"^## Unreleased\s*$", changelog,
+                       flags=re.MULTILINE):
+              sys.exit("CHANGELOG.md still has an Unreleased "
+                       "section; rename it to the version section "
+                       "with the release date first")
           preamble = changelog.split("## ", 1)[0]
           stray = [ln for ln in preamble.splitlines()
                    if ln.strip() and not ln.startswith("# ")]

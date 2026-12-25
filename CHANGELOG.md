@@ -4,8 +4,8 @@
 
 First public release, v0.1.0. The release date is set when the
 tag is cut; until then this section is the release notes draft,
-and the release workflow refuses a tag while it is still headed
-"Unreleased" or while anything is left above the version section.
+and the release workflow refuses a tag while any "Unreleased"
+section remains or stray text sits above the version section.
 
 ### Install
 
