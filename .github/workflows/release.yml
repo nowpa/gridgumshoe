@@ -1,4 +1,3 @@
-
 name: Release
 
 on:
@@ -51,13 +50,19 @@ jobs:
           version = os.environ["VERSION"]
           changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
           unreleased = re.search(
-              r"^## Unreleased\s*$(.*?)(?=^## )", changelog,
+              r"^## Unreleased\s*$(.*?)(?=^## |\Z)", changelog,
               flags=re.MULTILINE | re.DOTALL)
           if unreleased and unreleased.group(1).strip():
               sys.exit("CHANGELOG.md still has Unreleased content; "
                        "move it into the version section first")
+          preamble = changelog.split("## ", 1)[0]
+          stray = [ln for ln in preamble.splitlines()
+                   if ln.strip() and not ln.startswith("# ")]
+          if stray:
+              sys.exit("CHANGELOG.md has stray text above the "
+                       f"version section: {stray[0]!r}")
           match = re.search(
-              rf"^## v{re.escape(version)}(?:\s|—|-).*$",
+              rf"^## v{re.escape(version)}(?:\s+—\s+\d{{4}}-\d{{2}}-\d{{2}})?\s*$",
               changelog,
               flags=re.MULTILINE,
           )

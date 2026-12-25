@@ -1,4 +1,3 @@
-
 # GridGumshoe
 
 [![CI](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml/badge.svg)](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml)
@@ -93,6 +92,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`) |
 | `number-as-text` | warning | A number stored as text (`"1,200"`), which `SUM` silently skips |
 | `hidden-by-format` | warning | A number whose `;;;` number format hides it from view while it still feeds totals |
+| `mixed-currency` | warning | A total mixes currencies, so conversion cannot be verified |
 | `unresolved-reference` | warning | An aggregate over a defined name / table / spill reference that could not be resolved, so its stored value was not verified (never silently clean) |
 
 Real-world files are the point: money written as `$1,200`,
@@ -111,8 +111,8 @@ each tool is what matters.
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
-| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm` loads, untested upstream) |
-| Checks | 13 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
+| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
+| Checks | 14 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates plain aggregates and additive formulas against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | Release archives with SHA-256 checksums | Rule selection, JSON findings |
@@ -154,8 +154,9 @@ Honest list, not fine print:
   cross-sheet ranges, and computed arguments are checked for
   errors and magic numbers but not recomputed, and a name/table/
   spill reference that cannot be resolved earns an
-  `unresolved-reference` warning instead of a silent pass. There is no formula-pattern analysis (inconsistent
-  formulas, ranges stopping one row short) and no workbook diff.
+  `unresolved-reference` warning instead of a silent pass.
+  There is no formula-pattern analysis (inconsistent formulas,
+  ranges stopping one row short) and no workbook diff.
 - Circular references are caught when a formula directly includes
   its own cell; longer cycles (`A1` → `B1` → `A1`), including
   cycles routed through other sheets, are not traced.
@@ -173,13 +174,13 @@ Honest list, not fine print:
   and similar libraries) cannot be re-evaluated, so aggregates and
   labelled totals that depend on them are skipped rather than
   guessed at — no false alarms, but also no verdict.
-- A clean report means none of the 13 checks fired. It is not an
+- A clean report means none of the 14 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 81 tests
+python3 -m unittest discover -s tests   # 88 tests
 ```
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)

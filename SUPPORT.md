@@ -1,4 +1,3 @@
-
 # Support
 
 - **A check fired on a correct sheet?** Open a

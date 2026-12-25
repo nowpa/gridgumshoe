@@ -100,8 +100,20 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
     if not isinstance(value, str):
         return None
     s = value.strip()
-    if not s:
-        return None
+    # Full-width digits/punctuation from CJK input methods.
+    s = s.translate({0xFF10 + i: str(i) for i in range(10)} | {
+        0xFF0C: ",", 0xFF0E: ".", 0xFF04: "$", 0xFF05: "%"})
+    if not s or "_" in s:
+        return None  # 1_200 is an identifier, not a number here
+    frac = re.fullmatch(r"([+-]?\d+)\s+(\d+)/(\d+)|([+-]?\d+)/(\d+)", s)
+    if frac:
+        if frac.group(3):
+            whole, num, den = (int(frac.group(1)), int(frac.group(2)),
+                               int(frac.group(3)))
+            return whole + (num / den if whole >= 0 else -num / den) \
+                if den else None
+        return int(frac.group(4)) / int(frac.group(5)) \
+            if int(frac.group(5)) else None
     negative = False
     percent = False
     had_currency = False
@@ -168,6 +180,14 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
         number = -number
     return number / 100.0 if percent else number
 
+
+def currency_of(value) -> str | None:
+    """Currency marker in a money string, for mixed-currency checks."""
+    if not isinstance(value, str):
+        return None
+    match = _CURRENCY_PREFIX.match(value.strip().lstrip("+-(")) or \
+        _CURRENCY_SUFFIX.search(value.strip())
+    return match.group(0).strip().upper() if match else None
 
 @dataclass
 class Cell:
@@ -253,28 +273,29 @@ def _decode_csv(raw: bytes) -> str:
 
 
 def _csv_delimiter(text: str) -> str:
-    # European Excel exports use ';' (comma is the decimal mark) and
-    # some tools emit TSV. Reading those as comma-CSV yields one
-    # column and a false "clean" report. Sniff several lines, not
-    # just the first: a title line above the table ("Sales report")
-    # has no delimiter at all, and decimal commas make ',' appear
-    # in every line of a ';' file too. Quoted fields are blanked
-    # first -- a note column full of "x;y" must not outvote the
-    # commas that actually separate the fields -- and the count
-    # per line must be consistent, not merely present.
+    # European Excel exports use ';' (comma is the decimal mark),
+    # some tools emit TSV or pipe-delimited files. Sniff several
+    # lines, not just the first (a title line has no delimiter),
+    # blank quoted fields first (a note column full of "x;y" must
+    # not outvote the commas), and compare candidates by how many
+    # lines share a consistent count -- an unquoted semicolon in a
+    # note must not hijack a comma file either.
     lines = [re.sub(r'"(?:[^"]|"")*"', '""', ln)
              for ln in text.splitlines() if ln.strip()][:20]
     if not lines:
         return ","
-    for delim in (";", "\t"):
+    best, best_key = ",", (-1, -1)
+    for priority, delim in enumerate((",", "|", "\t", ";")):
         counts = [ln.count(delim) for ln in lines]
         present = [c for c in counts if c]
         if not present:
             continue
         mode = max(set(present), key=present.count)
-        if present.count(mode) >= max(1, len(lines) // 2):
-            return delim
-    return ","
+        hits = present.count(mode)
+        key = (hits, priority)
+        if hits >= max(1, len(lines) // 2) and key > best_key:
+            best, best_key = delim, key
+    return best
 
 def load_csv(path: Path) -> list[Sheet]:
     raw_bytes = path.read_bytes()
@@ -869,6 +890,15 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         by_col.setdefault(cell.col, []).append(cell)
         by_row.setdefault(cell.row, []).append(cell)
 
+    header_text = {}
+    for row in range(1, 6):
+        for c in by_row.get(row, ()):
+            if isinstance(c.value, str) and \
+                    parse_number(c.value, sheet.decimal_comma) is None:
+                header_text.setdefault(c.col, c.value.strip().casefold())
+    id_cols = {col for col, text in header_text.items()
+               if re.search(r"\bid\b|code|phone|postal|zip|編號|電話|郵遞",
+                            text)}
     hidden_numeric = [c for c in ordered
                       if (c.row in sheet.hidden_rows
                           or c.col in sheet.hidden_cols)
@@ -913,11 +943,14 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     _CURRENCY_PREFIX.match(v.lstrip("+-("))
                     or _CURRENCY_SUFFIX.search(v)
                     or (v.startswith("(") and v.endswith(")")))
+                # CSV: Excel imports "1,200" and 10% as numbers, so
+                # warning on them is noise; only a leading zero
+                # (an ID/phone/postal code Excel will mangle) is
+                # worth flagging, and not under an ID-like header.
                 if not sheet.all_text \
-                        or ((("," in v and not sheet.decimal_comma)
-                             or v.endswith("%")
-                             or re.match(r"^-?0\d", v))
-                            and not formatted_money):
+                        or (re.match(r"^-?0\d", v)
+                            and not formatted_money
+                            and cell.col not in id_cols):
                     add("warning", "number-as-text", cell.ref,
                         f"'{v}' looks like a number but may be stored as "
                         "text; SUM over it can silently skip it")
@@ -1103,12 +1136,21 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     return findings
 
 
+def _tol(a: float, b: float, n: int = 1) -> bool:
+    """Close, with rounding tolerance growing with the row count:
+    33.33 x 3 legitimately totals 100.01 after cent rounding."""
+    return abs(a - b) <= 0.01 + 0.005 * max(n, 1) + \
+        1e-9 * max(abs(a), abs(b))
+
+
 def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     """Rows/columns labelled Total whose numbers do not add up.
 
     Sparse throughout: only rows/columns/cells that exist are
     visited, so one stray value in the far corner of the grid
     cannot turn this into a scan of the whole sheet rectangle.
+    Header-aware: price/rate/avg columns and id/year/postal/date
+    columns are not amounts and are never totalled as money.
     """
     findings = []
     by_col: dict[int, list[Cell]] = {}
@@ -1117,79 +1159,139 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         by_col.setdefault(cell.col, []).append(cell)
         by_row.setdefault(cell.row, []).append(cell)
 
-    def row_is_total(row: int) -> bool:
-        # The first non-numeric text cell decides: in CSV every
-        # cell is text, and a value left of the label (999 | Total)
-        # must not mask the label.
+    def label_of(row: int):
         for cell in by_row.get(row, ()):
             if isinstance(cell.value, str) and \
                     parse_number(cell.value, sheet.decimal_comma) is None:
-                return bool(TOTAL_LABEL.match(cell.value.strip()))
-        return False
+                return cell
+        return None
+
+    def row_is_total(row: int) -> bool:
+        cell = label_of(row)
+        return bool(cell and TOTAL_LABEL.match(cell.value.strip()))
 
     total_rows = {r for r in by_row if row_is_total(r)}
-    # Columns headed date/日期 hold dates, not amounts: a
-    # YYYYMMDD column must not be totalled as money.
-    date_cols = {
-        cell.col for row in range(1, 6) for cell in by_row.get(row, ())
-        if isinstance(cell.value, str) and re.fullmatch(
-            r"\s*(?:date|time|day|日期|時間|年月日)\s*[:：]?\s*",
-            cell.value, re.IGNORECASE)}
+    header_text = {}
+    for row in range(1, 11):
+        for c in by_row.get(row, ()):
+            if isinstance(c.value, str) and \
+                    parse_number(c.value, sheet.decimal_comma) is None:
+                header_text.setdefault(c.col, c.value.strip().casefold())
+    non_amount_cols = {
+        col for col, text in header_text.items()
+        if re.search(r"date|time|when|日期|時間|年月日|\bid\b|code|"
+                     r"year|postal|zip|phone|編號|郵遞|年份|"
+                     r"avg|average|unit price|%|平均|稅率|利率|毛利率|"
+                     r"折扣率|匯率|discount_rate|tax_rate", text)}
+    # Rows that are really a second header line: several year
+    # headings, or a repeated header label.
+    header_rows = set()
+    for row, cells in by_row.items():
+        years = [c for c in cells if c.number is not None
+                 and c.number == int(c.number)
+                 and 1900 <= c.number <= 2099]
+        if len(years) >= 2 and row <= 3:
+            header_rows.add(row)
 
-    # total rows: label in first text cell, sum of numbers above.
-    # The value may sit left of the label (999 | Total) while the
-    # amounts live in the label's column, so that column is tried
-    # when the value's own column has too few numbers above.
     for r in sorted(total_rows):
-        label_col = next(
-            (c.col for c in by_row[r] if isinstance(c.value, str)
-             and parse_number(c.value, sheet.decimal_comma) is None),
-            None)
+        label = label_of(r)
+        label_col = label.col if label else None
+        multiplier = 1000.0 if label and re.search(
+            r"000s|千元|仟元", label.value) else 1.0
         for cell in by_row[r]:
             if cell.number is None or cell.formula \
-                    or cell.col in date_cols:
+                    or cell.col in non_amount_cols:
                 continue
+            target = cell.number * multiplier
             columns = [cell.col]
             if label_col is not None and label_col != cell.col:
                 columns.append(label_col)
             verdict = None
             for col in columns:
-                above, above_no_year, unknown = [], [], False
+                if col in non_amount_cols:
+                    continue
+                above, above_no_year, visible, non_text = [], [], [], []
+                currencies, unknown = set(), False
                 for other in by_col.get(col, ()):
                     if other.row >= r:
                         break
-                    if other.row in total_rows:
+                    if other.row in total_rows or \
+                            other.row in header_rows:
                         continue
                     if other.formula and other.value is None:
                         unknown = True
                     elif other.number is not None:
                         above.append(other.number)
-                        # A year heading in row 1 (2023, 2024) is a
-                        # label, not an amount -- but a real amount
-                        # of 2024 in row 1 is also possible, so both
-                        # sums are accepted below.
-                        if not (other.row == 1
+                        if not (other.row <= 2
                                 and other.number == int(other.number)
                                 and 1900 <= other.number <= 2099):
                             above_no_year.append(other.number)
-                if unknown or len(above_no_year) < 2:
+                        if other.row not in sheet.hidden_rows:
+                            visible.append(other.number)
+                        if not other.is_text:
+                            non_text.append(other.number)
+                        cur = currency_of(other.value)
+                        if cur:
+                            currencies.add(cur)
+                cur = currency_of(cell.value)
+                if cur:
+                    currencies.add(cur)
+                if unknown:
                     continue
-                if _close(cell.number, sum(above)) or \
-                        _close(cell.number, sum(above_no_year)):
-                    verdict = "ok"
+                if len(currencies) > 1:
+                    verdict = ("mixed", currencies)
                     break
-                verdict = (len(above_no_year), sum(above_no_year))
-                break
-            if verdict not in (None, "ok"):
+                candidates = [above, above_no_year, visible, non_text]
+                # Summary block: Subtotal/Tax rows above compose
+                # the Total even when each is itself a total row.
+                parts = [c.number for row in sorted(total_rows)
+                         if row < r for c in by_col.get(col, ())
+                         if c.row == row and c.number is not None]
+                if len(parts) >= 2:
+                    candidates.append(parts)
+                # Total at the top: amounts below it.
+                if len(above_no_year) < 1:
+                    below = [o.number for o in by_col.get(col, ())
+                             if o.row > r and o.number is not None
+                             and o.row not in total_rows]
+                    if len(below) >= 2:
+                        candidates.append(below)
+                usable = [c for c in candidates if len(c) >= 1]
+                if not usable or max(len(c) for c in usable) < 1:
+                    continue
+                if any(_tol(target, sum(c), len(c)) for c in usable
+                       if len(c) >= 2 or c is above_no_year):
+                    if visible and above and \
+                            _tol(target, sum(visible), len(visible)) \
+                            and not _tol(target, sum(above), len(above)):
+                        verdict = ("hidden", None)
+                    else:
+                        verdict = "ok"
+                    break
+                if len(above_no_year) >= 1:
+                    verdict = (len(above_no_year), sum(above_no_year))
+                    break
+            if verdict == "hidden":
+                findings.append(Finding(
+                    "warning", "hidden-in-aggregate", sheet.name,
+                    cell.ref,
+                    "labelled total matches only the visible rows; "
+                    "hidden rows above it are excluded"))
+            elif isinstance(verdict, tuple) and verdict[0] == "mixed":
+                findings.append(Finding(
+                    "warning", "mixed-currency", sheet.name, cell.ref,
+                    "total mixes currencies ("
+                    + ", ".join(sorted(verdict[1]))
+                    + "); conversion cannot be verified"))
+            elif verdict not in (None, "ok"):
                 count, total = verdict
                 findings.append(Finding(
                     "error", "total-mismatch", sheet.name, cell.ref,
                     f"labelled total is {cell.number:g} but the "
                     f"{count} numbers above add up to {total:g}"))
-    # total column: header labelled Total (in any of the first few
-    # rows, below a title), sum of numbers to its left
+    # total column: header labelled Total in the first rows
     header_total_cols = [
-        (cell.col, row) for row in range(1, 6)
+        (cell.col, row) for row in range(1, 11)
         for cell in by_row.get(row, ())
         if isinstance(cell.value, str)
         and TOTAL_LABEL.match(cell.value.strip())]
@@ -1199,25 +1301,58 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     or cell.formula:
                 continue
             left_cells = [o for o in by_row.get(cell.row, ())
+                          if o.col < c and o.col not in non_amount_cols
+                          or (o.col < c and o.number is not None
+                              and abs(o.number) < 1)]
+            left_cells = [o for o in by_row.get(cell.row, ())
                           if o.col < c]
             if any(o.formula and o.value is None for o in left_cells):
-                continue  # uncached formula input: cannot verify
+                continue
             left = [o.number for o in left_cells
-                    if o.number is not None and o.col not in date_cols]
-            # qty x price = Total is the most common row-total
-            # shape there is; a total that is the product of two
-            # numbers to its left is not a failed sum.
-            is_product = any(
-                _close(cell.number, a * b)
-                for i, a in enumerate(left) for b in left[i + 1:])
-            if len(left) >= 2 and not is_product \
-                    and not _close(cell.number, sum(left)):
+                    if o.number is not None
+                    and o.col not in non_amount_cols]
+            rates = [o.number for o in left_cells
+                     if o.number is not None
+                     and o.col in non_amount_cols
+                     and abs(o.number) < 1]
+            if len(left) < 2 and not (left and rates):
+                continue
+            n = len(left) + len(rates)
+            candidates = [sum(left)]
+            if left:
+                prod = 1.0
+                for v in left:
+                    prod *= v
+                candidates.append(prod)
+            # a*b±c and a-b+c using every number on the row
+            vals = left + rates
+            if len(vals) == 3:
+                a, b, d = vals
+                candidates += [a * b + d, a * b - d, a - b + d,
+                               a + b - d, a * (1 - b) + d,
+                               a * (1 + b) - d]
+            for v in left:
+                for rate in rates:
+                    candidates += [v * (1 - rate), v * (1 + rate)]
+            if any(_tol(cell.number, cand, n) for cand in candidates):
+                continue
+            # A bare pair product with other numbers unexplained
+            # (qty/price/discount where the discount was not
+            # deducted) is suspicious, not a clean pass.
+            pair = any(_tol(cell.number, a * b, 2)
+                       for i, a in enumerate(left) for b in left[i + 1:])
+            if pair and len(left) > 2:
+                findings.append(Finding(
+                    "warning", "total-mismatch", sheet.name, cell.ref,
+                    f"row total is {cell.number:g}, which matches a "
+                    "product of two numbers to its left but leaves "
+                    "the rest unexplained (discount/tax not applied?)"))
+            elif not pair:
                 findings.append(Finding(
                     "error", "total-mismatch", sheet.name, cell.ref,
                     f"row total is {cell.number:g} but the numbers to "
                     f"its left add up to {sum(left):g}"))
     return findings
-
 
 def check(sheets: list[Sheet]) -> list[Finding]:
     findings = []

@@ -30,7 +30,7 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 
 ### Added
 
-- 13 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
+- 14 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
   add up (including 總計／合計／小計 labels), stale
   `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` values, formula errors
   (including modern codes such as `#SPILL!` and `#CALC!`), broken
@@ -54,9 +54,10 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   trailing-minus `1,200-`, percent-prefix `%12,5`) and
   total-label variants are recognised, so a wrong total in
   everyday formats cannot report a false "No problems found".
-- CSV decoded as UTF-8, UTF-16/32 (Excel "Unicode Text"), or
-  Big5/CP950; `;`/tab delimiters sniffed over several lines (a
-  title line above the table is fine) and `;` files read decimal
+- CSV decoded as UTF-8 (BOM consumed), UTF-16/32 (Excel "Unicode
+  Text"), or Big5/CP950, with Windows-1252 as a last-resort
+  fallback; `;`/tab/pipe delimiters sniffed over several lines
+  with quote-aware consistency counts, and `;` files read decimal
   commas (`1.200,50` = 1200.50).
 
 ### Fixed

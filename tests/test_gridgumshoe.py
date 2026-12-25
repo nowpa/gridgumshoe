@@ -80,8 +80,14 @@ class CsvChecks(unittest.TestCase):
         self.assertEqual(f, [])
 
     def test_number_as_text_csv(self):
+        # Excel imports "1,200" as a number; only a leading zero
+        # (ID/phone/postal Excel will mangle) warns in CSV.
         f = self.run_csv('a\n"1,200"\n')
+        self.assertNotIn(("number-as-text", "A2"), codes(f))
+        f = self.run_csv("a\n00123\n")
         self.assertIn(("number-as-text", "A2"), codes(f))
+        f = self.run_csv("id\n00123\n")
+        self.assertNotIn(("number-as-text", "A2"), codes(f))
 
 
 class XlsxChecks(unittest.TestCase):
@@ -630,12 +636,12 @@ class CheckerB2Tickets(unittest.TestCase):
     def test_chf_and_zloty_are_money(self):
         self.assertEqual(cs.parse_number("CHF 1,200"), 1200.0)
         self.assertEqual(cs.parse_number("20 zł"), 20.0)
-        f = self.run_csv("item,amount\na,CHF 10\nb,20 zł\nTotal,999\n")
+        f = self.run_csv("item,amount\na,CHF 10\nb,CHF 20\nTotal,CHF 999\n")
         self.assertIn(("total-mismatch", "B4"), codes(f))
 
     def test_percent_prefix(self):
         self.assertEqual(cs.parse_number("%12,5", True), 0.125)
-        f = self.run_csv("item,rate\na,%50\nb,%50\nTotal,%99\n")
+        f = self.run_csv("item,rate\na,%50\nb,%50\nTotal,%90\n")
         self.assertIn(("total-mismatch", "B4"), codes(f))
 
     def test_european_sum_semicolon_and_decimal_magic(self):
@@ -915,3 +921,66 @@ class CheckerAStaticTickets(unittest.TestCase):
                 '</row></sheetData></worksheet>')
             self.assertIn(("stale-or-wrong-total", "B4"), codes(f),
                           formula)
+
+
+class CheckerB12Tickets(unittest.TestCase):
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def test_row_total_formulas(self):
+        for header, row in [
+                ("amount,discount_rate,Total", "100,0.10,90"),
+                ("qty,price,tax,Total", "2,50,5,105"),
+                ("a,b,c,Total", "2,3,4,24"),
+                ("gross,discount,tax,Total", "100,10,5,95")]:
+            f = self.run_csv(f"{header}\n{row}\n")
+            self.assertEqual(f, [], (header, row, f))
+        # Discount present but not deducted: warning, not clean.
+        f = self.run_csv("qty,price,discount,Total\n2,50,10,100\n")
+        self.assertTrue(any(x.severity == "warning" for x in f), f)
+
+    def test_non_amount_columns_not_totalled(self):
+        f = self.run_csv("item,avg price,tax_rate,amount\n"
+                         "a,30,0.05,10\nb,34,0.05,20\n"
+                         "Total,32,0.05,30\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("id,year,amount\n1001,2024,10\n"
+                         "1002,2024,20\nTotal,4048,999\n")
+        got = codes(f)
+        self.assertNotIn(("total-mismatch", "A4"), got)
+        self.assertNotIn(("total-mismatch", "B4"), got)
+        self.assertIn(("total-mismatch", "C4"), got)
+
+    def test_pipe_and_note_semicolon_delimiters(self):
+        f = self.run_csv("item|qty\na|10\nb|5\nTotal|99\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        f = self.run_csv("item,note,amount\na,hello;world,10\n"
+                         "b,foo;bar,20\nTotal,,999\n")
+        self.assertIn(("total-mismatch", "C4"), codes(f))
+
+    def test_summary_block_and_single_item(self):
+        f = self.run_csv("item,amount\nSubtotal,100\nTax,5\nTotal,999\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        f = self.run_csv("item,amount\na,10\nTotal,999\n")
+        self.assertIn(("total-mismatch", "B3"), codes(f))
+
+    def test_mixed_currency_warns_not_clean(self):
+        f = self.run_csv("item,amount\na,$100\nb,€100\nTotal,$200\n")
+        self.assertIn("mixed-currency", {c for c, _ in codes(f)})
+
+    def test_rounding_tolerance_and_thousands_label(self):
+        f = self.run_csv("item,amount\na,33.33\nb,33.33\nc,33.33\n"
+                         "Total,100.01\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("item,amount\na,10000\nb,20000\n"
+                         "Total (000s),30\n")
+        self.assertEqual(f, [])
+
+    def test_fractions_and_identifiers(self):
+        self.assertEqual(cs.parse_number("1/2"), 0.5)
+        self.assertEqual(cs.parse_number("1 1/2"), 1.5)
+        self.assertIsNone(cs.parse_number("1_200"))
+        self.assertEqual(cs.parse_number("１２００"), 1200.0)

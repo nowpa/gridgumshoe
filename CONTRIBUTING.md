@@ -1,4 +1,3 @@
-
 # Contributing to GridGumshoe
 
 Thanks for helping catch lying spreadsheets. Small, sharp changes
