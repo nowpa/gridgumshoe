@@ -110,6 +110,23 @@ and does NOT cover any later commit; the freeze commit
 needs its own entry): each pre-tag rehearsal records
 date (Asia/Taipei), commit SHA, CI run URL, fresh-clone
 result, zip allowlist and gitleaks version/command here.
+- 2026-12-26 (Asia/Taipei), commit b9a2f67: CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51853066656
+  on exact commit b9a2f67af768bedb2f56ff23c4a07ebef6f2bff8:
+  completed success, 9/9. Fresh clone: skill-copy cmp
+  identical (sha256 c57b9597268118576a76185a6f9740b1b85d8a00bab664b8aa5f0ff2f89e5e21),
+  demo messy exit 1 / clean exit 0 (20 checks), release
+  zip exactly the 19-file allowlist, precommit mode
+  100755, identities noreply-only (Dependabot bot
+  exemption as below). Local suite 200 tests OK
+  (103.6s). Gitleaks NOT re-run for this commit (binary
+  unavailable in this session; last full-history scan
+  8.30.1 on 5f11c66) — freeze commit must re-run it.
+  Covers b9a2f67 only. (ef40dd7 CI 51851580415 and
+  b7a6a8e CI 51852608467 each completed success 9/9 on
+  their exact commits; fresh-clone cmp/demo/zip-19
+  verified on b7a6a8e.) No publish date assigned:
+  still private, no tag/Release.
 - 2026-12-26 (Asia/Taipei), commit 5f11c66: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51846533480
   on exact commit 5f11c664555b4e1197d30d15b82f8521912064c9:
@@ -239,7 +256,9 @@ result, zip allowlist and gitleaks version/command here.
       1 warning) and clean exit 0 verbatim from README,
       skill-copy `cmp`, release-zip listing contains no
       QUEUE.md/tests/.github/docs.
-- [ ] History scan: `gitleaks git --log-opts="--all" .`
+- [ ] History scan: `gitleaks git --redact --log-opts="--all" .`
+      (the one canonical command; ledger entries record it
+      verbatim)
       (record tool version, command, date Asia/Taipei and
       result here; no findings expected) plus
       `git log --format='%ae %ce' | sort -u` noreply-only.
@@ -332,6 +351,11 @@ result, zip allowlist and gitleaks version/command here.
       draft-first and idempotent for re-runs).
 - [ ] Upload social preview PNG; confirm Discussions/Wiki/
       Projects remain off.
+- [ ] Profile pin (ask nowpa first): after the Release is
+      verified, remind nowpa to pin GridGumshoe as the 5th
+      profile pin manually (API cannot pin), then verify
+      via GraphQL; never push profile changes without
+      nowpa's go-ahead.
 - [ ] Empty-window handling: between going public and
       tagging, the repo has no release and the homepage
       link is empty. Keep the window short (same sitting),
