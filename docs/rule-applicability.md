@@ -3,7 +3,14 @@
 The maintainer's release rulebook has 156 rules. This file
 records, for GridGumshoe, which apply now, which apply later,
 and which do not apply — with reasons, so nothing is silently
-skipped or faked with empty documents. Reviewed 2026-12-25.
+skipped or faked with empty documents. Reviewed 2026-12-25, counting updated 2026-12-26.
+The 156 rules compose as: base rulebook 91, then additions
+of 40, 30, 8, 12 and 15, minus overlaps recorded by the
+maintainer (91+40+30+8+12+15 = 196 gross, 156 net after
+deduplication). This matrix groups them by applicability;
+it is not a per-rule numbered ledger, and no rule is
+claimed satisfied by grouping alone — each release gate
+item in QUEUE.md is the auditable evidence.
 
 ## Applies now (release gate)
 

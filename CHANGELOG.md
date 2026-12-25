@@ -44,7 +44,8 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   double-counted subtotals, volatile functions
   (`NOW`/`TODAY`/`RAND`), unread workbook parts (pivot cache,
   macros, dormant external links, drawings), missing-value
-  markers in numeric columns, and ragged CSV rows.
+  markers in numeric columns, ragged CSV rows, and CSV
+  formula injection (`formula-injection`).
 - Markdown/JSON reports, `--fail-on` severity gate, exit codes
   0/1/2 for CI, and a self-contained bundled agent skill
   (`skills/grid-gumshoe/`, checker included and kept identical

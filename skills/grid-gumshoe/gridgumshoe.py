@@ -74,7 +74,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|應付金額|實領薪資|金額合計|應付總計|"
     r"應付總金額|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價)"
+    r"銷售總額|收入總計|支出總計|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+revenue|net\s+pay|amount\s+payable|balance)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
@@ -93,7 +93,7 @@ TOTAL_LABEL = re.compile(
 # expense list 所得稅 is an expense that adds.
 _SUBTRACTIVE = re.compile(
     r"discount(?!ed)|withholding|income tax|deduction|deduct(?:ion|ed)?|"
-    r"rebate|(?<!travel )(?<!housing )(?<!meal )allowance|coupon|promo(?!tional)|chargeback|refund(?!able)|"
+    r"rebate|(?<!travel )(?<!housing )(?<!meal )(?<!transport )allowance|coupon|voucher|promo(?!tional)|chargeback|refund(?!able)|"
     r"returns?\b(?! rate| department| dept| policy)|"
     r"credit\b|less:|minus|"
     r"折扣|預扣|扣繳|扣款|減項|扣除|扣減|貸方|折讓|優惠券|優惠(?!價|价)|"
@@ -3028,7 +3028,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 f"spreadsheet may execute on open: ={formula[:80]}")
         if sheet.all_text and re.search(
                 r"^\s*(?:cmd|dde)\b|\|.*!|"
-                r"\bHYPERLINK\s*\(\s*\"[a-z][a-z0-9+.-]*://|"
+                r"\bHYPERLINK\s*\(|"
                 r"\bWEBSERVICE\s*\(",
                 formula, re.IGNORECASE):
             add("warning", "formula-injection", cell.ref,
@@ -3745,7 +3745,27 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     # it still claims to be this column's total.
                     # A SUM over another column, or a cross-sheet
                     # pull, is a different claim and is skipped.
-                    if bounds is None or re.search(
+                    if bounds is None:
+                        # =SUM(Short) where Short is a defined
+                        # name/table column over part of this
+                        # column: resolve it, do not escape.
+                        resolved = []
+                        for arg in re.findall(
+                                r"\b(?:SUM|SUBTOTAL)\s*\(\s*"
+                                r"([A-Za-z_][A-Za-z0-9_.]*"
+                                r"(?:\[[^\]]+\])?)",
+                                _scrub_strings(cell.formula),
+                                re.IGNORECASE):
+                            found = _arg_bounds(arg, sheet)
+                            if found is not None:
+                                resolved.append(found)
+                        if not resolved or any(
+                                c_lo != cell.col or c_hi != cell.col
+                                or r_hi >= r
+                                for _r_lo, r_hi, c_lo, c_hi
+                                in resolved):
+                            continue
+                    elif re.search(
                             r"\b(?:SUM|SUBTOTAL)\s*\(",
                             _scrub_strings(cell.formula),
                             re.IGNORECASE):
@@ -3937,7 +3957,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             r"\bsold\b|銷貨|出貨", row_label))
                     if is_pct and other.row not in total_rows \
                             and re.search(
-                                r"tax|vat|gst|pst|surcharge|discount|withholding|coupon|promo(?!tional)|shipping|service|tip|gratuity|稅|折扣|優惠|"
+                                r"tax|vat|gst|pst|surcharge|discount|withholding|coupon|voucher|promo(?!tional)|shipping|service|tip|gratuity|稅|折扣|優惠|"
                                 r"預扣|扣繳", row_label) and signed:
                         # Tax 5% / Discount 10% row in a summary
                         # block: a rate on the running subtotal,
@@ -4163,6 +4183,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         if isinstance(cell.value, str)
         and is_total_label(cell.value)})
     for c, header_row in header_total_cols:
+        if _DEADLINE is not None:
+            import time
+            if time.monotonic() > _DEADLINE:
+                raise ValueError(
+                    "checking exceeded the 55s time budget; "
+                    "refusing to report a partial clean")
         for cell in by_col.get(c, ()):
             if cell.row <= header_row or cell.is_date_format:
                 continue
@@ -4222,7 +4248,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 header = header_text.get(o.col, "")
                 if re.search(
                         r"discount(?!ed)|rebate|withholding|"
-                        r"deduction|allowance|coupon|promo(?!tional)|折扣|優惠|預扣|扣繳|"
+                        r"deduction|allowance|coupon|voucher|promo(?!tional)|折扣|優惠|預扣|扣繳|"
                         r"折讓", header):
                     rate_signs.append(-1)
                 elif re.search(

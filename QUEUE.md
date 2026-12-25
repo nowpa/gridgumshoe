@@ -67,8 +67,13 @@ gh run list --repo nowpa/gridgumshoe --limit 3      # CI 9/9
 
 Dry-run ledger: each pre-tag rehearsal records date
 (Asia/Taipei), commit SHA, CI run URL and fresh-clone
-result here. No rehearsal has been recorded yet; the
-first entry is made at freeze, before any tag.
+result here.
+- 2026-12-26 (Asia/Taipei), commit 75e4ed7: fresh clone,
+  demo messy exit 1 / clean exit 0 (20 checks), skill-copy
+  cmp identical, `git archive` listing contains no
+  QUEUE.md/tests/.github/docs. CI run 51814495524 on that
+  commit (9-job matrix; see run for conclusion). This is
+  a pre-freeze rehearsal, not the release dry-run.
 
 - [ ] Confirm queue position: coordinator assigns the date;
       no other project publishes that day.
