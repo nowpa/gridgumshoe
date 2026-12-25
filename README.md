@@ -187,11 +187,10 @@ Honest list, not fine print:
   branch is anchored). Prose that merely starts with those
   words (`Total items shipped…`, 小計畫， 應付金額說明） is not
   a label. Other label wordings may be missed — notably
-  `Closing balance` / 期末餘額 is a total label checked
-  against the rows above it (an opening balance row, when
-  present, composes; without one it can false-alarm), while
-  `Total days` is not a total label and a weighted-average
-  rate row is not verified.
+  `Closing balance` / 期末餘額 (which needs an opening
+  balance the checker cannot see, unlike bare `Balance`)
+  and `Total days` are not total labels, and a
+  weighted-average rate row is not verified.
 - A row-total header (`Total`, `Total Amount USD`, …) must
   be a header-shaped row (at least two text labels); stacked
   tables repeat headers and each governs only its segment.
