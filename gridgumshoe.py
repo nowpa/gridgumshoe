@@ -38,13 +38,20 @@ ERROR_TOKENS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!",
 # colon) so prose like "Total items shipped yesterday" in a
 # notes column is not mistaken for a total row.
 TOTAL_LABEL = re.compile(
-    r"^(?:(?:grand\s+)?(?:sub)?totals?|amount\s+total|sum)"
-    r"(?:\s+(?:amount|sum|value|cost|price|due))?"
+    r"^(?:(?:grand|net|gross)[\s-]*)?(?:sub[\s-]*)?totals?"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable))?"
+    r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
+    r"|^(?:amount\s+total|sum)"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable))?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     # Chinese labels must be the whole label (optionally with
     # 金額/數/值, a parenthetical, or a colon): 小計畫 (a small
     # plan) and 合計方式說明 (how the total is computed) are prose.
-    r"|^(?:合計|總計|小計)(?:金額|數|值)?"
+    # 總金額/總額 and simplified 总计/总金额/合计/小计 are equally
+    # common in real exports.
+    r"|^(?:淨)?(?:合計|總計|小計|总计|合计|小计)(?:金額|金额|數|数|值)?"
+    r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
+    r"|^(?:總金額|总金额|總額|总额)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
 CELL_REF = re.compile(r"\$?([A-Z]{1,3})\$?(\d+)", re.IGNORECASE)
@@ -1004,7 +1011,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             add("error", "division-by-zero", cell.ref,
                 f"formula divides by literal zero: ={formula}")
         if re.search(r"\[(?:\d+|[^\]]*\.(?:xlsx|xlsm|xlsm|xls|csv|xlsb))\]"
-                     r"\s*'?[A-Za-z0-9_ ]*'?!",
+                     r"\s*'?[^'!]*'?!",
                      scrubbed, re.IGNORECASE):
             add("warning", "external-link", cell.ref,
                 f"formula reads another workbook: ={formula} — "
@@ -1059,7 +1066,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 # Warn only when a hidden row/column inside the
                 # range actually holds a number that counts; a
                 # hidden note row with only text changes nothing.
-                hidden = fn in ("SUM", "AVERAGE") and any(
+                # COUNT/MIN/MAX are just as affected by hidden
+                # values as SUM/AVERAGE.
+                hidden = any(
                     r_lo <= o.row <= r_hi and c_lo <= o.col <= c_hi
                     for o in hidden_numeric)
                 if hidden:
@@ -1202,12 +1211,23 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     for r in sorted(total_rows):
         label = label_of(r)
         label_col = label.col if label else None
-        multiplier = 1000.0 if label and re.search(
+        label_multiplier = 1000.0 if label and re.search(
             r"000s|千元|仟元", label.value) else 1.0
+        is_subtotal = bool(label and re.search(
+            r"sub[\s-]*total|小計|小计", label.value, re.IGNORECASE))
         for cell in by_row[r]:
             if cell.number is None or cell.formula \
                     or cell.col in non_amount_cols:
                 continue
+            # "amount (000s)" in the column header plus
+            # "Total (000s)" means the data is already in
+            # thousands; scaling again manufactures a mismatch
+            # whose message contradicts itself.
+            multiplier = label_multiplier
+            if multiplier != 1.0 and re.search(
+                    r"000s|千元|仟元",
+                    header_text.get(cell.col, "")):
+                multiplier = 1.0
             target = cell.number * multiplier
             columns = [cell.col]
             if label_col is not None and label_col != cell.col:
@@ -1255,6 +1275,21 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                          if c.row == row and c.number is not None]
                 if len(parts) >= 2:
                     candidates.append(parts)
+                # Multi-section sheets: the second Subtotal sums
+                # only its own section (rows after the previous
+                # total row), not every number above it. Limited
+                # to subtotal labels so a grand Total that merely
+                # equals the last section still flags.
+                if is_subtotal:
+                    prev = max((row for row in total_rows if row < r),
+                               default=None)
+                    if prev is not None:
+                        segment = [o.number for o in by_col.get(col, ())
+                                   if prev < o.row < r
+                                   and o.number is not None
+                                   and o.row not in header_rows]
+                        if segment:
+                            candidates.append(segment)
                 # Total at the top: amounts below it.
                 if len(above_no_year) < 1:
                     below = [o.number for o in by_col.get(col, ())
@@ -1445,7 +1480,10 @@ def main(argv: list[str] | None = None) -> int:
             csv.Error, RuntimeError, UnicodeDecodeError) as exc:
         return _fail(args.file, args.format,
                      f"cannot read {args.file}: {exc}")
-    if not any(sheet.cells for sheet in sheets):
+    if not any(cell.formula or cell.number is not None
+               or (isinstance(cell.value, str)
+                   and cell.value.strip())
+               for sheet in sheets for cell in sheet.cells.values()):
         # Nothing was checked, so "no problems found" would be a
         # false green -- exactly what this tool exists to prevent.
         return _fail(args.file, args.format,

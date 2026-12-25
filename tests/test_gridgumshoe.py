@@ -984,3 +984,84 @@ class CheckerB12Tickets(unittest.TestCase):
         self.assertEqual(cs.parse_number("1 1/2"), 1.5)
         self.assertIsNone(cs.parse_number("1_200"))
         self.assertEqual(cs.parse_number("１２００"), 1200.0)
+
+
+class CheckerABRound20261225(unittest.TestCase):
+    """A/B read-only probes, 2026-12-25 evening round."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def test_multi_section_subtotals_are_clean(self):
+        f = self.run_csv(
+            "item,amount\nA,100\nB,200\nSubtotal,300\n"
+            "C,50\nD,50\nSubtotal,100\nTotal,400\n")
+        self.assertEqual(f, [])
+        # A wrong second subtotal still flags.
+        f = self.run_csv(
+            "item,amount\nA,100\nB,200\nSubtotal,300\n"
+            "C,50\nD,50\nSubtotal,999\nTotal,1299\n")
+        self.assertIn(("total-mismatch", "B7"), codes(f))
+        # A grand Total equal to only the last section flags.
+        f = self.run_csv(
+            "item,amount\nA,100\nB,200\nSubtotal,300\n"
+            "C,50\nD,50\nSubtotal,100\nTotal,100\n")
+        self.assertIn(("total-mismatch", "B8"), codes(f))
+
+    def test_thousands_unit_in_header_and_label(self):
+        f = self.run_csv("item,amount (000s)\nA,1\nB,2\n"
+                         "Total (000s),3\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("項目,金額（千元）\nA,1\nB,2\n合計（千元）,3\n")
+        self.assertEqual(f, [])
+        # Header in units, total plainly wrong: still flags.
+        f = self.run_csv("item,amount (000s)\nA,1\nB,2\n"
+                         "Total (000s),99\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_more_total_label_variants(self):
+        for label in ("Net Total", "Gross Total", "Sub-total",
+                      "Sub Total", "Grand-Total", "Total Payable",
+                      "總金額", "總額", "淨總計", "总计", "总金额"):
+            f = self.run_csv(f"item,amount\na,10\nb,20\n{label},999\n")
+            self.assertIn(("total-mismatch", "B4"), codes(f), label)
+        # Prose starting with those words is not a label.
+        f = self.run_csv("note,amount\nNet total items shipped,10\n"
+                         "b,20\nTotal,30\n")
+        self.assertEqual(f, [])
+
+    def test_external_link_unicode_sheet_names(self):
+        f = self.run_csv(
+            "a,b,c\n='[Book.xlsx]工作表1'!A1,"
+            "='[Book.xlsx]My-Sheet'!A1,='[Book.xlsx]Sheet.1'!A1\n")
+        got = codes(f)
+        for ref in ("A2", "B2", "C2"):
+            self.assertIn(("external-link", ref), got)
+
+    def test_whitespace_only_file_is_not_false_clean(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text("   \n  \n", encoding="utf-8")
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "gridgumshoe.py"), str(p)],
+                capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("no cells", r.stderr)
+
+    def test_hidden_rows_warn_for_count_min_max(self):
+        for fn, cached in (("COUNT", 2), ("MIN", 10), ("MAX", 999)):
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.xlsx"
+                make_xlsx(p, (
+                    '<worksheet><sheetData>'
+                    '<row r="1"><c r="A1"><v>10</v></c></row>'
+                    '<row r="2" hidden="1"><c r="A2"><v>999</v></c></row>'
+                    f'<row r="3"><c r="A3"><f>{fn}(A1:A2)</f>'
+                    f'<v>{cached}</v></c></row>'
+                    '</sheetData></worksheet>'))
+                f = cs.check(cs.load(p))
+                self.assertIn(("hidden-in-aggregate", "A3"),
+                              codes(f), fn)

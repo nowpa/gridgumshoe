@@ -78,6 +78,16 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   and NUL bytes all exit 2 instead of reporting clean; `.xlsx`
   cells without an `r` attribute and lowercase references are
   read by position instead of skipped.
+- Pre-release probe round (2026-12-25): multi-section sheets no
+  longer false-alarm on the second `Subtotal`; a thousands unit
+  stated in both the column header and the total label
+  (`amount (000s)` + `Total (000s)`, 金額（千元）+ 合計（千元）)
+  is not applied twice; `Net`/`Gross Total`, `Sub-total`,
+  `Total Payable`, 總金額／總額／淨總計 and simplified-Chinese
+  labels are recognised; external links with Chinese, hyphenated,
+  or dotted sheet names are caught; hidden rows inside
+  `COUNT`/`MIN`/`MAX` warn like `SUM`/`AVERAGE`; a
+  whitespace-only file exits 2 like an empty one.
 - Reports are written as UTF-8 even on a Windows console
   defaulting to cp1252; piping into `head` does not end in a
   BrokenPipe traceback; `--format json` errors are parseable JSON

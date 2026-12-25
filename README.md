@@ -135,18 +135,21 @@ Honest list, not fine print:
 - Only `.csv` and `.xlsx`/`.xlsm` are read. No `.xls`, no Google
   Sheets import yet.
 - Recognised total labels include `Total`, `Totals`, `Total:`,
-  `Total Amount`/`Sum`/`Value`/`Cost`/`Price`/`Due`, `Grand Total`,
-  `Grand Totals`, `Grand Total ($)`, `Amount Total`, `Subtotal`,
-  `Subtotals`, `Sum`, and 總計／合計／小計 (optionally with
-  金額／數／值， a parenthetical, or a colon). Prose that merely
+  `Total Amount`/`Sum`/`Value`/`Cost`/`Price`/`Due`/`Payable`,
+  `Grand`/`Net`/`Gross Total`, `Amount Total`, `Subtotal`,
+  `Sub-total`, `Sum`, 總計／合計／小計／淨總計／總金額／總額 and
+  simplified 总计／合计／小计／总金额 (optionally with 金額／數／值，
+  a parenthetical, or a colon). Prose that merely
   starts with those words (`Total items shipped…`, 小計畫） is not
   a label. Other label wordings may be missed.
 - Labelled-total checking sums *all* numbers above a Total row in
   that column (a text-bearing first row is treated as a header, so
   year headings are not totalled; a row total that is the product
-  of two numbers to its left, qty × price, is accepted).
-  Multi-section sheets with several subtotals in one column can
-  still produce false positives.
+  of two numbers to its left, qty × price, is accepted). On
+  multi-section sheets each `Subtotal` is checked against its own
+  section and the grand `Total` against the subtotals; sections
+  separated only by blank rows or headings, with no subtotal row,
+  can still produce false positives.
 - Only a formula that *is* a plain `SUM`/`AVERAGE`/`COUNT`/`MIN`/
   `MAX` (or a plain additive formula such as `=B2+B3`) over
   resolvable same-sheet references — plain ranges, defined names,
@@ -155,8 +158,11 @@ Honest list, not fine print:
   errors and magic numbers but not recomputed, and a name/table/
   spill reference that cannot be resolved earns an
   `unresolved-reference` warning instead of a silent pass.
-  There is no formula-pattern analysis (inconsistent formulas,
-  ranges stopping one row short) and no workbook diff.
+  Other functions (`SUMIF`/`SUMIFS`, `PRODUCT`, …) and a Total
+  row whose own formula sums too short a range are not
+  re-evaluated, so a stale cached value there can still check
+  clean. There is no formula-pattern analysis (inconsistent
+  formulas, ranges stopping one row short) and no workbook diff.
 - Circular references are caught when a formula directly includes
   its own cell; longer cycles (`A1` → `B1` → `A1`), including
   cycles routed through other sheets, are not traced.
@@ -180,7 +186,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 88 tests
+python3 -m unittest discover -s tests   # 94 tests
 ```
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)
