@@ -123,7 +123,7 @@ Honest list, not fine print:
   formulas, ranges stopping one row short) and no workbook diff.
 - Circular references are caught when a formula directly includes
   its own cell; longer cycles (`A1` → `B1` → `A1`) and
-  sheet-qualified self-references are not traced.
+  self-references qualified with another sheet's name are not traced.
 - `.xlsm` macros are ignored (never executed).
 - CSV input is decoded as UTF-8, UTF-16/32 with a BOM (Excel
   "Unicode Text"), or Big5/CP950 (what Excel on Traditional-Chinese
@@ -142,7 +142,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 48 tests
+python3 -m unittest discover -s tests   # 50 tests
 ```
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).

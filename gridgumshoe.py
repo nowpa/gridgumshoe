@@ -517,7 +517,9 @@ def _aggregate(fn: str, numbers: list[float]) -> float | None:
     if fn == "COUNT":
         return float(len(numbers))
     if not numbers:
-        return None
+        # Excel: SUM/MIN/MAX over no numbers is 0 (a cached 999 is
+        # stale), AVERAGE over no numbers is #DIV/0!, not a number.
+        return 0.0 if fn in ("SUM", "MIN", "MAX") else None
     if fn == "SUM":
         return sum(numbers)
     if fn == "AVERAGE":
@@ -600,13 +602,20 @@ def _split_args(args_text: str) -> list[str]:
     return [a.strip() for a in args]
 
 
-def _arg_bounds(arg: str):
+def _arg_bounds(arg: str, sheet_name: str = ""):
     """Bounds for one aggregate argument, or None if not a plain
     same-sheet reference (cross-sheet and computed arguments are
-    not re-evaluated rather than guessed at)."""
+    not re-evaluated rather than guessed at). A qualifier naming
+    this very sheet (SUM(Data!A1:A2) on Data) is same-sheet."""
     match = _ARG_REF.match(arg)
-    if not match or match.group(1):
+    if not match:
         return None
+    qualifier = match.group(1)
+    if qualifier:
+        name = qualifier[1:-1].replace("''", "'") \
+            if qualifier.startswith("'") else qualifier
+        if name.casefold() != sheet_name.casefold():
+            return None
     ref = _REF_TOKEN.fullmatch(match.group(2))
     return _ref_bounds(ref) if ref else None
 
@@ -682,10 +691,14 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 f"formula reads another workbook: ={formula} — "
                 "the value depends on a file that may not travel "
                 "with this one")
+        own = re.sub(
+            r"(?:'" + re.escape(sheet.name.replace("'", "''")) +
+            r"'|" + re.escape(sheet.name) + r")!",
+            "", scrubbed, flags=re.IGNORECASE)
         circular = any(
             r_lo <= cell.row <= r_hi and c_lo <= cell.col <= c_hi
             for r_lo, r_hi, c_lo, c_hi in
-            (_ref_bounds(m) for m in _REF_TOKEN.finditer(scrubbed)))
+            (_ref_bounds(m) for m in _REF_TOKEN.finditer(own)))
         if circular:
             add("error", "circular-reference", cell.ref,
                 f"formula refers to its own cell: ={formula}")
@@ -701,7 +714,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             evaluable = True
             literal_numbers = []
             for arg in _split_args(args_text):
-                bounds = _arg_bounds(arg)
+                bounds = _arg_bounds(arg, sheet.name)
                 if bounds is not None:
                     arg_bounds.append((arg, bounds))
                 elif parse_number(arg) is not None:

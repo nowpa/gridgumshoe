@@ -507,3 +507,36 @@ class WindowsConsole(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("No problems found", r.stdout)
+
+
+class EmptyAndQualified(unittest.TestCase):
+    def run_xlsx(self, sheet_xml):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet_xml)
+            return cs.check(cs.load(p))
+
+    def test_empty_aggregate_semantics_match_excel(self):
+        xml = ('<worksheet><sheetData><row r="3">'
+               '<c r="B3"><f>SUM(A1:A2)</f><v>999</v></c>'
+               '<c r="C3"><f>MIN(A1:A2)</f><v>999</v></c>'
+               '<c r="D3"><f>AVERAGE(A1:A2)</f><v>999</v></c>'
+               '</row></sheetData></worksheet>')
+        got = codes(self.run_xlsx(xml))
+        self.assertIn(("stale-or-wrong-total", "B3"), got)
+        self.assertIn(("stale-or-wrong-total", "C3"), got)
+        # AVERAGE of nothing is #DIV/0! in Excel, not a number to
+        # compare against, so it is skipped rather than guessed.
+        self.assertNotIn(("stale-or-wrong-total", "D3"), got)
+
+    def test_same_sheet_qualifier_is_evaluated(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c></row>'
+               '<row r="3"><c r="B3"><f>SUM(Data!A1:A2)</f>'
+               '<v>999</v></c></row>'
+               '<row r="4"><c r="A4"><f>Data!A4+1</f><v>1</v></c></row>'
+               '</sheetData></worksheet>')
+        got = codes(self.run_xlsx(xml))
+        self.assertIn(("stale-or-wrong-total", "B3"), got)
+        self.assertIn(("circular-reference", "A4"), got)
