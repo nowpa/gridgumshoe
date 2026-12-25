@@ -468,9 +468,15 @@ def _sheet_tables(zf, names, sheet_part):
 
 def load_xlsx(path: Path) -> list[Sheet]:
     try:
-        zf = zipfile.ZipFile(path)
+        # Closed explicitly: on Windows an open zip locks the file
+        # and callers cannot delete or replace it afterwards.
+        with zipfile.ZipFile(path) as zf:
+            return _load_xlsx(zf, path)
     except zipfile.BadZipFile as exc:
         raise ValueError(f"not a valid .xlsx file: {path}") from exc
+
+
+def _load_xlsx(zf, path: Path) -> list[Sheet]:
     names = set(zf.namelist())
 
     shared: list[str] = []
