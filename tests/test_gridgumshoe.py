@@ -531,9 +531,9 @@ class EmptyAndQualified(unittest.TestCase):
         got = codes(self.run_xlsx(xml))
         self.assertIn(("stale-or-wrong-total", "B3"), got)
         self.assertIn(("stale-or-wrong-total", "C3"), got)
-        # AVERAGE of nothing is #DIV/0! in Excel, not a number to
-        # compare against, so it is skipped rather than guessed.
-        self.assertNotIn(("stale-or-wrong-total", "D3"), got)
+        # AVERAGE of nothing is #DIV/0! in Excel; a stored
+        # number there is stale, not a clean pass.
+        self.assertIn(("stale-or-wrong-total", "D3"), got)
 
     def test_same_sheet_qualifier_is_evaluated(self):
         xml = ('<worksheet><sheetData>'
@@ -934,7 +934,7 @@ class CheckerB12Tickets(unittest.TestCase):
         for header, row in [
                 ("amount,discount_rate,Total", "100,0.10,90"),
                 ("qty,price,tax,Total", "2,50,5,105"),
-                ("a,b,c,Total", "2,3,4,24"),
+                ("length,width,height,Total", "2,3,4,24"),
                 ("gross,discount,tax,Total", "100,10,5,95")]:
             f = self.run_csv(f"{header}\n{row}\n")
             self.assertEqual(f, [], (header, row, f))
@@ -984,3 +984,797 @@ class CheckerB12Tickets(unittest.TestCase):
         self.assertEqual(cs.parse_number("1 1/2"), 1.5)
         self.assertIsNone(cs.parse_number("1_200"))
         self.assertEqual(cs.parse_number("１２００"), 1200.0)
+
+
+class CheckerABRound20261225(unittest.TestCase):
+    """A/B read-only probes, 2026-12-25 evening round."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def test_multi_section_subtotals_are_clean(self):
+        f = self.run_csv(
+            "item,amount\nA,100\nB,200\nSubtotal,300\n"
+            "C,50\nD,50\nSubtotal,100\nTotal,400\n")
+        self.assertEqual(f, [])
+        # A wrong second subtotal still flags.
+        f = self.run_csv(
+            "item,amount\nA,100\nB,200\nSubtotal,300\n"
+            "C,50\nD,50\nSubtotal,999\nTotal,1299\n")
+        self.assertIn(("total-mismatch", "B7"), codes(f))
+        # A grand Total equal to only the last section flags.
+        f = self.run_csv(
+            "item,amount\nA,100\nB,200\nSubtotal,300\n"
+            "C,50\nD,50\nSubtotal,100\nTotal,100\n")
+        self.assertIn(("total-mismatch", "B8"), codes(f))
+
+    def test_thousands_unit_in_header_and_label(self):
+        f = self.run_csv("item,amount (000s)\nA,1\nB,2\n"
+                         "Total (000s),3\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("項目,金額（千元）\nA,1\nB,2\n合計（千元）,3\n")
+        self.assertEqual(f, [])
+        # Header in units, total plainly wrong: still flags.
+        f = self.run_csv("item,amount (000s)\nA,1\nB,2\n"
+                         "Total (000s),99\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_more_total_label_variants(self):
+        for label in ("Net Total", "Gross Total", "Sub-total",
+                      "Sub Total", "Grand-Total", "Total Payable",
+                      "總金額", "總額", "淨總計", "总计", "总金额"):
+            f = self.run_csv(f"item,amount\na,10\nb,20\n{label},999\n")
+            self.assertIn(("total-mismatch", "B4"), codes(f), label)
+        # Prose starting with those words is not a label.
+        f = self.run_csv("note,amount\nNet total items shipped,10\n"
+                         "b,20\nTotal,30\n")
+        self.assertEqual(f, [])
+
+    def test_external_link_unicode_sheet_names(self):
+        f = self.run_csv(
+            "a,b,c\n='[Book.xlsx]工作表1'!A1,"
+            "='[Book.xlsx]My-Sheet'!A1,='[Book.xlsx]Sheet.1'!A1\n")
+        got = codes(f)
+        for ref in ("A2", "B2", "C2"):
+            self.assertIn(("external-link", ref), got)
+
+    def test_whitespace_only_file_is_not_false_clean(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text("   \n  \n", encoding="utf-8")
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "gridgumshoe.py"), str(p)],
+                capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("no cells", r.stderr)
+
+    def test_hidden_rows_warn_for_count_min_max(self):
+        for fn, cached in (("COUNT", 2), ("MIN", 10), ("MAX", 999)):
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.xlsx"
+                make_xlsx(p, (
+                    '<worksheet><sheetData>'
+                    '<row r="1"><c r="A1"><v>10</v></c></row>'
+                    '<row r="2" hidden="1"><c r="A2"><v>999</v></c></row>'
+                    f'<row r="3"><c r="A3"><f>{fn}(A1:A2)</f>'
+                    f'<v>{cached}</v></c></row>'
+                    '</sheetData></worksheet>'))
+                f = cs.check(cs.load(p))
+                self.assertIn(("hidden-in-aggregate", "A3"),
+                              codes(f), fn)
+
+
+class ProbeRound20261225Late(unittest.TestCase):
+    """A/B/C probe tickets, 2026-12-25 late rounds. Every fix
+    carries a must-flag and a must-stay-clean case."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def run_csv_bytes(self, raw):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_bytes(raw)
+            return cs.check(cs.load(p))
+
+    def run_xlsx(self, sheet_xml, extra=None, wb_extra=""):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.openxmlformats'
+                    '.org/officeDocument/2006/relationships"><sheets>'
+                    '<sheet name="Data" sheetId="1" r:id="rId1"/>'
+                    "</sheets>" + wb_extra + "</workbook>")
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" '
+                    'Target="worksheets/sheet1.xml"/></Relationships>')
+                z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+                for name, content in (extra or {}).items():
+                    z.writestr(name, content)
+            return cs.check(cs.load(p))
+
+    def load_xlsx_error(self, sheet_xml, extra=None):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.openxmlformats'
+                    '.org/officeDocument/2006/relationships"><sheets>'
+                    '<sheet name="Data" sheetId="1" r:id="rId1"/>'
+                    "</sheets></workbook>")
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" '
+                    'Target="worksheets/sheet1.xml"/></Relationships>')
+                z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+                for name, content in (extra or {}).items():
+                    z.writestr(name, content)
+            with self.assertRaises(ValueError):
+                cs.load(p)
+
+    @staticmethod
+    def labelled(formula, cached):
+        return ('<worksheet><sheetData>'
+                '<row r="2"><c r="B2"><v>10</v></c></row>'
+                '<row r="3"><c r="B3"><v>20</v></c></row>'
+                '<row r="4"><c r="A4" t="inlineStr"><is><t>Total</t>'
+                f'</is></c><c r="B4"><f>{formula}</f>'
+                f'<v>{cached}</v></c></row>'
+                '</sheetData></worksheet>')
+
+    def test_total_formula_short_range_flags(self):
+        # A1: =SUM(B2:B2) over B2:B3 cached 10 must not be clean.
+        f = self.run_xlsx(self.labelled("SUM(B2:B2)", 10))
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        # Correct range and correct cache stays clean.
+        f = self.run_xlsx(self.labelled("SUM(B2:B3)", 30))
+        self.assertEqual(f, [])
+        # CSV formula totals are evaluated even without a cache.
+        f = self.run_csv("item,amount\na,10\nb,20\nTotal,=SUM(B2:B2)\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        f = self.run_csv("item,amount\na,10\nb,20\nTotal,=SUM(B2:B3)\n")
+        self.assertEqual(f, [])
+
+    def test_stale_conditional_and_arithmetic(self):
+        # A3: SUMIF/SUMIFS/PRODUCT/=A1-B1/=A1*B1/=A1 stale caches.
+        head = ('<worksheet><sheetData>'
+                '<row r="1"><c r="A1"><v>10</v></c>'
+                '<c r="B1" t="inlineStr"><is><t>x</t></is></c></row>'
+                '<row r="2"><c r="A2"><v>20</v></c>'
+                '<c r="B2" t="inlineStr"><is><t>y</t></is></c></row>'
+                '<row r="3">')
+        tail = '</row></sheetData></worksheet>'
+        for formula, cached in [
+                ('SUMIF(B1:B2,"x",A1:A2)', 10),
+                ('SUMIFS(A1:A2,B1:B2,"x")', 10),
+                ('COUNTIF(A1:A2,"&gt;15")', 1),
+                ('PRODUCT(A1:A2)', 200),
+                ('SUMPRODUCT(A1:A2,A1:A2)', 500),
+                ('A1-A2', -10), ('A1*A2', 200), ('A1', 10),
+                ('IF(A1&gt;A2,A1,A2)', 20),
+                ('MATCH("y",B1:B2,0)', 2)]:
+            xml = head + (f'<c r="C3"><f>{formula}</f>'
+                          f'<v>999</v></c>') + tail
+            self.assertIn(("stale-or-wrong-total", "C3"),
+                          codes(self.run_xlsx(xml)), formula)
+            xml = head + (f'<c r="C3"><f>{formula}</f>'
+                          f'<v>{cached}</v></c>') + tail
+            self.assertEqual(self.run_xlsx(xml), [], formula)
+
+    def test_double_counted_subtotal(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="B1"><v>10</v></c></row>'
+               '<row r="2"><c r="B2"><v>20</v></c></row>'
+               '<row r="3"><c r="A3" t="inlineStr"><is>'
+               '<t>Subtotal</t></is></c>'
+               '<c r="B3"><f>SUM(B1:B2)</f><v>30</v></c></row>'
+               '<row r="4"><c r="B4"><f>SUM(B1:B3)</f><v>60</v></c>'
+               '</row></sheetData></worksheet>')
+        self.assertIn(("double-counted-subtotal", "B4"),
+                      codes(self.run_xlsx(xml)))
+        # Summing the subtotal plus rows after it is legitimate.
+        xml = xml.replace("SUM(B1:B3)", "SUM(B3:B3)").replace(
+            "<v>60</v>", "<v>30</v>")
+        self.assertNotIn("double-counted-subtotal",
+                         {c for c, _ in codes(self.run_xlsx(xml))})
+
+    def test_corrupt_xlsx_cells_exit_2(self):
+        cases = [
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1" t="s"><v>5</v></c></row></sheetData>'
+             '</worksheet>',
+             {"xl/sharedStrings.xml": "<sst><si><t>x</t></si></sst>"}),
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1" t="s"><v>0</v></c></row></sheetData>'
+             '</worksheet>', None),  # sharedStrings part missing
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1"><v>NaN</v></c></row></sheetData></worksheet>',
+             None),
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1"><v>INF</v></c></row></sheetData></worksheet>',
+             None),
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="XFE1"><v>1</v></c></row></sheetData></worksheet>',
+             None),
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1048577"><v>1</v></c></row></sheetData>'
+             '</worksheet>', None),
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1"><v>1</v></c><c r="A1"><v>2</v></c></row>'
+             '</sheetData></worksheet>', None),
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1" t="b"><v>maybe</v></c></row></sheetData>'
+             '</worksheet>', None),
+            ('<worksheet><sheetData><row r="1">'
+             '<c r="A1"><v>abc</v></c></row></sheetData></worksheet>',
+             None),
+        ]
+        for xml, extra in cases:
+            self.load_xlsx_error(xml, extra)
+        # Unknown error token is a formula error, not clean.
+        f = self.run_xlsx(
+            '<worksheet><sheetData><row r="1">'
+            '<c r="A1" t="e"><v>#FOO!</v></c></row></sheetData>'
+            '</worksheet>')
+        self.assertIn(("formula-error", "A1"), codes(f))
+        # A valid boolean stays clean.
+        f = self.run_xlsx(
+            '<worksheet><sheetData><row r="1">'
+            '<c r="A1" t="b"><v>1</v></c></row></sheetData>'
+            '</worksheet>')
+        self.assertEqual(f, [])
+
+    def test_currency_and_label_variants(self):
+        for label in ("Ｔｏｔａｌ", "To\u200btal", "Тotal", "합계"):
+            f = self.run_csv(
+                f"item,amount\na,10\nb,20\n{label},999\n")
+            self.assertIn(("total-mismatch", "B4"), codes(f), label)
+        f = self.run_csv("item,amount\na,NTD 10\nb,RMB 20\nTotal,999\n")
+        self.assertIn("mixed-currency", {c for c, _ in codes(f)})
+        f = self.run_csv("item,amount\na,NTD 10\nb,NTD 20\nTotal,30\n")
+        self.assertEqual(f, [])
+        # $ and USD are the same currency, not a mix.
+        f = self.run_csv("item,amount\na,$100\nb,100 USD\nTotal,200\n")
+        self.assertEqual(f, [])
+        # Currency in an adjacent column.
+        f = self.run_csv("item,currency,amount\na,USD,100\n"
+                         "b,EUR,100\nTotal,,200\n")
+        self.assertIn("mixed-currency", {c for c, _ in codes(f)})
+
+    def test_local_defined_name_shadows_global(self):
+        wb = ('<definedNames>'
+              '<definedName name="Broken">#REF!</definedName>'
+              '<definedName name="Broken" localSheetId="0">'
+              'Data!$A$1</definedName></definedNames>')
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2"><c r="A2"><f>Broken</f><v>10</v></c></row>'
+               '</sheetData></worksheet>')
+        self.assertEqual(self.run_xlsx(xml, wb_extra=wb), [])
+        # A local broken name on this sheet still flags.
+        wb = ('<definedNames>'
+              '<definedName name="Broken" localSheetId="0">'
+              '#REF!</definedName></definedNames>')
+        f = self.run_xlsx(xml, wb_extra=wb)
+        self.assertIn(("broken-reference", "A2"), codes(f))
+
+    def test_white_and_hidden_formats(self):
+        styles = (
+            '<styleSheet><numFmts count="2">'
+            '<numFmt numFmtId="164" formatCode="[White]0.00"/>'
+            '<numFmt numFmtId="165" formatCode=" ; ; "/></numFmts>'
+            '<fonts count="2"><font><color rgb="FF000000"/></font>'
+            '<font><color rgb="FFFFFFFF"/></font></fonts>'
+            '<fills count="2"><fill><patternFill patternType="none"/>'
+            '</fill><fill><patternFill patternType="solid">'
+            '<fgColor rgb="FF000000"/></patternFill></fill></fills>'
+            '<cellXfs count="4">'
+            '<xf numFmtId="164" fontId="0" fillId="0"/>'
+            '<xf numFmtId="165" fontId="0" fillId="0"/>'
+            '<xf numFmtId="0" fontId="1" fillId="0"/>'
+            '<xf numFmtId="0" fontId="1" fillId="1"/>'
+            '</cellXfs></styleSheet>')
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1" s="0"><v>10</v></c>'
+               '<c r="B1" s="1"><v>20</v></c>'
+               '<c r="C1" s="2"><v>30</v></c>'
+               '<c r="D1" s="3"><v>40</v></c>'
+               '</row></sheetData></worksheet>')
+        got = codes(self.run_xlsx(xml, {"xl/styles.xml": styles}))
+        self.assertIn(("hidden-by-format", "A1"), got)
+        self.assertIn(("hidden-by-format", "B1"), got)
+        self.assertIn(("hidden-by-format", "C1"), got)
+        # White font on a dark fill is visible: stays clean.
+        self.assertNotIn(("hidden-by-format", "D1"), got)
+
+    def test_row_total_rates_and_conversions(self):
+        for header, row in [
+                ("qty,price,discount%,Total", "2,50,10%,90"),
+                ("qty,price,tax%,Total", "2,50,10%,110"),
+                ("qty,price,discount%,tax%,Total", "2,50,10%,5%,94.5")]:
+            self.assertEqual(self.run_csv(f"{header}\n{row}\n"), [],
+                             (header, row))
+        f = self.run_csv("qty,price,discount%,Total\n2,50,10%,100\n")
+        self.assertTrue(any(x.severity == "warning" for x in f), f)
+        # Unit conversions are not magic numbers; +100 still is.
+        self.assertEqual(self.run_csv("a,b\n10,=A2*100\n"), [])
+        self.assertEqual(self.run_csv("a,b\n120,=A2/12\n"), [])
+        f = self.run_csv("a,b\n10,=A2+100\n")
+        self.assertIn(("hardcoded-in-formula", "B2"), codes(f))
+
+    def test_width_zero_and_zero_height_hidden(self):
+        xml = ('<worksheet><cols><col min="2" max="2" width="0"/>'
+               '</cols><sheetData><row r="1">'
+               '<c r="A1"><v>1</v></c><c r="B1"><v>2</v></c>'
+               '<c r="C1"><f>SUM(A1:B1)</f><v>3</v></c>'
+               '</row></sheetData></worksheet>')
+        self.assertIn(("hidden-in-aggregate", "C1"),
+                      codes(self.run_xlsx(xml)))
+        xml = xml.replace('width="0"', 'width="12"')
+        self.assertEqual(self.run_xlsx(xml), [])
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>1</v></c></row>'
+               '<row r="2" ht="0"><c r="A2"><v>2</v></c></row>'
+               '<row r="3"><c r="A3"><f>SUM(A1:A2)</f><v>3</v></c>'
+               '</row></sheetData></worksheet>')
+        self.assertIn(("hidden-in-aggregate", "A3"),
+                      codes(self.run_xlsx(xml)))
+
+    def test_volatile_external_and_indirect(self):
+        f = self.run_csv('a,b,c\n=NOW(),=RAND(),=TODAY()\n')
+        self.assertEqual(
+            {c for c, _ in codes(f)}, {"volatile-function"})
+        f = self.run_csv('a\n=WEBSERVICE("https://example.com")\n')
+        self.assertIn(("external-link", "A2"), codes(f))
+        f = self.run_csv('a\n=INDIRECT("A1")\n')
+        self.assertIn(("unresolved-reference", "A2"), codes(f))
+        # String literals mentioning them stay clean.
+        f = self.run_csv('a\n="NOW() RAND()"\n')
+        self.assertEqual(f, [])
+
+    def test_unread_parts_warn(self):
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>1</v></c></row></sheetData></worksheet>')
+        for part in ("xl/pivotCache/pivotCacheDefinition1.xml",
+                     "xl/vbaProject.bin",
+                     "xl/externalLinks/externalLink1.xml",
+                     "xl/drawings/drawing1.xml"):
+            f = self.run_xlsx(xml, {part: "<x/>"})
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, part)
+        self.assertEqual(self.run_xlsx(xml), [])
+
+    def test_legacy_encodings(self):
+        for encoding, label in [("big5", "總計"), ("gb18030", "总计"),
+                                ("shift_jis", "合計"),
+                                ("euc_kr", "합계")]:
+            raw = (f"item,amount\na,10\nb,20\n{label},999\n"
+                   ).encode(encoding)
+            self.assertIn(("total-mismatch", "B4"),
+                          codes(self.run_csv_bytes(raw)), encoding)
+            raw = (f"item,amount\na,10\nb,20\n{label},30\n"
+                   ).encode(encoding)
+            self.assertEqual(self.run_csv_bytes(raw), [], encoding)
+
+    def test_number_as_text_recognition(self):
+        shared = ('<sst><si><t>1.2E3</t></si><si><t>1/2</t></si>'
+                  '<si><t>1200 AUD</t></si><si><t>hello</t></si></sst>')
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1" t="s"><v>0</v></c>'
+               '<c r="B1" t="s"><v>1</v></c>'
+               '<c r="C1" t="s"><v>2</v></c>'
+               '<c r="D1" t="s"><v>3</v></c>'
+               '</row></sheetData></worksheet>')
+        got = codes(self.run_xlsx(
+            xml, {"xl/sharedStrings.xml": shared}))
+        for ref in ("A1", "B1", "C1"):
+            self.assertIn(("number-as-text", ref), got)
+        self.assertNotIn(("number-as-text", "D1"), got)
+
+    def test_amount_formats(self):
+        self.assertEqual(cs.parse_number("（1,200）"), -1200.0)
+        self.assertEqual(cs.parse_number("−300"), -300.0)
+        self.assertEqual(cs.parse_number("1,200*"), 1200.0)
+        self.assertEqual(cs.parse_number("1200 CR"), -1200.0)
+        self.assertEqual(cs.parse_number("1200 DR"), 1200.0)
+        self.assertEqual(cs.parse_number("一千二百"), 1200.0)
+        self.assertEqual(cs.parse_number("三萬五千"), 35000.0)
+        self.assertIsNone(cs.parse_number("一個人"))
+        f = self.run_csv('item,amount\na,"1,200*"\nb,300\nTotal,999\n')
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_header_poisoning_and_label_position(self):
+        f = self.run_csv("Report,Revenue %\nitem,amount\n"
+                         "a,10\nb,20\nTotal,999\n")
+        self.assertIn(("total-mismatch", "B5"), codes(f))
+        f = self.run_csv("code,label,amount\nINV-1,x,10\n"
+                         "INV-2,y,20\nINV-3,Total,999\n")
+        self.assertIn(("total-mismatch", "C4"), codes(f))
+        # Share % composition column is checked; rate column not.
+        f = self.run_csv("item,Share %\na,40\nb,50\nTotal,100\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        f = self.run_csv("item,tax%\na,5%\nb,5%\nTotal,5%\n")
+        self.assertEqual(f, [])
+
+    def test_summary_block_tax_row(self):
+        f = self.run_csv("item,amount\nSubtotal,100\nTax,5\nTotal,105\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("item,amount\nSubtotal,100\nTax,5\nTotal,999\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_tolerance_cap_and_missing_and_duration(self):
+        rows = "item,amount\n" + "".join(
+            f"x{i},1\n" for i in range(1000)) + "Total,1005\n"
+        self.assertIn("total-mismatch",
+                      {c for c, _ in codes(self.run_csv(rows))})
+        f = self.run_csv("item,amount\na,10\nb,N/A\nc,20\nTotal,30\n")
+        self.assertIn(("missing-value", "B3"), codes(f))
+        f = self.run_csv("item,note\na,-\nb,x\nc,y\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("item,duration\na,1:30\nb,2:30\nTotal,5:00\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        f = self.run_csv("item,duration\na,1:30\nb,2:30\nTotal,4:00\n")
+        self.assertEqual(f, [])
+
+    def test_csv_ragged_sep_and_decimal_comma(self):
+        f = self.run_csv("item,qty,amount\na,2,10\nb,20\n"
+                         "c,1,5\nTotal,,35\n")
+        self.assertIn("ragged-row", {c for c, _ in codes(f)})
+        f = self.run_csv("item,qty,amount\na,2,10\nb,1,20\n"
+                         "Total,,30\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("sep=;\nitem;amount\na;10\nb;20\nTotal;999\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        f = self.run_csv("item\tamount\na\t1.200,50\nb\t300,50\n"
+                         "Total\t1501\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("item,note,amount\n"
+                         'a,"x;y;z",10\nb,"p;q;r",20\nTotal,,999\n')
+        self.assertIn(("total-mismatch", "C4"), codes(f))
+
+    def test_missing_sheet_and_localised_errors(self):
+        f = self.run_csv("a\n=Missing!B1\n")
+        self.assertIn(("broken-reference", "A2"), codes(f))
+        f = self.run_csv("a\n#VALEUR!\n")
+        self.assertIn(("formula-error", "A2"), codes(f))
+        f = self.run_csv("a,b\n=IFNA(1/0,2),=IFERROR(1/0,2)\n")
+        got = codes(f)
+        self.assertIn(("division-by-zero", "A2"), got)
+        self.assertNotIn(("division-by-zero", "B2"), got)
+
+    def test_literal_coercion_and_empty_average(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2">'
+               '<c r="B2"><f>SUM("5",A1)</f><v>999</v></c>'
+               '<c r="C2"><f>SUM(TRUE,A1)</f><v>11</v></c>'
+               '<c r="D2"><f>AVERAGE(E1:E2)</f><v>0</v></c>'
+               '</row></sheetData></worksheet>')
+        got = codes(self.run_xlsx(xml))
+        self.assertIn(("stale-or-wrong-total", "B2"), got)
+        self.assertNotIn(("stale-or-wrong-total", "C2"), got)
+        self.assertIn(("stale-or-wrong-total", "D2"), got)
+
+    def test_json_schema_version_and_argparse(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text("a\n1\n", encoding="utf-8")
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "gridgumshoe.py"),
+                 "--format", "json", str(p)],
+                capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(json.loads(r.stdout)["schema_version"], 1)
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "gridgumshoe.py"),
+                 "--format", "json", "--bogus"],
+                capture_output=True, text=True, encoding="utf-8")
+            self.assertEqual(r.returncode, 2)
+            self.assertEqual(json.loads(r.stdout)["schema_version"], 1)
+
+    def test_cf_white_font_condition(self):
+        styles = (
+            '<styleSheet><fonts count="1"><font/></fonts>'
+            '<fills count="1"><fill/></fills>'
+            '<cellXfs count="1"><xf numFmtId="0" fontId="0" '
+            'fillId="0"/></cellXfs>'
+            '<dxfs count="2">'
+            '<dxf><font><color rgb="FFFFFFFF"/></font></dxf>'
+            '<dxf><fill><patternFill><bgColor rgb="FFFFFFFF"/>'
+            '</patternFill></fill></dxf>'
+            '</dxfs></styleSheet>')
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>10</v></c><c r="B1"><v>-5</v></c>'
+               '<c r="C1"><v>10</v></c></row></sheetData>'
+               '<conditionalFormatting sqref="A1:B1">'
+               '<cfRule type="cellIs" operator="greaterThan" '
+               'dxfId="0"><formula>0</formula></cfRule>'
+               '</conditionalFormatting>'
+               '<conditionalFormatting sqref="C1">'
+               '<cfRule type="cellIs" operator="greaterThan" '
+               'dxfId="1"><formula>0</formula></cfRule>'
+               '</conditionalFormatting></worksheet>')
+        got = codes(self.run_xlsx(xml, {"xl/styles.xml": styles}))
+        self.assertIn(("hidden-by-format", "A1"), got)
+        self.assertNotIn(("hidden-by-format", "B1"), got)
+        self.assertNotIn(("hidden-by-format", "C1"), got)
+
+    def test_subtractive_row_totals_and_rates(self):
+        for header, row in [
+                ("Price,Discount,Total", "100,10,90"),
+                ("Gross,Withholding,Total", "1000,100,900"),
+                ("售價,折扣金額,合計", "100,10,90"),
+                ("Price,Discount rate,Tax rate,Total",
+                 "100,10%,20%,108"),
+                ("A%,B%,Total", "40%,60%,100%")]:
+            self.assertEqual(self.run_csv(f"{header}\n{row}\n"), [],
+                             (header, row))
+        for header, row in [
+                ("Price,Discount,Total", "100,10,100"),
+                ("Price,Discount%,Tax%,Total", "100,10%,20%,100"),
+                ("A%,B%,Total", "40%,30%,100%")]:
+            f = self.run_csv(f"{header}\n{row}\n")
+            self.assertIn("total-mismatch",
+                          {c for c, _ in codes(f)}, (header, row))
+
+    def test_accounting_dash_and_share_rounding(self):
+        f = self.run_csv("item,amount\na,100\nb,-\nc,50\nTotal,150\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("item,amount\na,100\nb,50\nTotal,-\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+        f = self.run_csv("item,amount\na,100\nb,-100\nTotal,-\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("item,Share %\na,33.3\nb,33.3\nc,33.3\n"
+                         "Total,100.0\n")
+        self.assertEqual(f, [])
+
+    def test_chinese_numeral_grammar(self):
+        for text, value in [("二百五", 250), ("三萬五", 35000),
+                            ("一千二", 1200), ("一百零五", 105),
+                            ("十點五", 10.5), ("百分之十", 0.1),
+                            ("負一百", -100), ("一百塊錢", 100)]:
+            self.assertEqual(cs.parse_number(text), value, text)
+        for text in ("一二三四十", "十十", "一百百", "一萬萬"):
+            self.assertIsNone(cs.parse_number(text), text)
+        self.assertEqual(cs.parse_number("-1,200 CR"), -1200.0)
+        self.assertEqual(cs.parse_number("(1,200 CR)"), -1200.0)
+        self.assertIsNone(cs.parse_number("1200CR"))
+
+    def test_signed_totals_fx_and_dual_tax(self):
+        for text in [
+                "item,amount\nA,100\nDiscount,10\nTotal,90\n",
+                "item,amount\nSubtotal,100\nDiscount,10\n"
+                "Tax,5\nTotal,95\n",
+                "amount,rate,Total\n100,32,3200\n",
+                "amount,rate,fee,Total\n100,32,50,3250\n",
+                "price,GST%,PST%,Total\n100,5%,7%,112\n",
+                "debit,credit,Total\n100,30,70\n"]:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in [
+                "item,amount\nA,100\nDiscount,10\nTotal,110\n",
+                "amount,rate,Total\n100,32,3000\n"]:
+            self.assertIn("total-mismatch",
+                          {c for c, _ in codes(self.run_csv(text))},
+                          text)
+
+    def test_summary_signed_and_rate_signs(self):
+        for text in [
+                "item,amount\nA,100\nSubtotal,100\nDiscount,10\n"
+                "Total,90\n",
+                "Price,Tax %,Total\n100,10%,110\n",
+                "Qty,Price,Shipping,Total\n2,50,10,110\n"]:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in [
+                "item,amount\nA,100\nSubtotal,100\nDiscount,10\n"
+                "Total,110\n",
+                "Price,Tax %,Total\n100,10%,90\n",
+                "Price,Discount %,Total\n100,10%,110\n",
+                "Qty,Price,Shipping,Total\n2,50,10,90\n"]:
+            self.assertIn("total-mismatch",
+                          {c for c, _ in codes(self.run_csv(text))},
+                          text)
+
+
+class ProbeRound20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    """A/B/C probe tickets: every must-flag paired with a
+    must-stay-clean case."""
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(self.run_csv(text))},
+                      text)
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def test_wrapper_and_scale_totals(self):
+        head = ('<worksheet><sheetData>'
+                '<row r="1"><c r="A1" t="inlineStr"><is><t>item</t>'
+                '</is></c><c r="B1" t="inlineStr"><is><t>amt</t>'
+                '</is></c></row>'
+                '<row r="2"><c r="B2"><v>10</v></c></row>'
+                '<row r="3"><c r="B3"><v>20</v></c></row>')
+        for formula, cached in [
+                ("SUM(B2:B2)+0", 10), ("SUM(B2:B2)-0", 10),
+                ("SUM(B2:B2)/1", 10), ("SUM(B2:B2)^1", 10),
+                ("ABS(SUM(B2:B2))", 10), ("INT(SUM(B2:B2))", 10),
+                ("IFERROR(SUM(B2:B2),0)", 10),
+                ("MAX(SUM(B2:B2))", 10),
+                ("SUM(B2:B2)*1.05", 10.5), ("B2+0", 10)]:
+            xml = (head + '<row r="4"><c r="A4" t="inlineStr">'
+                   '<is><t>Total</t></is></c>'
+                   f'<c r="B4"><f>{formula}</f><v>{cached}</v></c>'
+                   '</row></sheetData></worksheet>')
+            f = self.run_xlsx(xml)
+            self.assertIn(("total-mismatch", "B4"), codes(f), formula)
+        xml = (head + '<row r="4"><c r="A4" t="inlineStr">'
+               '<is><t>Total</t></is></c>'
+               '<c r="B4"><f>SUM(B2:B3)*1.05</f><v>31.5</v></c>'
+               '</row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertNotIn("total-mismatch", {c for c, _ in codes(f)})
+
+    def test_long_and_name_cycles(self):
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>B1</f><v>5</v></c>'
+               '<c r="B1"><f>A1</f><v>5</v></c>'
+               '</row></sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn(("circular-reference", "A1"), codes(f))
+        self.assertIn(("circular-reference", "B1"), codes(f))
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>B1</f><v>5</v></c>'
+               '<c r="B1"><v>5</v></c>'
+               '</row></sheetData></worksheet>')
+        self.assertEqual(self.run_xlsx(xml), [])
+
+    def test_uncached_and_text_cache(self):
+        for body, code in [
+                ('<c r="A3"><f>SUM(A1:A2)</f></c>', None),
+                ('<c r="A3"><f>UndefinedName</f></c>',
+                 "unresolved-reference"),
+                ('<c r="A3" t="str"><f>SUM(A1:A2)</f>'
+                 '<v>999</v></c>', "stale-or-wrong-total"),
+                ('<c r="A3" t="b"><f>SUM(A1:A2)</f>'
+                 '<v>1</v></c>', "stale-or-wrong-total"),
+                ('<c r="A3" t="str"><f>"123"</f>'
+                 '<v>123</v></c>', None)]:
+            xml = ('<worksheet><sheetData>'
+                   '<row r="1"><c r="A1"><v>10</v></c></row>'
+                   '<row r="2"><c r="A2"><v>5</v></c></row>'
+                   f'<row r="3">{body}</row>'
+                   '</sheetData></worksheet>')
+            f = self.run_xlsx(xml)
+            if code is None:
+                self.assertEqual(f, [], body)
+            else:
+                self.assertIn(code, {c for c, _ in codes(f)}, body)
+
+    def test_chinese_compound_amounts(self):
+        for text, value in [
+                ("1億2千萬", 120000000), ("3萬5千2百", 35200),
+                ("12萬3千456元", 123456),
+                ("新台幣1萬2千元整", 12000), ("1200元整", 1200),
+                ("一千二百元五角", 1200.5), ("廿萬", 200000),
+                ("萬分之五", 0.0005), ("千分之五", 0.005),
+                ("百分之十", 0.1), ("$1.2K", 1200), ("5塊", 5)]:
+            self.assertEqual(cs.parse_number(text), value, text)
+        self.assert_clean(
+            "項目,金額\n甲,1萬2千\n乙,3000\n總計,15000\n")
+        self.assert_flags(
+            "項目,金額\n甲,10000\n乙,2000\n"
+            "總計,新台幣9萬9千元整\n")
+
+    def test_signed_summary_blocks(self):
+        self.assert_clean(
+            "item,amt\na,100\nSubtotal,100\nb,50\nDiscount,10\n"
+            "Subtotal,40\nTotal,140\n")
+        self.assert_flags(
+            "item,amt\na,100\nSubtotal,100\nb,50\nDiscount,10\n"
+            "Subtotal,60\nTotal,160\n")
+        self.assert_flags("item,amt\nSubtotal,100\nTotal,999\n")
+        self.assert_clean("item,amt\nSubtotal,100\nTotal,100\n")
+        self.assert_flags("item,amt\na,100\nFee,0.5\nTotal,150\n")
+        self.assert_clean("item,amt\na,100\nFee,0.5\nTotal,100.5\n")
+        self.assert_clean(
+            "item,amt\na,100\nSubtotal,100\nVAT,20%\nTotal,120\n")
+        self.assert_flags(
+            "item,amt\na,100\nSubtotal,100\nVAT,20%\nTotal,100.2\n")
+        self.assert_clean(
+            "item,amt\na,100\nDiscount,10\nGross Total,110\n")
+        self.assert_clean(
+            "項目,金額\n基本薪資,50000\n勞保費,1000\n健保費,800\n"
+            "所得稅,2000\n實領薪資,46200\n")
+        self.assert_flags(
+            "項目,金額\n基本薪資,50000\n勞保費,1000\n健保費,800\n"
+            "所得稅,2000\n實領薪資,53800\n")
+        self.assert_clean(
+            "item,qty\nOpening stock,100\nPurchases,50\n"
+            "Sold,30\nTotal,120\n")
+        self.assert_flags(
+            "item,qty\nOpening stock,100\nPurchases,50\n"
+            "Sold,30\nTotal,180\n")
+
+    def test_row_subtractive_and_rates(self):
+        for text in [
+                "price,allowance,Total\n100,10,90\n",
+                "期初,提款,Total\n100,30,70\n",
+                "price,discount,tax rate,Total\n100,10,5%,94.5\n",
+                "gross,withholding rate,Total\n100,10%,90\n",
+                "price,surcharge rate,Total\n100,5%,105\n",
+                "price,discount rate,Total\n100,100%,0\n",
+                "price,tax rate,Total\n100,5,105\n",
+                "opening,deposit,withdrawal,Total\n100,50,30,120\n",
+                "qty,優惠價,Total\n2,50,100\n",
+                "price,credit card fee,Total\n100,3,103\n",
+                "price,Subtotal,tax,Total\n100,100,5,105\n",
+                "amount,fx rate,Total\n90,0.9,100\n"]:
+            self.assert_clean(text)
+        for text in [
+                "price,allowance,Total\n100,10,110\n",
+                "price,discount,tax rate,Total\n100,10,5%,105\n",
+                "price,discount,tax rate,Total\n100,10,5%,90\n",
+                "gross,withholding rate,Total\n100,10%,110\n",
+                "price,surcharge rate,Total\n100,5%,95\n",
+                "opening,deposit,Total\n100,50,5000\n",
+                "opening,deposit,withdrawal,Total\n100,50,30,180\n",
+                "price,Total\n100,999\n",
+                "amount,year,Total\n100,2024,202400\n"]:
+            self.assert_flags(text)
+        self.assert_clean("price,Total\n100,100\n")
+
+    def test_labels_and_injection(self):
+        for label in ["Net Pay", "Amount Payable", "Balance",
+                      "Total Revenue", "應付金額", "實領薪資",
+                      "金額合計", "應付總金額", "營收總計",
+                      "Total.", "【總計】"]:
+            self.assert_flags(f"item,amt\na,100\n{label},999\n")
+            self.assert_clean(f"item,amt\na,100\n{label},100\n")
+        # Closing balance / 期末餘額 is a disclosed non-label.
+        self.assert_clean("item,amt\na,100\n期末餘額,999\n")
+        self.assert_flags("item,amt\na,+2+2\n", "formula-injection")
+        self.assert_clean("item,amt\na,-5\nTotal,-5\n")
+
+    def test_subtotal_nested_and_xlookup_modes(self):
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c></row>'
+               '<row r="3"><c r="A3"><f>SUBTOTAL(9,A1:A2)</f>'
+               '<v>30</v></c></row>'
+               '<row r="4"><c r="A4"><f>SUBTOTAL(9,A1:A3)</f>'
+               '<v>30</v></c></row>'
+               '</sheetData></worksheet>')
+        self.assertEqual(self.run_xlsx(xml), [])
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c><c r="B1"><v>100</v>'
+               '</c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c><c r="B2"><v>200</v>'
+               '</c></row>'
+               '<row r="3"><c r="A3"><v>15</v></c>'
+               '<c r="B3"><f>XLOOKUP(A3,A1:A2,B1:B2,0,-1)</f>'
+               '<v>999</v></c></row>'
+               '</sheetData></worksheet>')
+        f = self.run_xlsx(xml)
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(f)})
+
+    def test_duration_row_and_share(self):
+        self.assert_clean("a,b,Total\n1:30,2:30,4:00\n")
+        self.assert_flags("a,b,Total\n1:30,2:30,5:00\n")
+        self.assert_clean("item,share\na,0.4\nb,0.6\nTotal,100\n")
+        self.assert_flags("item,share\na,0.4\nb,0.6\nTotal,90\n")

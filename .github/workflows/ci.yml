@@ -35,17 +35,52 @@ jobs:
           python - <<'PY'
           import pathlib, sys
           bad = [str(p) for p in pathlib.Path('.').rglob('*')
-                 if p.suffix in ('.md', '.yml') and '.git' not in p.parts
+                 if p.is_file() and '.git' not in p.parts
+                 and (p.suffix in ('.md', '.yml', '.cff', '.txt',
+                                   '.py', '.csv')
+                      or p.name in ('CODEOWNERS', '.gitignore',
+                                    '.gitattributes', 'LICENSE'))
                  and p.read_bytes().startswith(b'\n')]
           sys.exit(f"leading blank line: {bad}") if bad else None
           PY
       - name: Check count must agree across docs
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
         run: |
-          grep -q "14 listed above" README.md
-          grep -q "14 checks" README.md
-          grep -q "14 checks" CHANGELOG.md
-          grep -q "14 checks" skills/grid-gumshoe/SKILL.md
+          python - <<'PY'
+          # Derived guard: count the checks table in README,
+          # verify every code exists in the checker, and require
+          # the claimed number to match in every doc. A stale
+          # "14 checks" string cannot pass by itself.
+          import pathlib, re, sys
+          readme = pathlib.Path("README.md").read_text(encoding="utf-8")
+          table = readme.split("## What it checks", 1)[1].split(
+              "Real-world files", 1)[0]
+          codes = re.findall(r"^\| `([a-z-]+)` \|", table, re.M)
+          checker = pathlib.Path("gridgumshoe.py").read_text(
+              encoding="utf-8")
+          missing = [c for c in codes if f'"{c}"' not in checker]
+          claimed = set()
+          for name in ("README.md", "CHANGELOG.md",
+                       "skills/grid-gumshoe/SKILL.md",
+                       "README.zh-TW.md"):
+              text = pathlib.Path(name).read_text(encoding="utf-8")
+              claimed |= {int(n) for n in
+                          re.findall(r"\b(\d+) checks\b", text)}
+              claimed |= {int(n) for n in
+                          re.findall(r"(\d+) listed above", text)}
+              claimed |= {int(n) for n in
+                          re.findall(r"共 (\d+) 項檢查", text)}
+          if missing or claimed != {len(codes)}:
+              sys.exit(f"check count drift: table={len(codes)} "
+                       f"claimed={sorted(claimed)} missing={missing}")
+          print(f"check count OK: {len(codes)}")
+          PY
+      - name: README test count must match the suite
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: |
+          claimed=$(grep -oE '# [0-9]+ tests' README.md | grep -oE '[0-9]+')
+          actual=$(grep -c 'def test_' tests/test_gridgumshoe.py)
+          test "$claimed" = "$actual"
       - name: Skill copy must match the root checker
         if: runner.os == 'Linux'
         run: cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py
@@ -61,4 +96,6 @@ jobs:
           print(messy.stdout); print(clean.stdout);
           sys.exit(0 if messy.returncode == 1 and
           'total-mismatch' in messy.stdout and
+          '3 error(s), 1 warning(s)' in messy.stdout and
+          'No problems found' in clean.stdout and
           clean.returncode == 0 else 1)"
