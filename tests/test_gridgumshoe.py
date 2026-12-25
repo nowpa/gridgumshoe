@@ -614,3 +614,239 @@ class CheckerBTickets(unittest.TestCase):
                  if code == "hardcoded-in-formula"}
         # Only the real magic number (0.9) fires.
         self.assertEqual(magic, {"A1"})
+
+
+class CheckerB2Tickets(unittest.TestCase):
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def test_title_line_above_semicolon_table(self):
+        f = self.run_csv("Sales report\nitem;qty\na;10\nb;5\nTotal;99\n")
+        self.assertIn(("total-mismatch", "B5"), codes(f))
+
+    def test_chf_and_zloty_are_money(self):
+        self.assertEqual(cs.parse_number("CHF 1,200"), 1200.0)
+        self.assertEqual(cs.parse_number("20 zł"), 20.0)
+        f = self.run_csv("item,amount\na,CHF 10\nb,20 zł\nTotal,999\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_percent_prefix(self):
+        self.assertEqual(cs.parse_number("%12,5", True), 0.125)
+        f = self.run_csv("item,rate\na,%50\nb,%50\nTotal,%99\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_european_sum_semicolon_and_decimal_magic(self):
+        # =SUM(B2;B3) is how European Excel writes it in a ';' file;
+        # a labelled total depending on it must not false-alarm, and
+        # =B1*0,9 reports magic 0.9, not 9.
+        f = self.run_csv("item;qty\na;10\nb;20\nTotal;=SUM(B2;B3)\n")
+        self.assertNotIn("total-mismatch", {c for c, _ in codes(f)})
+        f = self.run_csv("item;qty\na;5\nb;=B2*0,9\n")
+        msgs = [x.message for x in f
+                if x.code == "hardcoded-in-formula"]
+        self.assertTrue(any("0.9" in m for m in msgs), msgs)
+
+    def test_hidden_text_row_does_not_warn(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, '<worksheet><sheetData>'
+                      '<row r="1"><c r="A1"><v>10</v></c></row>'
+                      '<row r="2" hidden="1"><c r="A2" t="inlineStr">'
+                      '<is><t>note</t></is></c></row>'
+                      '<row r="3"><c r="A3"><f>SUM(A1:A2)</f>'
+                      '<v>10</v></c></row>'
+                      '</sheetData></worksheet>')
+            f = cs.check(cs.load(p))
+        self.assertNotIn("hidden-in-aggregate",
+                         {c for c, _ in codes(f)})
+
+    def test_date_constants_are_not_magic(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, '<worksheet><sheetData><row r="1">'
+                      '<c r="A1"><f>DATE(2024,1,1)</f><v>1</v></c>'
+                      '<c r="A2"><f>B1*2024</f><v>1</v></c>'
+                      '</row></sheetData></worksheet>')
+            f = cs.check(cs.load(p))
+        magic = {c for code, c in codes(f)
+                 if code == "hardcoded-in-formula"}
+        self.assertEqual(magic, {"A2"})
+
+
+class CheckerB3AndA(unittest.TestCase):
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            if isinstance(text, bytes):
+                p.write_bytes(text)
+            else:
+                p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def run_xlsx(self, sheet_xml, shared=None, wb=None, extra=None):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            if wb is None and extra is None:
+                make_xlsx(p, sheet_xml, shared)
+            else:
+                with zipfile.ZipFile(p, "w") as z:
+                    z.writestr("xl/workbook.xml", wb or (
+                        '<workbook xmlns:r="http://schemas.openxmlformats'
+                        '.org/officeDocument/2006/relationships"><sheets>'
+                        '<sheet name="Data" sheetId="1" r:id="rId1"/>'
+                        '</sheets></workbook>'))
+                    z.writestr("xl/_rels/workbook.xml.rels",
+                               '<Relationships xmlns="http://schemas.'
+                               'openxmlformats.org/package/2006/'
+                               'relationships"><Relationship Id="rId1" '
+                               'Target="worksheets/sheet1.xml"/>'
+                               '</Relationships>')
+                    z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+                    for k, v in (extra or {}).items():
+                        z.writestr(k, v)
+            return cs.check(cs.load(p))
+
+    def test_indexed_external_link_and_table_ref_not_external(self):
+        f = self.run_csv("a,b\n=[1]Sheet1!A1,=SUM(Table1[Amount])\n")
+        got = codes(f)
+        self.assertIn(("external-link", "A2"), got)
+        self.assertNotIn(("external-link", "B2"), got)
+        self.assertIn(("unresolved-reference", "B2"), got)
+
+    def test_modern_errors_and_text_error_mentions(self):
+        f = self.run_xlsx(
+            '<worksheet><sheetData><row r="1">'
+            '<c r="A1" t="inlineStr"><is><t>#DIV/0!</t></is></c>'
+            '<c r="B1" t="e"><v>#SPILL!</v></c>'
+            '<c r="C1" t="e"><v>#CALC!</v></c>'
+            '</row></sheetData></worksheet>')
+        got = codes(f)
+        self.assertNotIn(("formula-error", "A1"), got)
+        self.assertIn(("formula-error", "B1"), got)
+        self.assertIn(("formula-error", "C1"), got)
+
+    def test_iferror_handled_division(self):
+        f = self.run_xlsx(
+            '<worksheet><sheetData><row r="1">'
+            '<c r="A1"><f>IFERROR(B1/0,0)</f><v>0</v></c>'
+            '<c r="A2"><f>IFERROR(B1/0,0)+B1/-0</f><v>0</v></c>'
+            '</row></sheetData></worksheet>')
+        got = codes(f)
+        self.assertNotIn(("division-by-zero", "A1"), got)
+        self.assertIn(("division-by-zero", "A2"), got)
+
+    def test_hidden_by_format(self):
+        styles = ('<styleSheet><numFmts count="1">'
+                  '<numFmt numFmtId="164" formatCode=";;;"/></numFmts>'
+                  '<cellXfs count="2"><xf numFmtId="0"/>'
+                  '<xf numFmtId="164" applyNumberFormat="1"/>'
+                  '</cellXfs></styleSheet>')
+        f = self.run_xlsx(
+            '<worksheet><sheetData><row r="1">'
+            '<c r="A1" s="1"><v>999</v></c><c r="B1"><v>1</v></c>'
+            '</row></sheetData></worksheet>',
+            extra={"xl/styles.xml": styles})
+        got = codes(f)
+        self.assertIn(("hidden-by-format", "A1"), got)
+        self.assertNotIn(("hidden-by-format", "B1"), got)
+
+    def test_defined_name_aggregate_resolves(self):
+        wb = ('<workbook xmlns:r="http://schemas.openxmlformats.org/'
+              'officeDocument/2006/relationships"><sheets>'
+              '<sheet name="Data" sheetId="1" r:id="rId1"/></sheets>'
+              '<definedNames><definedName name="Sales">'
+              'Data!$A$1:$A$2</definedName></definedNames></workbook>')
+        f = self.run_xlsx(
+            '<worksheet><sheetData>'
+            '<row r="1"><c r="A1"><v>10</v></c></row>'
+            '<row r="2"><c r="A2"><v>20</v></c></row>'
+            '<row r="3"><c r="B3"><f>SUM(Sales)</f><v>999</v></c></row>'
+            '</sheetData></worksheet>', wb=wb)
+        self.assertIn(("stale-or-wrong-total", "B3"), codes(f))
+
+    def test_no_r_and_lowercase_refs_are_read(self):
+        f = self.run_xlsx(
+            '<worksheet><sheetData>'
+            '<row><c><v>10</v></c></row>'
+            '<row><c><v>20</v></c></row>'
+            '<row><c t="inlineStr"><is><t>Total</t></is></c>'
+            '<c><v>999</v></c></row>'
+            '</sheetData></worksheet>')
+        self.assertIn(("total-mismatch", "B3"), codes(f))
+        f = self.run_xlsx(
+            '<worksheet><sheetData>'
+            '<row r="1"><c r="a1"><v>10</v></c></row>'
+            '<row r="2"><c r="a2"><v>20</v></c></row>'
+            '<row r="3"><c r="b3"><f>sum(a1:a2)</f><v>999</v></c></row>'
+            '</sheetData></worksheet>')
+        self.assertIn(("stale-or-wrong-total", "B3"), codes(f))
+
+    def test_missing_sheet_part_is_not_clean(self):
+        wb = ('<workbook xmlns:r="http://schemas.openxmlformats.org/'
+              'officeDocument/2006/relationships"><sheets>'
+              '<sheet name="Data" sheetId="1" r:id="rId1"/>'
+              '<sheet name="Gone" sheetId="2" r:id="rId2"/>'
+              '</sheets></workbook>')
+        with self.assertRaises(ValueError):
+            self.run_xlsx('<worksheet><sheetData><row r="1">'
+                          '<c r="A1"><v>1</v></c></row>'
+                          '</sheetData></worksheet>', wb=wb)
+
+    def test_malformed_csv_is_not_clean(self):
+        with self.assertRaises(Exception):
+            self.run_csv('a,b\n"unclosed,10\nTotal,99\n')
+        with self.assertRaises(ValueError):
+            self.run_csv(b"a,b\nx\x00y,10\n")
+
+    def test_total_value_left_of_label(self):
+        f = self.run_csv("item,amount\na,10\nb,20\n999,Total\n")
+        self.assertIn(("total-mismatch", "A4"), codes(f))
+        f = self.run_csv("item,amount\na,10\nb,20\n30,Total\n")
+        self.assertEqual(f, [])
+
+
+class CheckerBStaticTickets(unittest.TestCase):
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            if isinstance(text, bytes):
+                p.write_bytes(text)
+            else:
+                p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def test_quoted_semicolons_do_not_choose_delimiter(self):
+        f = self.run_csv('item,note,amount\na,"x;y",10\n'
+                         'b,"p;q",20\nTotal,,999\n')
+        self.assertIn(("total-mismatch", "C4"), codes(f))
+        f = self.run_csv("item;qty\na;10\nb;5\nTotal;99\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_cp1252_euro_amounts(self):
+        raw = "item,amount\na,€10\nb,€20\nTotal,€999\n".encode("cp1252")
+        self.assertIn(("total-mismatch", "B4"), codes(self.run_csv(raw)))
+
+    def test_more_currency_codes_and_units(self):
+        self.assertEqual(cs.parse_number("SGD 10"), 10.0)
+        self.assertEqual(cs.parse_number("10元"), 10.0)
+        self.assertIsNone(cs.parse_number("model SGD10x"))
+        f = self.run_csv("項目,金額\na,10元\nb,20元\n總計,999元\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_date_column_is_not_totalled(self):
+        f = self.run_csv("item,date,amount\na,20240101,10\n"
+                         "b,20240102,20\nTotal,20240131,30\n")
+        self.assertEqual(f, [])
+        f = self.run_csv("item,date,amount\na,20240101,10\n"
+                         "b,20240102,20\nTotal,20240131,999\n")
+        self.assertIn(("total-mismatch", "C4"), codes(f))
+
+    def test_accounting_zero(self):
+        self.assertEqual(cs.parse_number("$-"), 0.0)
+        self.assertEqual(cs.parse_number("$ -"), 0.0)
+        self.assertIsNone(cs.parse_number("-"))
+        f = self.run_csv("item,amount\na,$10\nb,$-\nTotal,$999\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))

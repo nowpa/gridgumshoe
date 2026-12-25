@@ -1,54 +1,83 @@
-
 # Changelog
 
 ## Unreleased
 
-## v0.1.0 — 2026-12-25
+First public release, v0.1.0. The release date is set when the
+tag is cut; until then this section is the release notes draft,
+and the release workflow refuses a tag while it is still headed
+"Unreleased" or while anything is left above the version section.
 
-First public release.
+### Install
 
-- 11 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
+Requires Python 3.9+. There is nothing to install and the tool is
+not on PyPI:
+
+```bash
+git clone https://github.com/nowpa/gridgumshoe.git
+cd gridgumshoe
+python3 gridgumshoe.py examples/messy.csv   # exits 1: 3 errors, 1 warning
+python3 gridgumshoe.py examples/clean.csv   # exits 0
+```
+
+Each release also ships `gridgumshoe-v<version>.zip` with a
+`.zip.sha256` checksum file and a build-provenance attestation.
+Verify a download before running it:
+
+```bash
+sha256sum -c gridgumshoe-v0.1.0.zip.sha256
+gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
+```
+
+### Added
+
+- 13 checks for `.csv`/`.xlsx`/`.xlsm`: labelled totals that don't
   add up (including 總計／合計／小計 labels), stale
-  `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` values, formula errors,
-  broken references, circular references, division by literal
-  zero, hard-coded magic numbers, hidden rows/columns inside
-  aggregates, hidden sheets, external workbook links, and numbers
-  stored as text. Markdown/JSON reports, `--fail-on` severity
-  gate, exit codes 0/1/2 for CI, and a bundled agent skill
-  (`skills/grid-gumshoe/`).
+  `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` values, formula errors
+  (including modern codes such as `#SPILL!` and `#CALC!`), broken
+  references, circular references, division by literal zero,
+  hard-coded magic numbers, hidden rows/columns inside
+  aggregates, hidden sheets, values hidden by `;;;` number
+  formats, external workbook links (including `[1]Sheet!A1`
+  indexed links), numbers stored as text, and aggregates over
+  references that cannot be resolved (never silently clean).
+- Markdown/JSON reports, `--fail-on` severity gate, exit codes
+  0/1/2 for CI, and a self-contained bundled agent skill
+  (`skills/grid-gumshoe/`, checker included and kept identical
+  to the root copy by a test and a CI `cmp` guard).
+- Aggregates over defined names (`SUM(Sales)`) and Excel table
+  columns (`SUM(Table1[Amount])`) resolve to their ranges;
+  multi-argument, whole-column/row, same-sheet-qualified, and
+  European semicolon aggregates (`SUM(A1;B1)`) are re-evaluated,
+  as are Excel shared-formula follower cells.
 - Real-world file handling: money formats (`$1,200`, `NT$1,200`,
-  `1,200 USD`, accounting `(1,200)`, trailing-minus `1,200-`,
-  space-grouped numbers) and total-label variants (`Total:`,
-  `Total Amount`, `Grand Total ($)`, `Amount Total`, `Subtotal:`)
-  are recognised, so a wrong total in everyday formats cannot
-  report a false "No problems found".
-- First-contact honesty: an empty file exits 2 instead of
-  reporting clean; UTF-16/32 Excel "Unicode Text" and Big5/CP950
-  CSV are decoded; `;`/tab-delimited files are detected and `;`
-  files read decimal commas (`1.200,50` = 1200.50); a renamed
-  .xlsx/.xls with a .csv name fails with a rename hint; fields
-  over the csv module's 128 KiB default limit are accepted;
-  `nan`/`inf` are text, not numbers; `--format json` errors are
-  parseable JSON on stdout; piping into `head` does not end in a
-  BrokenPipe traceback.
-- No false alarms from formula text: string literals
-  (`="see #REF!"`) are not treated as broken references,
-  divisions, or aggregates, and an aggregate inside a larger
-  expression (`=SUM(A1:A2)+5`) is not compared with the cached
-  value of the whole expression.
-- Excel shared formulas are translated to their follower cells
-  instead of escaping every formula check; multi-argument and
-  whole-column/row aggregates (`SUM(A1,B1)`, `SUM(A:A)`) are
-  re-evaluated; scientific-notation and leading-dot magic numbers
-  (`1e3`, `.5`) are flagged.
+  `CHF 1,200`, `20 zł`, `1,200 USD`, accounting `(1,200)`,
+  trailing-minus `1,200-`, percent-prefix `%12,5`) and
+  total-label variants are recognised, so a wrong total in
+  everyday formats cannot report a false "No problems found".
+- CSV decoded as UTF-8, UTF-16/32 (Excel "Unicode Text"), or
+  Big5/CP950; `;`/tab delimiters sniffed over several lines (a
+  title line above the table is fine) and `;` files read decimal
+  commas (`1.200,50` = 1200.50).
+
+### Fixed
+
+- False alarms removed: string literals (`="see #REF!"`),
+  aggregates inside larger expressions (`=SUM(A1:A2)+5`),
+  `IFERROR`-handled divisions, structural constants
+  (`ROUND(x,2)`, `DATE(2024,1,1)`, `VLOOKUP(...,2,FALSE)`, `^2`),
+  quoted sheet names, year column headings, qty × price row
+  totals, hidden note rows with only text, Chinese prose such as
+  小計畫， and text cells that merely mention an error code.
+- False cleans removed: an empty file, a renamed .xlsx/.xls, a
+  workbook listing a missing worksheet part, unclosed CSV quotes,
+  and NUL bytes all exit 2 instead of reporting clean; `.xlsx`
+  cells without an `r` attribute and lowercase references are
+  read by position instead of skipped.
 - Reports are written as UTF-8 even on a Windows console
-  defaulting to cp1252, which cannot encode the ✅ in a clean
-  report.
+  defaulting to cp1252; piping into `head` does not end in a
+  BrokenPipe traceback; `--format json` errors are parseable JSON
+  on stdout (the human line is on stderr).
 - Sparse-sheet performance: checks iterate only cells that exist,
-  so a stray value in the far corner of the grid (XFD1048576) or a
-  `SUM` over the whole sheet does not hang the tool scanning
-  billions of empty coordinates. Aggregates and labelled totals
-  depending on formula cells without cached values are skipped
-  instead of false-flagged, boolean cells in a `SUM` range are
-  ignored matching Excel, and corrupt/unreadable files exit 2
-  with a message, never a traceback.
+  so a stray value in XFD1048576 or a `SUM` over the whole grid
+  does not hang the tool; aggregates depending on formula cells
+  without cached values are skipped instead of false-flagged.

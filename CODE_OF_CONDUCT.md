@@ -2,7 +2,10 @@
 # Code of conduct
 
 GridGumshoe is a small tool with a simple expectation: be decent
-to the people here.
+to the people here. Everyone who opens an issue, sends a pull
+request, or joins a discussion about this project is expected to
+follow it; see also [CONTRIBUTING.md](CONTRIBUTING.md) and
+[SUPPORT.md](SUPPORT.md).
 
 - Discuss the spreadsheet, the check, and the evidence — not the
   person. Critique of code and findings is welcome; personal
@@ -15,8 +18,20 @@ to the people here.
   reproductions only.
 - Spam, advertising, and off-topic promotion will be removed.
 
-The maintainer may edit, hide, or remove contributions that break
-these rules, and may block repeat offenders. If you see a problem,
-report it privately through the channel in
-[SECURITY.md](SECURITY.md) or by contacting the maintainer
-through GitHub.
+## Reporting a problem
+
+Conduct reports are **not** security vulnerabilities, so please do
+not send them through the private vulnerability reporting channel
+in [SECURITY.md](SECURITY.md) — they can be lost there.
+
+This project has no private conduct-report inbox yet, and it will
+not pretend otherwise. To report a problem, open an issue titled
+`Code of conduct report` with only the minimum needed to identify
+the thread (a link is enough; do not paste sensitive details or
+anyone's personal data). The maintainer
+([@nowpa](https://github.com/nowpa)) will hide the issue, follow
+up, and remove or block contributions that break these rules,
+including repeat offenders. If the report concerns the maintainer,
+say so in the title; GitHub's own
+[reporting tools](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)
+remain available for abuse on the platform.

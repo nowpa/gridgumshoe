@@ -50,6 +50,12 @@ jobs:
 
           version = os.environ["VERSION"]
           changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          unreleased = re.search(
+              r"^## Unreleased\s*$(.*?)(?=^## )", changelog,
+              flags=re.MULTILINE | re.DOTALL)
+          if unreleased and unreleased.group(1).strip():
+              sys.exit("CHANGELOG.md still has Unreleased content; "
+                       "move it into the version section first")
           match = re.search(
               rf"^## v{re.escape(version)}(?:\s|—|-).*$",
               changelog,

@@ -13,8 +13,18 @@ and fixes ship as a patch release with a changelog entry.
 
 ## Supported versions
 
-Only the latest release is supported. GridGumshoe is a single
-zero-dependency Python file; upgrading is replacing that file.
+| Version | Supported |
+|---|---|
+| Latest release (0.1.x) | Yes |
+| Anything older | No — please upgrade first |
+
+GridGumshoe is a single zero-dependency Python file; upgrading is
+replacing that file. Reports are acknowledged as soon as
+practical — for a one-person project that means within about a
+week, not within hours, and this page will not pretend otherwise.
+For ordinary bugs and questions use [SUPPORT.md](SUPPORT.md);
+for conduct problems use [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md),
+not this channel.
 
 ## Threat model
 

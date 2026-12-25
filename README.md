@@ -50,6 +50,11 @@ python3 gridgumshoe.py budget.xlsx --fail-on error # warnings don't fail
 python3 gridgumshoe.py --version
 ```
 
+With `--format json`, the report (including the exit-`2` error
+object) is JSON on **stdout**; the human-readable error line goes
+to **stderr**, so parse stdout only — merging the streams
+(`2>&1`) will not parse.
+
 There is nothing to install: cloning the repo is the install, and
 `gridgumshoe.py` can be copied anywhere on its own. It is not on
 PyPI; do not `pip install gridgumshoe` from an unrelated source.
@@ -69,6 +74,8 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `hidden-sheet` | warning | A hidden/very-hidden worksheet still holds cells that can feed totals |
 | `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`) |
 | `number-as-text` | warning | A number stored as text (`"1,200"`), which `SUM` silently skips |
+| `hidden-by-format` | warning | A number whose `;;;` number format hides it from view while it still feeds totals |
+| `unresolved-reference` | warning | An aggregate over a defined name / table / spill reference that could not be resolved, so its stored value was not verified (never silently clean) |
 
 Real-world files are the point: money written as `$1,200`,
 `NT$1,200`, `1,200 USD`, accounting `(1,200)` or trailing-minus
@@ -109,9 +116,12 @@ Honest list, not fine print:
 
 - Only `.csv` and `.xlsx`/`.xlsm` are read. No `.xls`, no Google
   Sheets import yet.
-- Labelled totals are recognised as `Total`, `Total:`,
-  `Total Amount`, `Grand Total ($)`, `Amount Total`, `Subtotal`
-  and 總計／合計／小計. Other label wordings may be missed.
+- Labelled totals are recognised as `Total`, `Totals`, `Total:`,
+  `Total Amount`, `Grand Total`, `Grand Total ($)`, `Amount Total`,
+  `Subtotal`, `Sum`, and 總計／合計／小計 (optionally with
+  金額／數／值， a parenthetical, or a colon). Prose that merely
+  starts with those words (`Total items shipped…`, 小計畫） is not
+  a label. Other label wordings may be missed.
 - Labelled-total checking sums *all* numbers above a Total row in
   that column (a text-bearing first row is treated as a header, so
   year headings are not totalled; a row total that is the product
@@ -139,18 +149,20 @@ Honest list, not fine print:
   and similar libraries) cannot be re-evaluated, so aggregates and
   labelled totals that depend on them are skipped rather than
   guessed at — no false alarms, but also no verdict.
-- A clean report means none of the 11 checks fired. It is not an
+- A clean report means none of the 13 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 57 tests
+python3 -m unittest discover -s tests   # 77 tests
 ```
 
-Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-Security reports: [SECURITY.md](SECURITY.md). Questions and
-support: [SUPPORT.md](SUPPORT.md).
+Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md)
+and the [code of conduct](CODE_OF_CONDUCT.md). Release history:
+[CHANGELOG.md](CHANGELOG.md). Security reports:
+[SECURITY.md](SECURITY.md). Questions and support:
+[SUPPORT.md](SUPPORT.md).
 
 ## License
 

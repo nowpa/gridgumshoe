@@ -7,3 +7,6 @@ contact_links:
   - name: Support and questions
     url: https://github.com/nowpa/gridgumshoe/blob/main/SUPPORT.md
     about: How to get help, and what to include so a report can be reproduced.
+  - name: Code of conduct report
+    url: https://github.com/nowpa/gridgumshoe/blob/main/CODE_OF_CONDUCT.md
+    about: How conduct problems are reported (not through the security channel).

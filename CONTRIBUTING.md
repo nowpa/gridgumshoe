@@ -2,7 +2,9 @@
 # Contributing to GridGumshoe
 
 Thanks for helping catch lying spreadsheets. Small, sharp changes
-are the house style.
+are the house style. Participation is governed by the
+[code of conduct](CODE_OF_CONDUCT.md); for help rather than a
+change, see [SUPPORT.md](SUPPORT.md).
 
 ## Ground rules
 

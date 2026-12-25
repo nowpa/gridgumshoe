@@ -1,21 +1,34 @@
 
 # Support
 
-- **A check fired on a correct sheet, or stayed silent on a wrong
-  one?** Open an issue with the false-positive or missed-check
-  template and the smallest synthetic file that reproduces it.
-  These reports are the most valuable input the project gets.
-- **A file won't read, or the tool crashes?** Open a bug report
+- **A check fired on a correct sheet?** Open a
+  [false-positive report](https://github.com/nowpa/gridgumshoe/issues/new?template=false_positive.md)
+  with the smallest synthetic file that reproduces it.
+- **A wrong sheet reported clean?** Open a
+  [missed-check report](https://github.com/nowpa/gridgumshoe/issues/new?template=missed_check.md).
+  A false "No problems found" is the most serious bug here.
+- **A file won't read, or the tool crashes?** Open a
+  [bug report](https://github.com/nowpa/gridgumshoe/issues/new?template=bug_report.md)
   with the command, the exit code, and the error message. Never
   attach a real spreadsheet containing private data — a synthetic
   file with the same shape is enough.
+- **Want a new check or format?** Open a
+  [feature request](https://github.com/nowpa/gridgumshoe/issues/new?template=feature_request.md)
+  with a concrete example shape and its false-positive risk.
 - **Questions about a finding** are welcome as issues; include the
   finding code (for example `total-mismatch`) and the relevant
   cells.
 - **Security issues** go through the private channel in
-  [SECURITY.md](SECURITY.md), not public issues.
+  [SECURITY.md](SECURITY.md), not public issues. Conduct problems
+  follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), which is a
+  different channel again.
+- **Want to fix it yourself?** [CONTRIBUTING.md](CONTRIBUTING.md)
+  explains the ground rules (zero dependencies, false positives
+  are bugs, dual test cases).
 
 GridGumshoe is maintained by one person as an open-source tool;
-there is no commercial support or SLA. Please check the README's
-known-limitations section first — several "misses" are documented
-scope, and a report that narrows one is still welcome.
+there is no commercial support or SLA, and replies may take a few
+days. Please check the README's
+[known limitations](README.md#known-limitations) first — several
+"misses" are documented scope, and a report that narrows one is
+still welcome.

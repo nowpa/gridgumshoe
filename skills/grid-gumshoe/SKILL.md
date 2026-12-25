@@ -1,7 +1,7 @@
 
 ---
 name: grid-gumshoe
-description: Health-check a CSV or XLSX spreadsheet before trusting its numbers — totals that don't add up, formula errors, circular or broken references, hard-coded magic numbers, hidden rows inside SUM ranges, external workbook links. Use when a user shares a spreadsheet, asks to verify totals, or before computing anything from spreadsheet data.
+description: Health-check a CSV, XLSX, or XLSM spreadsheet file the user provides before trusting its numbers — totals that don't add up, formula errors, circular or broken references, hard-coded magic numbers, hidden rows inside SUM ranges, external workbook links. Use when a user shares a spreadsheet, asks to verify totals, or before computing anything from spreadsheet data. Not for .xls, Google Sheets links, or general data analysis without a spreadsheet file.
 ---
 
 # GridGumshoe
@@ -22,11 +22,21 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
 - Do not silently "fix" a total: a mismatch can mean the inputs are
   wrong, not the total. Ask which side is authoritative.
 - Warnings (`hardcoded-in-formula`, `hidden-in-aggregate`,
-  `hidden-sheet`, `external-link`, `number-as-text`) are judgement
+  `hidden-sheet`, `hidden-by-format`, `external-link`,
+  `number-as-text`, `unresolved-reference`) are judgement
   calls — surface them, don't block on them.
-- A clean report means none of the 11 checks fired; it does not
+- A clean report means none of the 13 checks fired; it does not
   prove the numbers are right. Say so when the stakes matter.
 
 - If `gridgumshoe.py` is missing next to this file, the skill was
   copied without its checker; get the full folder from
   https://github.com/nowpa/gridgumshoe instead of improvising.
+
+- Key limits to state when they matter: only `.csv`/`.xlsx`/`.xlsm`
+  are read (no `.xls`, no Google Sheets import); aggregates are
+  re-evaluated only when the formula is a plain
+  `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` over resolvable same-sheet
+  references; formula cells without cached values are skipped, not
+  guessed; multi-section sheets can false-positive on labelled
+  totals. With `--format json`, parse stdout only — the human
+  error line is on stderr.

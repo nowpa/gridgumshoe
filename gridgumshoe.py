@@ -27,7 +27,9 @@ from xml.etree import ElementTree
 __version__ = "0.1.0"
 
 ERROR_TOKENS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!",
-                "#N/A", "#NULL!", "#GETTING_DATA")
+                "#N/A", "#NULL!", "#GETTING_DATA", "#SPILL!",
+                "#CALC!", "#FIELD!", "#BLOCKED!", "#CONNECT!",
+                "#BUSY!", "#PYTHON!", "#UNKNOWN!")
 # Real sheets rarely label a total with the bare word "Total":
 # "Total:", "Total Amount", "Grand Total ($)" and "Amount Total"
 # are at least as common, and missing the label means a wrong
@@ -45,7 +47,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計|總計|小計)(?:金額|數|值)?"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
-CELL_REF = re.compile(r"\$?([A-Z]{1,3})\$?(\d+)")
+CELL_REF = re.compile(r"\$?([A-Z]{1,3})\$?(\d+)", re.IGNORECASE)
 RANGE_REF = re.compile(
     r"(?:'[^']+'|[A-Za-z0-9_]+)?!?\$?([A-Z]{1,3})\$?(\d+)"
     r"(?::\$?([A-Z]{1,3})\$?(\d+))?")
@@ -74,8 +76,12 @@ def coord(row: int, col: int) -> str:
     return f"{num_to_col(col)}{row}"
 
 
-_CURRENCY = (r"(?:NT\$|HK\$|US\$|AU\$|CA\$|[$\u20ac\u00a3\u00a5"
-             r"\uffe5\u20b9\u20a9]|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD)")
+_CURRENCY = (r"(?:NT\$|HK\$|US\$|AU\$|CA\$|R\$|[$\u20ac\u00a3\u00a5"
+             r"\uffe5\u20b9\u20a9\u20bd\u20ba]|USD|EUR|GBP|JPY|TWD|CNY|"
+             r"HKD|AUD|CAD|CHF|PLN|SGD|NZD|SEK|NOK|DKK|ZAR|INR|KRW|"
+             r"THB|MYR|IDR|PHP|VND|AED|SAR|ILS|TRY|RUB|UAH|CZK|HUF|"
+             r"ISK|RON|BGN|z\u0142|K\u010d|Ft|kr|"
+             r"\u5143|\u5713|\u5186|\uc6d0)")
 _CURRENCY_PREFIX = re.compile(r"^" + _CURRENCY + r"\s*", re.IGNORECASE)
 _CURRENCY_SUFFIX = re.compile(r"\s*" + _CURRENCY + r"$", re.IGNORECASE)
 
@@ -98,8 +104,11 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
         return None
     negative = False
     percent = False
+    had_currency = False
     # Peel wrappers in any order: -$, $-, ($1,200), 1,200-, 12.5%.
     for _ in range(6):
+        if had_currency and s in ("-", "—", "–"):
+            return 0.0  # accounting zero: "$-" is zero, not missing
         if s.startswith("(") and s.endswith(")") and any(
                 ch.isdigit() for ch in s):
             negative = True
@@ -107,6 +116,10 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
         elif s.endswith("%"):
             percent = True
             s = s[:-1].strip()
+        elif s.startswith("%") and any(ch.isdigit() for ch in s):
+            # Turkish style writes the percent sign first: %12,5.
+            percent = True
+            s = s[1:].strip()
         elif s.endswith("-") and len(s) > 1 and any(
                 ch.isdigit() for ch in s):
             negative = True
@@ -117,12 +130,16 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
             negative = not negative
             s = s[1:].strip()
         elif _CURRENCY_PREFIX.match(s):
+            had_currency = True
             s = _CURRENCY_PREFIX.sub("", s, count=1).strip()
         elif _CURRENCY_SUFFIX.search(s) and any(
                 ch.isdigit() for ch in s):
+            had_currency = True
             s = _CURRENCY_SUFFIX.sub("", s, count=1).strip()
         else:
             break
+    if had_currency and s in ("-", "—", "–"):
+        return 0.0  # accounting zero: "$-" is zero, not missing
     # Space/apostrophe thousands grouping: 1 200.50, 1'200.50.
     if re.fullmatch(r"\d{1,3}(?:[ \u00a0\u202f']\d{3})+"
                     r"(?:[.,]\d+)?", s):
@@ -160,6 +177,8 @@ class Cell:
     formula: str | None = None    # without leading '='
     is_text: bool = False         # stored as text in the file
     decimal_comma: bool = False   # ';' CSV: 1.200,50 means 1200.50
+    is_error: bool = False        # xlsx t="e": a real error value
+    hidden_format: bool = False   # number format ;;; hides display
 
     @property
     def ref(self) -> str:
@@ -179,6 +198,8 @@ class Sheet:
     all_text: bool = False  # CSV: every cell is text by construction
     decimal_comma: bool = False
     hidden: bool = False  # worksheet state hidden/veryHidden
+    defined_names: dict = field(default_factory=dict)
+    tables: dict = field(default_factory=dict)
 
     def add(self, cell: Cell) -> None:
         self.cells[(cell.row, cell.col)] = cell
@@ -223,7 +244,7 @@ def _decode_csv(raw: bytes) -> str:
             return raw.decode(encoding)
     # Excel on a Traditional-Chinese Windows writes CSV in Big5/CP950,
     # not UTF-8; refusing those files makes the tool useless there.
-    for encoding in ("utf-8-sig", "cp950"):
+    for encoding in ("utf-8-sig", "cp950", "cp1252"):
         try:
             return raw.decode(encoding)
         except UnicodeDecodeError:
@@ -234,12 +255,26 @@ def _decode_csv(raw: bytes) -> str:
 def _csv_delimiter(text: str) -> str:
     # European Excel exports use ';' (comma is the decimal mark) and
     # some tools emit TSV. Reading those as comma-CSV yields one
-    # column and a false "clean" report, so pick by the first line.
-    first = next((ln for ln in text.splitlines() if ln.strip()), "")
-    counts = {d: first.count(d) for d in ",;\t"}
-    best = max(counts, key=counts.get)
-    return best if counts[best] > counts[","] else ","
-
+    # column and a false "clean" report. Sniff several lines, not
+    # just the first: a title line above the table ("Sales report")
+    # has no delimiter at all, and decimal commas make ',' appear
+    # in every line of a ';' file too. Quoted fields are blanked
+    # first -- a note column full of "x;y" must not outvote the
+    # commas that actually separate the fields -- and the count
+    # per line must be consistent, not merely present.
+    lines = [re.sub(r'"(?:[^"]|"")*"', '""', ln)
+             for ln in text.splitlines() if ln.strip()][:20]
+    if not lines:
+        return ","
+    for delim in (";", "\t"):
+        counts = [ln.count(delim) for ln in lines]
+        present = [c for c in counts if c]
+        if not present:
+            continue
+        mode = max(set(present), key=present.count)
+        if present.count(mode) >= max(1, len(lines) // 2):
+            return delim
+    return ","
 
 def load_csv(path: Path) -> list[Sheet]:
     raw_bytes = path.read_bytes()
@@ -252,6 +287,11 @@ def load_csv(path: Path) -> list[Sheet]:
         raise ValueError("this is a legacy .xls spreadsheet with a "
                          ".csv name; .xls is not supported, save as "
                          ".xlsx or .csv")
+    if b"\x00" in raw_bytes and not raw_bytes.startswith(
+            (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE,
+             codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        raise ValueError("file contains NUL bytes; it is not a "
+                         "text CSV (binary or corrupt export?)")
     text = _decode_csv(raw_bytes)
     delimiter = _csv_delimiter(text)
     sheet = Sheet(path.stem, all_text=True,
@@ -266,7 +306,8 @@ def load_csv(path: Path) -> list[Sheet]:
             break
         except OverflowError:  # 32-bit / Windows C long
             limit //= 10
-    rows = csv.reader(text.splitlines(), delimiter=delimiter)
+    rows = csv.reader(text.splitlines(), delimiter=delimiter,
+                      strict=True)  # unclosed quotes are corrupt, not clean
     for r, row in enumerate(rows, start=1):
         for c, raw in enumerate(row, start=1):
             if raw == "":
@@ -365,6 +406,45 @@ def _translate_formula(formula: str, d_row: int, d_col: int) -> str:
     return "".join(scrubbed_parts)
 
 
+
+def _sheet_tables(zf, names, sheet_part):
+    """Excel tables on one sheet: name -> (bounds, [column names],
+    totals_row_count). Structured references like Table1[Amount]
+    in aggregates resolve through this instead of checking clean
+    because the argument was not a plain range."""
+    tables = {}
+    rels_part = (sheet_part.rsplit("/", 1)[0] + "/_rels/"
+                 + sheet_part.rsplit("/", 1)[1] + ".rels")
+    targets = []
+    if rels_part in names:
+        rel_root = ElementTree.fromstring(zf.read(rels_part))
+        for rel in rel_root:
+            target = rel.get("Target", "")
+            if "tables/" in target:
+                part = target.lstrip("/")
+                if not part.startswith("xl/"):
+                    part = "xl/" + part.replace("../", "")
+                targets.append(part)
+    for part in targets:
+        if part not in names:
+            continue
+        root = ElementTree.fromstring(zf.read(part))
+        ref = root.get("ref", "")
+        m = _REF_TOKEN.fullmatch(ref)
+        if not m:
+            continue
+        columns = []
+        cols_elem = _find(root, "tableColumns")
+        if cols_elem is not None:
+            columns = [c.get("name", "")
+                       for c in _children(cols_elem, "tableColumn")]
+        for key in (root.get("name"), root.get("displayName")):
+            if key:
+                tables[key.casefold()] = (
+                    _ref_bounds(m), columns,
+                    int(root.get("totalsRowCount", 0) or 0))
+    return tables
+
 def load_xlsx(path: Path) -> list[Sheet]:
     try:
         zf = zipfile.ZipFile(path)
@@ -400,11 +480,36 @@ def load_xlsx(path: Path) -> list[Sheet]:
         sheets_meta.append((sh.get("name", "Sheet"), part,
                             sh.get("state", "visible")))
 
+    defined_names = {}
+    for dn in wb.iter():
+        if _local(dn.tag) == "definedName" and dn.get("name") and dn.text:
+            defined_names[dn.get("name").casefold()] = dn.text.strip()
+    # Number formats that hide the display entirely (;;;) let a
+    # value feed totals while looking like an empty cell.
+    hidden_format_styles = set()
+    if "xl/styles.xml" in names:
+        styles = ElementTree.fromstring(zf.read("xl/styles.xml"))
+        formats = {}
+        for nf in styles.iter():
+            if _local(nf.tag) == "numFmt":
+                formats[nf.get("numFmtId")] = nf.get("formatCode", "")
+        xfs = _find(styles, "cellXfs")
+        if xfs is not None:
+            for i, xf in enumerate(_children(xfs, "xf")):
+                code = formats.get(xf.get("numFmtId"), "")
+                if re.fullmatch(r";+", code.strip()):
+                    hidden_format_styles.add(i)
     sheets = []
     for name, part, state in sheets_meta:
         if part not in names:
-            continue
-        sheet = Sheet(name, hidden=state in ("hidden", "veryHidden"))
+            # A workbook that lists a sheet whose part is missing
+            # was not fully read; never report it clean.
+            raise ValueError(
+                f"worksheet '{name}' is listed in the workbook but "
+                f"its part {part} is missing from the file")
+        sheet = Sheet(name, hidden=state in ("hidden", "veryHidden"),
+                      defined_names=defined_names)
+        sheet.tables = _sheet_tables(zf, names, part)
         root = ElementTree.fromstring(zf.read(part))
         cols = _find(root, "cols")
         if cols is not None:
@@ -419,15 +524,24 @@ def load_xlsx(path: Path) -> list[Sheet]:
         if data is None:
             sheets.append(sheet)
             continue
+        next_row = 1
         for row_elem in _children(data, "row"):
-            if row_elem.get("hidden") in ("1", "true") and row_elem.get("r"):
-                sheet.hidden_rows.add(int(row_elem.get("r")))
+            row_no = int(row_elem.get("r", next_row))
+            next_row = row_no + 1
+            if row_elem.get("hidden") in ("1", "true"):
+                sheet.hidden_rows.add(row_no)
+            next_col = 1
             for c_elem in _children(row_elem, "c"):
                 ref = c_elem.get("r", "")
                 m = CELL_REF.fullmatch(ref)
-                if not m:
-                    continue
-                col, row = col_to_num(m.group(1)), int(m.group(2))
+                if m:
+                    col, row = col_to_num(m.group(1)), int(m.group(2))
+                else:
+                    # Some generators omit r; position is then the
+                    # order within the row. Skipping these cells
+                    # would report an unread sheet as clean.
+                    col, row = next_col, row_no
+                next_col = col + 1
                 cell_type = c_elem.get("t")
                 formula_elem = next(iter(_children(c_elem, "f")), None)
                 value_elem = next(iter(_children(c_elem, "v")), None)
@@ -463,8 +577,13 @@ def load_xlsx(path: Path) -> list[Sheet]:
                         value = raw
                 if value is None and formula is None and shared_si is None:
                     continue
+                style = c_elem.get("s")
                 cell = Cell(row, col, value=value, formula=formula,
-                            is_text=is_text)
+                            is_text=is_text,
+                            is_error=(cell_type == "e"),
+                            hidden_format=(
+                                style is not None and style.isdigit()
+                                and int(style) in hidden_format_styles))
                 sheet.add(cell)
                 if shared_si is not None and not formula:
                     # Excel writes the formula once (the master) and
@@ -579,7 +698,7 @@ def _blank_structural(formula: str) -> str:
                 depth += 1
             elif ch == ")":
                 depth -= 1
-            elif ch == "," and depth == 0:
+            elif ch in ",;" and depth == 0:
                 spans.append((start, i))
                 start = i + 1
         spans.append((start, len(args_text)))
@@ -592,9 +711,13 @@ def _blank_structural(formula: str) -> str:
     return "".join(chars)
 
 
-def _magic_numbers(formula: str) -> list[str]:
+def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
     """Numeric literals in a formula, ignoring cell refs and strings."""
     scrubbed = _scrub_strings(formula)
+    if decimal_comma:
+        # ';' files write =B1*0,9; read the decimal comma as a
+        # point or the magic number reported is "9", not "0.9".
+        scrubbed = re.sub(r"(\d),(\d)", r"\1.\2", scrubbed)
     # Sheet qualifiers are names, not numbers: 'My Sheet 2024'!A1
     # and Sheet2024!A1 hard-code nothing.
     scrubbed = _SHEET_QUALIFIER.sub("", scrubbed)
@@ -655,7 +778,7 @@ def _split_args(args_text: str) -> list[str]:
             depth += 1
         elif ch == ")":
             depth -= 1
-        if ch == "," and depth == 0:
+        if ch in ",;" and depth == 0:
             args.append(current)
             current = ""
         else:
@@ -665,22 +788,68 @@ def _split_args(args_text: str) -> list[str]:
     return [a.strip() for a in args]
 
 
-def _arg_bounds(arg: str, sheet_name: str = ""):
-    """Bounds for one aggregate argument, or None if not a plain
-    same-sheet reference (cross-sheet and computed arguments are
+def _arg_bounds(arg: str, sheet=None):
+    """Bounds for one aggregate argument, or None if not resolvable
+    to a same-sheet range (cross-sheet and computed arguments are
     not re-evaluated rather than guessed at). A qualifier naming
-    this very sheet (SUM(Data!A1:A2) on Data) is same-sheet."""
+    this very sheet (SUM(Data!A1:A2) on Data) is same-sheet, and
+    defined names / table columns resolve to their ranges."""
+    sheet_name = sheet.name if sheet is not None else ""
     match = _ARG_REF.match(arg)
-    if not match:
+    if match:
+        qualifier = match.group(1)
+        if qualifier:
+            name = qualifier[1:-1].replace("''", "'") \
+                if qualifier.startswith("'") else qualifier
+            if name.casefold() != sheet_name.casefold():
+                return None
+        ref = _REF_TOKEN.fullmatch(match.group(2))
+        return _ref_bounds(ref) if ref else None
+    if sheet is None:
         return None
-    qualifier = match.group(1)
-    if qualifier:
-        name = qualifier[1:-1].replace("''", "'") \
-            if qualifier.startswith("'") else qualifier
-        if name.casefold() != sheet_name.casefold():
-            return None
-    ref = _REF_TOKEN.fullmatch(match.group(2))
-    return _ref_bounds(ref) if ref else None
+    # Defined name: SUM(Sales) where Sales = Data!$A$1:$A$2.
+    target = sheet.defined_names.get(arg.casefold())
+    if target:
+        return _arg_bounds(target, sheet)
+    # Structured reference: SUM(Table1[Amount]) / Table1[[#Data],[Amount]]
+    table_match = re.fullmatch(
+        r"([A-Za-z_][A-Za-z0-9_.]*)\[(?:\[#Data\],)?\[?([^\[\]]+)\]?\]",
+        arg)
+    if table_match:
+        table = sheet.tables.get(table_match.group(1).casefold())
+        if table:
+            (r_lo, r_hi, c_lo, c_hi), columns, totals = table
+            column = table_match.group(2).strip()
+            if column == "#Data":
+                return (r_lo + 1, r_hi - totals, c_lo, c_hi)
+            names = [c.casefold() for c in columns]
+            if column.casefold() in names:
+                col = c_lo + names.index(column.casefold())
+                # Header row excluded, totals row excluded.
+                return (r_lo + 1, r_hi - totals, col, col)
+    return None
+
+
+def _blank_iferror(formula: str) -> str:
+    """Blank the first argument of IFERROR/IFNA: an error the
+    formula explicitly handles (=IFERROR(A1/0, 0)) is not a fault.
+    Errors outside the wrapper still count."""
+    chars = list(formula)
+    for match in re.finditer(r"\b(IFERROR|IFNA)\s*\(", formula,
+                             re.IGNORECASE):
+        depth = 0
+        for i in range(match.end() - 1, len(formula)):
+            if formula[i] == "(":
+                depth += 1
+            elif formula[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            elif depth == 1 and formula[i] in ",;":
+                for j in range(match.end(), i):
+                    chars[j] = " "
+                break
+    return "".join(chars)
 
 
 def check_sheet(sheet: Sheet) -> list[Finding]:
@@ -696,6 +865,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         by_col.setdefault(cell.col, []).append(cell)
         by_row.setdefault(cell.row, []).append(cell)
 
+    hidden_numeric = [c for c in ordered
+                      if (c.row in sheet.hidden_rows
+                          or c.col in sheet.hidden_cols)
+                      and c.number is not None and not c.is_text]
     if sheet.hidden and ordered:
         add("warning", "hidden-sheet", "(sheet)",
             f"sheet '{sheet.name}' is hidden but holds "
@@ -704,9 +877,17 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
 
     for cell in ordered:
         # stored error values / literal error tokens
-        if isinstance(cell.value, str) and cell.value.strip() in ERROR_TOKENS:
+        if isinstance(cell.value, str) \
+                and cell.value.strip() in ERROR_TOKENS \
+                and (cell.is_error or sheet.all_text):
+            # In .xlsx only t="e" is a real error; a text cell that
+            # merely mentions #DIV/0! is documentation, not a fault.
             add("error", "formula-error", cell.ref,
                 f"cell contains error value {cell.value.strip()}")
+        if cell.hidden_format and cell.number is not None:
+            add("warning", "hidden-by-format", cell.ref,
+                "cell holds a number but its ;;; number format "
+                "hides it from view; it still feeds totals")
         # numbers stored as text (xlsx only; every CSV cell is text)
         if cell.is_text and cell.formula is None and isinstance(cell.value, str):
             v = cell.value.strip()
@@ -714,10 +895,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     and any(ch.isdigit() for ch in v) \
                     and re.fullmatch(
                         r"[+\-()$€£¥￥₹₩\d,.\s%']+"
-                        r"|(?:NT\$|HK\$|US\$|USD|EUR|GBP|JPY|TWD|CNY|HKD)"
+                        r"|(?:NT\$|HK\$|US\$|R\$|USD|EUR|GBP|JPY|TWD|CNY|HKD|CHF|PLN|zł|Kč|Ft|kr)"
                         r"[\s+\-()$€£¥￥₹₩\d,.\s%']*"
                         r"|[\s+\-()$€£¥￥₹₩\d,.\s%']*"
-                        r"(?:USD|EUR|GBP|JPY|TWD|CNY|HKD)",
+                        r"(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|CHF|PLN|zł|Kč|Ft|kr)",
                         v, re.IGNORECASE):
                 # CSV: every cell is text, so only flag values a
                 # spreadsheet would misread (separators / % / leading 0);
@@ -740,17 +921,18 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         if not cell.formula:
             continue
         formula = cell.formula
-        scrubbed = _scrub_strings(formula)
+        scrubbed = _blank_iferror(_scrub_strings(formula))
         if "#REF!" in scrubbed.upper():
             add("error", "broken-reference", cell.ref,
                 f"formula references a deleted cell/range: ={formula}")
         # /(0) and /0 divide by zero; /(0+B1) does not -- the
         # parenthesised form must close right after the zero.
-        if re.search(r"/\s*(?:\(\s*0+(?:\.0*)?%?\s*\)"
-                     r"|0+(?:\.0*)?%?(?![\d.]))", scrubbed):
+        if re.search(r"/\s*(?:\(\s*-?0+(?:\.0*)?%?\s*\)"
+                     r"|-?0+(?:\.0*)?%?(?![\d.]))", scrubbed):
             add("error", "division-by-zero", cell.ref,
                 f"formula divides by literal zero: ={formula}")
-        if re.search(r"\[[^\]]*\.(?:xlsx|xlsm|xls|csv)\]",
+        if re.search(r"\[(?:\d+|[^\]]*\.(?:xlsx|xlsm|xlsm|xls|csv|xlsb))\]"
+                     r"\s*'?[A-Za-z0-9_ ]*'?!",
                      scrubbed, re.IGNORECASE):
             add("warning", "external-link", cell.ref,
                 f"formula reads another workbook: ={formula} — "
@@ -774,7 +956,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         if circular:
             add("error", "circular-reference", cell.ref,
                 f"formula refers to its own cell: ={formula}")
-        magic = _magic_numbers(formula)
+        magic = _magic_numbers(formula, sheet.decimal_comma)
         if magic:
             add("warning", "hardcoded-in-formula", cell.ref,
                 f"formula hard-codes number(s) {', '.join(magic)}: "
@@ -786,19 +968,29 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             evaluable = True
             literal_numbers = []
             for arg in _split_args(args_text):
-                bounds = _arg_bounds(arg, sheet.name)
+                bounds = _arg_bounds(arg, sheet)
                 if bounds is not None:
                     arg_bounds.append((arg, bounds))
                 elif parse_number(arg) is not None:
                     literal_numbers.append(parse_number(arg))
                 else:
                     evaluable = False
+                    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", arg) \
+                            or "#" in arg or "[" in arg:
+                        # A name/table/spill reference we cannot
+                        # resolve must not silently check clean.
+                        add("warning", "unresolved-reference", cell.ref,
+                            f"{fn}({arg}) could not be resolved to "
+                            "a range, so its stored value was not "
+                            "verified")
             for arg, (r_lo, r_hi, c_lo, c_hi) in arg_bounds:
-                hidden = (any(r_lo <= r <= r_hi
-                              for r in sheet.hidden_rows)
-                          or any(c_lo <= c <= c_hi
-                                 for c in sheet.hidden_cols))
-                if hidden and fn in ("SUM", "AVERAGE"):
+                # Warn only when a hidden row/column inside the
+                # range actually holds a number that counts; a
+                # hidden note row with only text changes nothing.
+                hidden = fn in ("SUM", "AVERAGE") and any(
+                    r_lo <= o.row <= r_hi and c_lo <= o.col <= c_hi
+                    for o in hidden_numeric)
+                if hidden:
                     add("warning", "hidden-in-aggregate", cell.ref,
                         f"{fn}({arg}) includes hidden "
                         f"row(s)/column(s); hidden values still count")
@@ -860,58 +1052,92 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         by_row.setdefault(cell.row, []).append(cell)
 
     def row_is_total(row: int) -> bool:
-        # The first text cell in the row decides, as before.
+        # The first non-numeric text cell decides: in CSV every
+        # cell is text, and a value left of the label (999 | Total)
+        # must not mask the label.
         for cell in by_row.get(row, ()):
-            if isinstance(cell.value, str):
+            if isinstance(cell.value, str) and \
+                    parse_number(cell.value, sheet.decimal_comma) is None:
                 return bool(TOTAL_LABEL.match(cell.value.strip()))
         return False
 
     total_rows = {r for r in by_row if row_is_total(r)}
+    # Columns headed date/日期 hold dates, not amounts: a
+    # YYYYMMDD column must not be totalled as money.
+    date_cols = {
+        cell.col for row in range(1, 6) for cell in by_row.get(row, ())
+        if isinstance(cell.value, str) and re.fullmatch(
+            r"\s*(?:date|time|day|日期|時間|年月日)\s*[:：]?\s*",
+            cell.value, re.IGNORECASE)}
 
-    # total rows: label in first text cell, sum of numbers above
+    # total rows: label in first text cell, sum of numbers above.
+    # The value may sit left of the label (999 | Total) while the
+    # amounts live in the label's column, so that column is tried
+    # when the value's own column has too few numbers above.
     for r in sorted(total_rows):
+        label_col = next(
+            (c.col for c in by_row[r] if isinstance(c.value, str)
+             and parse_number(c.value, sheet.decimal_comma) is None),
+            None)
         for cell in by_row[r]:
-            if cell.number is None or cell.formula:
+            if cell.number is None or cell.formula \
+                    or cell.col in date_cols:
                 continue
-            above = []
-            unknown = False
-            # A first row that contains text is a header: year
-            # column headings (2023, 2024) are labels, not amounts
-            # to be totalled.
-            header_row = 1 if any(
-                isinstance(c.value, str) for c in by_row.get(1, ())) \
-                else None
-            for other in by_col.get(cell.col, ()):
-                if other.row >= r:
+            columns = [cell.col]
+            if label_col is not None and label_col != cell.col:
+                columns.append(label_col)
+            verdict = None
+            for col in columns:
+                above, above_no_year, unknown = [], [], False
+                for other in by_col.get(col, ()):
+                    if other.row >= r:
+                        break
+                    if other.row in total_rows:
+                        continue
+                    if other.formula and other.value is None:
+                        unknown = True
+                    elif other.number is not None:
+                        above.append(other.number)
+                        # A year heading in row 1 (2023, 2024) is a
+                        # label, not an amount -- but a real amount
+                        # of 2024 in row 1 is also possible, so both
+                        # sums are accepted below.
+                        if not (other.row == 1
+                                and other.number == int(other.number)
+                                and 1900 <= other.number <= 2099):
+                            above_no_year.append(other.number)
+                if unknown or len(above_no_year) < 2:
+                    continue
+                if _close(cell.number, sum(above)) or \
+                        _close(cell.number, sum(above_no_year)):
+                    verdict = "ok"
                     break
-                if other.row == header_row:
-                    continue
-                if other.row in total_rows:
-                    continue
-                if other.formula and other.value is None:
-                    unknown = True
-                elif other.number is not None:
-                    above.append(other.number)
-            if unknown:
-                continue
-            if len(above) >= 2 and not _close(cell.number, sum(above)):
+                verdict = (len(above_no_year), sum(above_no_year))
+                break
+            if verdict not in (None, "ok"):
+                count, total = verdict
                 findings.append(Finding(
                     "error", "total-mismatch", sheet.name, cell.ref,
                     f"labelled total is {cell.number:g} but the "
-                    f"{len(above)} numbers above add up to {sum(above):g}"))
-    # total column: header labelled Total, sum of numbers to its left
-    header_total_cols = [cell.col for cell in by_row.get(1, ())
-                         if isinstance(cell.value, str)
-                         and TOTAL_LABEL.match(cell.value.strip())]
-    for c in header_total_cols:
+                    f"{count} numbers above add up to {total:g}"))
+    # total column: header labelled Total (in any of the first few
+    # rows, below a title), sum of numbers to its left
+    header_total_cols = [
+        (cell.col, row) for row in range(1, 6)
+        for cell in by_row.get(row, ())
+        if isinstance(cell.value, str)
+        and TOTAL_LABEL.match(cell.value.strip())]
+    for c, header_row in header_total_cols:
         for cell in by_col.get(c, ()):
-            if cell.row < 2 or cell.number is None or cell.formula:
+            if cell.row <= header_row or cell.number is None \
+                    or cell.formula:
                 continue
             left_cells = [o for o in by_row.get(cell.row, ())
                           if o.col < c]
             if any(o.formula and o.value is None for o in left_cells):
                 continue  # uncached formula input: cannot verify
-            left = [o.number for o in left_cells if o.number is not None]
+            left = [o.number for o in left_cells
+                    if o.number is not None and o.col not in date_cols]
             # qty x price = Total is the most common row-total
             # shape there is; a total that is the product of two
             # numbers to its left is not a failed sum.
