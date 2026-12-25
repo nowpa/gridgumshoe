@@ -110,6 +110,19 @@ and does NOT cover any later commit; the freeze commit
 needs its own entry): each pre-tag rehearsal records
 date (Asia/Taipei), commit SHA, CI run URL, fresh-clone
 result, zip allowlist and gitleaks version/command here.
+- 2026-12-26 (Asia/Taipei), commit 5f11c66: CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51846533480
+  on exact commit 5f11c664555b4e1197d30d15b82f8521912064c9:
+  completed success, 9/9. Fresh local clone: skill-copy cmp
+  identical, demo messy exit 1 / clean exit 0 (20 checks),
+  release zip listing is exactly the 19-file allowlist with
+  gridgumshoe_precommit.py mode 100755. Local suite 193
+  tests OK. Gitleaks 8.30.1 (`gitleaks git --redact`) full
+  history scan on 2026-12-26 (34 commits): no leaks found.
+  Covers 5f11c66 only; the freeze commit needs its own
+  exact entry. (Intermediate commits 18174a6/45d6811/
+  24c0b22 each had exact-commit CI success 9/9: runs
+  51838803665/51840232289/51844905093.)
 - 2026-12-26 (Asia/Taipei), commit d9c843b: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51838447400
   on exact commit d9c843b59e222e611c765273d15d7188c08d554b:
