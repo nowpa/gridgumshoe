@@ -148,7 +148,7 @@ the shape of each tool is what matters.
 |---|---|---|---|
 | Stars (2026-12-25) | new | 15 | 0 |
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
-| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
+| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
@@ -156,8 +156,9 @@ the shape of each tool is what matters.
 
 Pick spreadsheet-auditor for a deep financial-model audit,
 formulint for formula-pattern linting inside Excel workbooks, and
-GridGumshoe when you want a zero-dependency tripwire — including
-for CSV exports — that runs anywhere Python does and fails CI.
+GridGumshoe when you want a zero-dependency tripwire that
+runs anywhere Python does and fails CI, with Big5/UTF-16 CSV
+decoding and decimal-comma handling.
 
 ## Use it as an agent skill
 
@@ -246,13 +247,16 @@ Honest list, not fine print:
   rows only in a salary context (gross salary/pay → net pay);
   in expense lists and invoice summaries those rows add, as
   they should. `Net sales`/`Gross sales` are total labels.
+- Row totals with two qty × price pairs, or hours × wage
+  under other header wordings, are not composed; a correct
+  total there can false-alarm.
 - A clean report means none of the 20 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 142 tests
+python3 -m unittest discover -s tests   # 145 tests
 ```
 
 ## Documentation index

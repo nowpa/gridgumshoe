@@ -11,6 +11,13 @@ in `.gitattributes`, along with `tests/`, `.github/` and
 
 ## Open (roadmap, not release blockers)
 
+- [ ] 156-rule + 24-item queue: docs/rule-applicability.md
+      is a grouped matrix, not a per-rule numbered ledger.
+      Either build the per-item ledger (applies / deferred /
+      not-applicable + evidence) or record the coordinator's
+      explicit acceptance of the grouped matrix; until then
+      do not claim per-rule verification.
+
 - [ ] Formula-pattern analysis: inconsistent formulas down a
   column, a constant interrupting a formula run, `SUM`
   stopping one row short. Needs false-positive evidence
@@ -71,6 +78,13 @@ gh run list --repo nowpa/gridgumshoe --limit 3      # CI 9/9
 Dry-run ledger: each pre-tag rehearsal records date
 (Asia/Taipei), commit SHA, CI run URL and fresh-clone
 result here.
+- 2026-12-26 (Asia/Taipei), commit 904c106: CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51818922973
+  on exact commit 904c1063c2140b072b2d6536333b533c9e3d4c55:
+  success, 9/9. Fresh local clone of that commit: skill-copy
+  `cmp` identical, demo messy exit 1 / clean exit 0,
+  `git archive` listing contains no QUEUE.md/tests/.github/
+  docs. Covers 904c106 only; later commits need their own.
 - 2026-12-26 (Asia/Taipei), commit a0af22b: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51817031132
   on exact HEAD a0af22bfb61f849bee52ca4697c890a10fd9ceec:
@@ -178,10 +192,15 @@ result here.
       available.
 - [ ] Private vulnerability reporting on.
 - [ ] CodeQL default setup on (or record why deferred).
-- [ ] Dependabot alerts and security updates on.
+- [ ] Dependabot alerts and security updates: already on
+      (verified live 2026-12-26, including automated
+      security fixes) — verify only after going public.
 - [ ] Actions permissions: default workflow permissions
-      read-only; fork PR workflows require approval.
-- [ ] Immutable releases on — before tagging, so the first
+      read-only and SHA pinning required are already on
+      (verified live 2026-12-26) — verify only; fork PR
+      workflows require approval.
+- [ ] Immutable releases: already on (verified live
+      2026-12-26) — verify before tagging, so the first
       release is immutable from birth (the workflow is
       draft-first and idempotent for re-runs).
 - [ ] Upload social preview PNG; confirm Discussions/Wiki/

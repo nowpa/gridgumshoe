@@ -2049,3 +2049,88 @@ class ProbeRoundABC20261226(unittest.TestCase):
         f = sheet([(1, 1, 1, None)],
                   names={"a": "Data!$A$1"})
         self.assertEqual(f, [])
+
+    def test_merged_chinese_name_and_hyperlink_computed(self):
+        sh = cs.Sheet("Data")
+        sh.defined_names = {"總甲": "總乙+1", "總乙": "總甲+1"}
+        sh.add(cs.Cell(1, 1, value=1, formula="總甲"))
+        self.assertIn("circular-reference",
+                      {c for c, _ in codes(cs.check([sh]))})
+        sh = cs.Sheet("Data")
+        sh.add(cs.Cell(1, 1, value=10,
+                       merged_bounds=(1, 1, 1, 2)))
+        sh.add(cs.Cell(1, 2, value=999,
+                       merged_bounds=(1, 1, 1, 2)))
+        sh.add(cs.Cell(1, 3, value=1009,
+                       formula="SUM(A1:B1)"))
+        self.assertIn(("hidden-in-aggregate", "B1"),
+                      codes(cs.check([sh])))
+        sh = cs.Sheet("Data")
+        sh.add(cs.Cell(2, 2, value=25))
+        sh.add(cs.Cell(3, 2, value=25))
+        sh.add(cs.Cell(5, 1, value="Total",
+                       merged_bounds=(5, 6, 1, 1)))
+        sh.add(cs.Cell(6, 2, value=999))
+        self.assertIn(("total-mismatch", "B6"),
+                      codes(cs.check([sh])))
+        for formula, expected in [
+                ('HYPERLINK("ht"&"tps://example.com","x")', True),
+                ('HYPERLINK(B1,"x")', True),
+                ('HYPERLINK("#A1","x")', False),
+                ('HYPERLINK("Sheet2!A1","x")', False)]:
+            sh = cs.Sheet("Data")
+            sh.add(cs.Cell(1, 1, value="x", formula=formula))
+            got = {c for c, _ in codes(cs.check([sh]))}
+            self.assertEqual("external-link" in got, expected,
+                             formula)
+
+    def test_filtered_subtotal_and_overlong_broken(self):
+        sh = cs.Sheet("Data")
+        sh.hidden_rows = {2}
+        sh.filtered_rows = {2}
+        sh.has_active_filter = True
+        sh.add(cs.Cell(1, 1, value=10))
+        sh.add(cs.Cell(2, 1, value=5))
+        sh.add(cs.Cell(3, 1, value=10))
+        sh.add(cs.Cell(4, 1, value=20,
+                       formula="SUBTOTAL(9,A1:A3)"))
+        self.assertEqual(cs.check([sh]), [])
+        f = self.run_csv("a\n=#REF!+" + "1+" * 5000 + "1\n")
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"broken-reference",
+                          "unresolved-reference"})
+
+    def test_percent_row_and_salary_rates(self):
+        self.assert_clean("price,discount%,Total\n100,100%,0\n")
+        self.assert_clean("price,tax%,Total\n100,150%,250\n")
+        self.assert_flags("price,tax%,Total\n100,150%,999\n")
+        self.assert_clean(
+            "a,Subtotal,b,Subtotal,Tax,Total\n"
+            "100,100,50,50,15,165\n")
+        self.assert_flags(
+            "a,Subtotal,b,Subtotal,Tax,Total\n"
+            "100,100,50,50,15,999\n")
+        self.assert_clean(
+            "qty,price,discount,tax%,Total\n2,50,10,5%,94.5\n")
+        self.assert_clean(
+            "Gross salary,Tax%,Insurance,Net pay\n"
+            "100000,5%,1000,94000\n")
+        self.assert_flags(
+            "Gross salary,Tax%,Insurance,Net pay\n"
+            "100000,5%,1000,99999\n")
+        self.assert_clean(
+            "item,amt\nGross salary,100000\nMedicare,1450\n"
+            "Social Security,6200\nNet pay,92350\n")
+        self.assert_clean(
+            "item,amt\nSalary expense,50000\nPayroll tax,5000\n"
+            "Total,55000\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nHST,13%\nTotal,113\n")
+        self.assert_flags("price,HST%,Total\n100,13%,87\n")
+        self.assert_clean(
+            "item,qty\nOpening,100\nPurchases,50\nUsage,20\n"
+            "Total,130\n")
+        self.assert_clean(
+            "item,amt\nRevenue,1000\nCOGS,600\nGross profit,400\n")
+        self.assert_flags(
+            "item,amt\nRevenue,1000\nCOGS,600\nGross profit,999\n")

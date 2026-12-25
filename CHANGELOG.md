@@ -104,8 +104,10 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   part, `NaN`/`INF` values, out-of-grid or duplicate cell
   references, invalid booleans, non-numeric numeric cells) also
   exits 2. Input is capped (256 MiB file/decompressed workbook,
-  2M cells, 10k zip entries) so untrusted files cannot exhaust
-  memory; over-cap input exits 2, never a truncated clean.
+  2M cells, 10k zip entries, 1,024 worksheets, 100k defined
+  names; formulas over 8,192 characters warn unresolved) so
+  untrusted files cannot exhaust memory; over-cap input
+  exits 2, never a truncated clean.
 - Pre-release probe round (2026-12-25): multi-section sheets no
   longer false-alarm on the second `Subtotal`; a thousands unit
   stated in both the column header and the total label
@@ -133,8 +135,8 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   is the 20th check. `Balance`/`Net Pay`/`Amount Payable`/
   `Total Revenue` and 應付金額／實領薪資／金額合計 are total
   labels; `Closing balance`／期末餘額 remains a disclosed
-  non-label. Checking has a 55-second budget (exit 2, never
-  a partial clean).
+  non-label. Loading plus checking share a 55-second budget
+  (exit 2, never a partial clean).
 - Probe rounds A/B/C (2026-12-26): English salary summaries
   (gross salary/pay, bare tax, labor/health insurance,
   pension, 401(k) → net pay) and `Net sales`/`Gross sales`
@@ -184,6 +186,38 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   content; CSV `CALL`/`IMPORT*`/`IMAGE` formulas warn
   `formula-injection`; workbook XML with DOCTYPE/ENTITY
   declarations and duplicate zip parts exit `2`.
+- More probe fixes (2026-12-26): filtered-out rows are
+  excluded by `SUBTOTAL` under every code, and nested
+  subtotals reached through a defined name or parentheses
+  are skipped like direct ones; a number hidden inside a
+  merged range (not the anchor) warns, and a vertically
+  merged Total label checks the total on its last row;
+  Chinese defined names participate in name-cycle
+  detection; conditional-format rules that can hide values
+  but cannot be evaluated (non-`cellIs` types) warn as
+  unread content, whole-column/row `sqref`s are honoured,
+  and indexed-white fonts hide like RGB white; data-
+  validation formulas with broken/external/indirect targets
+  warn as unread content; computed or concatenated
+  `HYPERLINK` targets warn `external-link` (literal internal
+  anchors stay clean); an overlong formula still surfaces
+  `#REF!`/injection findings alongside the unresolved
+  warning.
+- Percent/row probe fixes (2026-12-26): `100%`/`150%` row
+  rates are not divided by 100 again; row multi-subtotal
+  summaries compose every subtotal; qty × price − discount
+  amount + tax% composes; salary tax% deducts from gross
+  pay before amount deductions, Medicare/Social Security/
+  FICA deduct in a gross→net context while salary-expense
+  lists still add; HST/QST/delivery/handling/cashback
+  percent rows compose in both orientations; inventory
+  usage/write-offs/transfers-out deduct and ending
+  inventory is a total label; `Gross pay`/`Gross profit`
+  (COGS deducts), `Total amount due` and
+  `Total incl. tax`/`Subtotal excl. tax` are labels;
+  percent-formatted xlsx cells are row rates even without
+  a `%` header, and a quoted `"%"` format is not a percent
+  format.
 - Reports are written as UTF-8 even on a Windows console
   defaulting to cp1252; piping into `head` does not end in a
   BrokenPipe traceback; `--format json` errors are parseable JSON

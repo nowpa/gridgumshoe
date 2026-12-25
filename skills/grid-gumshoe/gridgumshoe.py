@@ -51,7 +51,8 @@ TOTAL_LABEL = re.compile(
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
-    r"NTD|RMB))?"
+    r"NTD|RMB|due))?"
+    r"(?:\s+(?:incl\.?|excl\.?)\s+tax)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:amount\s+total|line\s+total|extended\s+price|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
@@ -77,10 +78,12 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|應付金額|實領薪資|金額合計|應付總計|"
     r"應付總金額|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額)"
+    r"銷售總額|收入總計|支出總計|期末庫存|結存|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+revenue|net\s+pay|amount\s+payable|balance|"
-    r"net\s+(?:sales|revenue|income)|gross\s+(?:sales|revenue))"
+    r"net\s+(?:sales|revenue|income)|"
+    r"gross\s+(?:sales|revenue|pay|profit|income)|"
+    r"ending\s+inventory)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:Gesamt(?:betrag|summe)?|Totale|Итого|รวม(?:ทั้งสิ้น)?)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
@@ -99,7 +102,7 @@ _SUBTRACTIVE = re.compile(
     r"discount(?!ed| price)|withholding|income tax|deduction|deduct(?:ion|ed)?|"
     r"rebate|(?<!travel )(?<!housing )(?<!meal )(?<!transport )(?<!rent )allowance|coupon|voucher|promo(?!tional)|chargeback|refund(?!able)|"
     r"returns?\b(?! rate| department| dept| policy)|"
-    r"credit note|credit(?! card)\b|less:|minus|"
+    r"credit note|credit(?! card)\b|less:|minus|cashback|"
     r"折扣|預扣|扣繳|扣款|減項|扣除|扣減|貸方|折讓|優惠券|優惠(?!價|价)|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|"
     r"withdrawal|outbound", re.IGNORECASE)
@@ -112,11 +115,12 @@ _SUBTRACTIVE_CONTEXTUAL = re.compile(
 # a net/subtotal anchor.
 _SALARY_DEDUCTION = re.compile(
     r"\btax\b|insurance|pension|401\s*\(k\)|403\s*\(b\)|"
-    r"retirement|union dues|garnishment|社保|公積金|公积金|"
+    r"retirement|union dues|garnishment|medicare|"
+    r"social security|\bfica\b|社保|公積金|公积金|"
     r"退休金|勞保費|健保費", re.IGNORECASE)
 _SALARY_CONTEXT = re.compile(
-    r"net\s+pay|gross\s+(?:salary|pay)|salary|payroll|"
-    r"實領|應發|薪資|工资|薪水", re.IGNORECASE)
+    r"net\s+pay|gross\s+(?:salary|pay)|實領|應發薪資|"
+    r"應發工資", re.IGNORECASE)
 _NET_LABEL = re.compile(
     r"net|payable|實領|應付|balance|餘額|庫存|stock|inventory",
     re.IGNORECASE)
@@ -683,6 +687,7 @@ class Sheet:
     tables: dict = field(default_factory=dict)
     unread_parts: list = field(default_factory=list)
     has_active_filter: bool = False
+    filtered_rows: set[int] = field(default_factory=set)
     ragged_rows: list = field(default_factory=list)
     full_calc_on_load: bool = False
     date1904: bool = False  # workbookPr date1904: serials +1462
@@ -1266,6 +1271,8 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         rgb = (color.get("rgb") or "").upper()
                         if rgb.endswith("FFFFFF") and len(rgb) >= 6:
                             white_fonts.add(i)
+                        if color.get("indexed") == "9":
+                            white_fonts.add(i)
         fills = _find(styles, "fills")
         dark_fills = set()
         if fills is not None:
@@ -1307,7 +1314,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         or _format_is_date(code):
                     style_is_date.add(i)
                 if (fmt_id.isdigit() and int(fmt_id) in (9, 10)) \
-                        or "%" in code:
+                        or "%" in re.sub(r'"[^"]*"', "", code):
                     style_is_percent.add(i)
         dxfs = _find(styles, "dxfs")
         if dxfs is not None:
@@ -1406,6 +1413,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 "conditional-format expression")
                         continue
                     if rule.get("type") not in (None, "cellIs"):
+                        label = ("conditional-format "
+                                 + str(rule.get("type")))
+                        if label not in sheet.unread_parts:
+                            sheet.unread_parts.append(label)
                         continue
                     operator = rule.get("operator")
                     formulas = [f.text for f in _children(rule, "formula")
@@ -1423,9 +1434,23 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         continue
                     for ref in (elem.get("sqref") or "").split():
                         bounds = _range_bounds(ref)
+                        if bounds is None:
+                            m = _REF_TOKEN.fullmatch(ref)
+                            bounds = _ref_bounds(m) if m else None
                         if bounds:
                             cf_hidden_ranges.append(
                                 (bounds, operator, threshold))
+        for elem in root.iter():
+            if _local(elem.tag) == "dataValidation":
+                for f_elem in _children(elem, "formula1"):
+                    text = f_elem.text or ""
+                    if "#REF!" in text.upper() or re.search(
+                            r"\b(?:INDIRECT|OFFSET)\s*\(|\[",
+                            text, re.IGNORECASE):
+                        if "data-validation formula" not in \
+                                sheet.unread_parts:
+                            sheet.unread_parts.append(
+                                "data-validation formula")
         merges = []
         for elem in root.iter():
             if _local(elem.tag) == "mergeCell" and elem.get("ref"):
@@ -1609,6 +1634,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             text, m_row, m_col = master
             cell.formula = _translate_formula(
                 text, cell.row - m_row, cell.col - m_col)
+        if sheet.has_active_filter:
+            # Rows hidden by filter criteria are filtered out;
+            # SUBTOTAL excludes them under every code.
+            sheet.filtered_rows = set(sheet.hidden_rows)
         total_cells += len(sheet.cells)
         if total_cells > MAX_CELLS:
             raise ValueError(
@@ -2175,9 +2204,25 @@ class _Evaluator:
             # hidden columns still count in Excel.
             if skip_hidden and cell.row in self.sheet.hidden_rows:
                 continue
-            if skip_subtotal and cell.formula and re.match(
-                    r"\s*\+?\(?\s*(?:_xlfn\.)?SUBTOTAL\s*\(",
-                    cell.formula, re.IGNORECASE):
+            if skip_subtotal and cell.row in \
+                    self.sheet.filtered_rows:
+                continue
+            if skip_subtotal and cell.formula and (
+                    re.match(
+                        r"\s*\+?\(?\s*(?:_xlfn\.)?SUBTOTAL\s*\(",
+                        cell.formula, re.IGNORECASE)
+                    or re.fullmatch(
+                        r"\s*\+?\(?\s*([A-Za-z_][A-Za-z0-9_.]*)"
+                        r"\s*\)?\s*", cell.formula)
+                    and re.match(
+                        r"\s*\+?\(?\s*(?:_xlfn\.)?SUBTOTAL\s*\(",
+                        self.sheet.defined_names.get(
+                            re.fullmatch(
+                                r"\s*\+?\(?\s*"
+                                r"([A-Za-z_][A-Za-z0-9_.]*)"
+                                r"\s*\)?\s*",
+                                cell.formula).group(1).casefold(),
+                            ""), re.IGNORECASE)):
                 continue  # Excel SUBTOTAL ignores nested SUBTOTALs
             if cell.is_error:
                 raise _KnownError("error value in aggregate range")
@@ -3073,6 +3118,14 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     "a numeric column; totals over this column "
                     "silently exclude it")
 
+    for cell in ordered:
+        if cell.merged_bounds and cell.number is not None and \
+                (cell.row, cell.col) != (cell.merged_bounds[0],
+                                         cell.merged_bounds[2]):
+            add("warning", "hidden-in-aggregate", cell.ref,
+                "cell holds a number inside a merged range but "
+                "is not the merge anchor; it is invisible yet "
+                "still feeds aggregates over the range")
     for _index, cell in enumerate(ordered):
         if _index % 1024 == 0:
             _check_deadline()
@@ -3133,6 +3186,17 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             continue
         formula = cell.formula
         if len(formula) > MAX_FORMULA_CHARS:
+            if "#REF!" in formula.upper():
+                add("error", "broken-reference", cell.ref,
+                    "formula references a deleted cell/range "
+                    "(overlong formula, not fully checked)")
+            if sheet.all_text and re.search(
+                    r"^\s*(?:cmd|dde)\b|\b(?:HYPERLINK|CALL|"
+                    r"IMPORTXML|IMPORTDATA|WEBSERVICE)\s*\(",
+                    formula, re.IGNORECASE):
+                add("warning", "formula-injection", cell.ref,
+                    "overlong CSV formula reaches outside the "
+                    "sheet (not fully checked)")
             add("warning", "unresolved-reference", cell.ref,
                 f"formula is {len(formula)} characters, over "
                 f"Excel's {MAX_FORMULA_CHARS}-character limit; "
@@ -3165,7 +3229,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         # =Broken where Broken = #REF! is a broken reference even
         # though the formula text looks innocent.
         used_names = {t.casefold() for t in re.findall(
-            r"[A-Za-z_][A-Za-z0-9_.]*", scrubbed)}
+            r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*",
+            scrubbed)}
         for name in sorted(used_names & sheet.defined_names.keys()):
             target = sheet.defined_names[name]
             # General name graph: A=B+1, B=C+1, C=A+1 and
@@ -3181,7 +3246,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     cleaned)
                 cleaned = _REF_TOKEN.sub(" ", cleaned)
                 refs = {t.casefold() for t in re.findall(
-                    r"[A-Za-z_][A-Za-z0-9_.]*", cleaned)}
+                    r"[A-Za-z_\u4e00-\u9fff]"
+                    r"[A-Za-z0-9_.\u4e00-\u9fff]*", cleaned)}
                 return refs & sheet.defined_names.keys()
             chain, colour, stack = [], {}, [(name, iter(
                 sorted(_name_refs(target))))]
@@ -3276,7 +3342,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 "value cannot be trusted as a record")
         if re.search(r"\bWEBSERVICE\s*\(", scrubbed, re.IGNORECASE) \
                 or re.search(r'\bHYPERLINK\s*\(\s*"(?:[a-z][a-z0-9+.-]*:|\\\\|//)',
-                             formula, re.IGNORECASE):
+                             formula, re.IGNORECASE) \
+                or (re.search(r"\bHYPERLINK\s*\(", scrubbed,
+                              re.IGNORECASE)
+                    and not re.search(
+                        r'\bHYPERLINK\s*\(\s*"(?:#|[^"]*!)',
+                        formula, re.IGNORECASE)):
             add("warning", "external-link", cell.ref,
                 f"formula reaches outside the workbook: ={formula}")
         if re.search(r"\b(INDIRECT|OFFSET)\s*\(", scrubbed,
@@ -3439,6 +3510,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 # design, but hidden columns still count.
                 hidden = any(
                     r_lo <= o.row <= r_hi and c_lo <= o.col <= c_hi
+                    and not (fn == "SUBTOTAL"
+                             and o.row in sheet.filtered_rows
+                             and o.col not in sheet.hidden_cols)
                     and not (subtotal_code and subtotal_code > 100
                              and o.row in sheet.hidden_rows
                              and o.col not in sheet.hidden_cols)
@@ -3830,6 +3904,10 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         return bool(cell and is_total_label(cell.value))
 
     total_rows = {r for r in by_row if row_is_total(r)}
+    for _c in sheet.cells.values():
+        if _c.merged_bounds and is_total_label(_c.value):
+            total_rows.update(range(_c.merged_bounds[0],
+                                    _c.merged_bounds[1] + 1))
     _merged_by_col = {}
     for _cell in sheet.cells.values():
         if _cell.merged_bounds:
@@ -4136,7 +4214,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 inventory_ctx = bool(re.search(
                     r"庫存|stock|inventory", total_label_text)) or any(
                     re.search(
-                        r"opening stock|期初庫存|庫存",
+                        r"opening|purchases|期初庫存|庫存|進貨",
                         normalize_label(
                             label_of(row).value).casefold()
                         if label_of(row) else "")
@@ -4181,8 +4259,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     subtractive_row = _is_subtractive(
                         row_label, contextual_ok, salary_ok) or (
                         inventory_ctx and re.search(
-                            r"\bsold\b|damaged|spoilage|shrinkage|"
+                            r"\bsold\b|damaged|spoilage|shrinkage|usage|"
+                        r"write-?offs?|transfers? out|耗損|"
                             r"銷貨|出貨|損壞|報廢|盤虧", row_label))
+                    if "gross profit" in total_label_text and \
+                            re.search(r"cogs|cost of goods|銷貨成本",
+                                      row_label):
+                        subtractive_row = True
                     if inventory_ctx and re.search(
                             r"returns?\b|退貨入庫|銷貨退回入庫",
                             row_label):
@@ -4190,7 +4273,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         subtractive_row = False
                     if is_pct and other.row not in total_rows \
                             and re.search(
-                                r"tax|vat|gst|pst|surcharge|discount|withholding|coupon|voucher|promo(?!tional)|shipping|service|tip|gratuity|commission|rebate|refund|allowance|fee|稅|折扣|優惠|佣金|回扣|"
+                                r"tax|vat|gst|pst|hst|qst|surcharge|discount|withholding|coupon|voucher|promo(?!tional)|shipping|delivery|handling|service|tip|gratuity|commission|rebate|refund|allowance|cashback|savings|fee|稅|折扣|優惠|佣金|回扣|"
                                 r"預扣|扣繳", row_label) and signed:
                         # Tax 5% / Discount 10% row in a summary
                         # block: a rate on the running subtotal,
@@ -4201,7 +4284,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         # after a discount applies to the
                         # discounted base.
                         tax_like = bool(re.search(
-                            r"tax|vat|gst|pst|稅", row_label))
+                            r"tax|vat|gst|pst|hst|qst|稅", row_label))
                         if tax_like and tax_pct_base is not None:
                             base = tax_pct_base
                         else:
@@ -4221,8 +4304,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             tax_pct_base = None
                 signed_authoritative = len(signed) >= 2 and (
                     any(v < 0 for v in signed) or percent_row) \
-                    and not re.search(
+                    and not (re.search(
                         r"gross|毛額|總額未扣", total_label_text)
+                        and not re.search(
+                            r"gross (?:profit|pay|sales|revenue)",
+                            total_label_text))
                 if signed_authoritative:
                     # Signed candidate is authoritative when a
                     # subtractive/percent row exists: drop bare
@@ -4510,36 +4596,63 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if any(o.formula and effective(o) is None
                    for o in left_cells):
                 continue
+            def _is_rate_cell(o):
+                if effective(o) is None:
+                    return False
+                if o.is_percent_format or (
+                        isinstance(o.value, str)
+                        and o.value.strip().endswith("%")):
+                    return True
+                return o.col in non_amount_cols and (
+                    abs(effective(o)) < 1
+                    or (abs(effective(o)) <= 100
+                        and re.search(
+                            r"rate|%|稅率|折扣率|利率",
+                            header_text.get(o.col, ""))
+                        and not re.search(
+                            r"fx|exchange|匯率",
+                            header_text.get(o.col, ""))))
+
+            def _rate_value(o):
+                # "100%" and percent-formatted 1.0 are already
+                # the fraction 1.0; dividing again makes 0.01.
+                if o.is_percent_format or (
+                        isinstance(o.value, str)
+                        and o.value.strip().endswith("%")):
+                    return effective(o)
+                return effective(o) / 100.0 \
+                    if abs(effective(o)) > 1 or (
+                        abs(effective(o)) == 1 and "%" in
+                        header_text.get(o.col, "")) \
+                    else effective(o)
+
             left = [effective(o) for o in left_cells
                     if effective(o) is not None
                     and o.col not in non_amount_cols
-                    and not o.is_date_format]
+                    and not o.is_date_format
+                    and not _is_rate_cell(o)]
             rate_cells = [o for o in left_cells
-                          if effective(o) is not None
-                          and o.col in non_amount_cols
-                          and (abs(effective(o)) < 1
-                               or (abs(effective(o)) <= 100
-                                   and re.search(
-                                       r"rate|%|稅率|折扣率|利率",
-                                       header_text.get(o.col, ""))
-                                   and not re.search(
-                                       r"fx|exchange|匯率",
-                                       header_text.get(o.col, ""))))]
-            rates = [effective(o) / 100.0
-                     if abs(effective(o)) > 1 or (
-                         abs(effective(o)) == 1 and "%" in
-                         header_text.get(o.col, ""))
-                     else effective(o) for o in rate_cells]
+                          if _is_rate_cell(o)]
+            rates = [_rate_value(o) for o in rate_cells]
             rate_signs = []
+            _salary_row = bool(_SALARY_CONTEXT.search(
+                header_text.get(c, ""))) or any(
+                _SALARY_CONTEXT.search(
+                    header_text.get(o.col, ""))
+                for o in left_cells)
             for o in rate_cells:
                 header = header_text.get(o.col, "")
                 if re.search(
                         r"discount(?!ed| price)|rebate|withholding|"
-                        r"deduction|allowance|coupon|voucher|promo(?!tional)|折扣|優惠|預扣|扣繳|"
-                        r"折讓", header):
+                        r"deduction|allowance|coupon|voucher|promo(?!tional)|cashback|savings|折扣|優惠|預扣|扣繳|"
+                        r"折讓", header) or (
+                        _salary_row and re.search(
+                            r"tax|medicare|social security|fica|"
+                            r"insurance|pension|稅|勞保|健保",
+                            header)):
                     rate_signs.append(-1)
                 elif re.search(
-                        r"tax|gst|pst|vat|surcharge|levy|fee|shipping|markup|tip|commission|service charge|duty|interest|"
+                        r"tax|gst|pst|hst|qst|vat|surcharge|levy|fee|shipping|delivery|handling|markup|tip|commission|service charge|duty|interest|"
                         r"稅|税|附加", header):
                     rate_signs.append(1)
                 else:
@@ -4580,17 +4693,31 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                  header_text.get(o.col, ""))]
             if subtotal_cols:
                 keep_from = max(subtotal_cols)
-                left_cells = [o for o in left_cells
-                              if o.col >= keep_from]
+                total_is_subtotal = bool(re.search(
+                    r"sub|小計|小计|소계",
+                    header_text.get(c, ""), re.IGNORECASE))
+                if total_is_subtotal:
+                    # This subtotal covers only its segment:
+                    # cells after the previous subtotal column.
+                    left_cells = [o for o in left_cells
+                                  if o.col > keep_from]
+                elif len(subtotal_cols) >= 2:
+                    # Grand total composes every subtotal plus
+                    # cells after the last one.
+                    left_cells = [o for o in left_cells
+                                  if o.col in subtotal_cols
+                                  or o.col > keep_from]
+                else:
+                    left_cells = [o for o in left_cells
+                                  if o.col >= keep_from]
                 left = [effective(o) for o in left_cells
                         if effective(o) is not None
                         and o.col not in non_amount_cols
-                        and not o.is_date_format]
+                        and not o.is_date_format
+                        and not _is_rate_cell(o)]
                 rate_cells = [o for o in rate_cells
-                              if o.col >= keep_from]
-                rates = [effective(o) / 100.0
-                         if abs(effective(o)) > 1
-                         else effective(o) for o in rate_cells]
+                              if o in left_cells]
+                rates = [_rate_value(o) for o in rate_cells]
                 rate_signs = rate_signs[-len(rates):] if rates \
                     else []
             row_currencies = {
@@ -4643,7 +4770,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 return _is_subtractive(
                     header, contextual_ok, salary_ok) or (
                     inventory_ctx and re.search(
-                        r"\bsold\b|damaged|spoilage|shrinkage|"
+                        r"\bsold\b|damaged|spoilage|shrinkage|usage|"
+                        r"write-?offs?|transfers? out|耗損|"
                         r"銷貨|出貨|損壞|報廢|盤虧", header)
                     and not (inventory_ctx and re.search(
                         r"returns?\b|退貨入庫", header)))
@@ -4710,8 +4838,36 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if rates:
                     # (price - discount) x (1 + tax%): the rate
                     # applies to the net base, and only in its
-                    # signed direction.
+                    # signed direction. qty x price - discount
+                    # is the other legitimate base.
                     combos = [base]
+                    if salary_ok:
+                        # Tax% applies to gross pay, then amount
+                        # deductions (insurance) come off.
+                        combos.append(sum(positive))
+                    if qty_price:
+                        qty_vals = [effective(o)
+                                    for o in left_cells
+                                    if effective(o) is not None
+                                    and re.search(
+                                        r"qty|quantity|units?|"
+                                        r"count|items?|數量|件數",
+                                        header_text.get(o.col, ""))]
+                        price_vals = [effective(o)
+                                      for o in left_cells
+                                      if effective(o) is not None
+                                      and re.search(
+                                          r"price|cost|售價|單價",
+                                          header_text.get(o.col, ""))]
+                        if qty_vals and price_vals:
+                            rest = list(positive)
+                            for v in (qty_vals[0], price_vals[0]):
+                                if v in rest:
+                                    rest.remove(v)
+                            combos.append(
+                                qty_vals[0] * price_vals[0]
+                                - sum(abs(v) for v in subtractive)
+                                + sum(rest))
                     for rate, sign in zip(rates, rate_signs):
                         nxt = []
                         if sign <= 0:
@@ -4720,6 +4876,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             nxt += [b * (1 + rate) for b in combos]
                         combos = nxt[:4096]
                     candidates += combos
+                    if salary_ok and rates:
+                        for rate, sign in zip(rates, rate_signs):
+                            factor = (1 - rate) if sign < 0 else \
+                                (1 + rate)
+                            candidates.append(
+                                sum(positive) * factor
+                                - sum(abs(v) for v in subtractive))
             elif not rates:
                 if not qty_price:
                     candidates.append(sum(left))
