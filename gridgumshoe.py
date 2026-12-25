@@ -39,7 +39,11 @@ TOTAL_LABEL = re.compile(
     r"^(?:(?:grand\s+)?(?:sub)?totals?|amount\s+total|sum)"
     r"(?:\s+(?:amount|sum|value|cost|price|due))?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
-    r"|合計|總計|小計",
+    # Chinese labels must be the whole label (optionally with
+    # 金額/數/值, a parenthetical, or a colon): 小計畫 (a small
+    # plan) and 合計方式說明 (how the total is computed) are prose.
+    r"|^(?:合計|總計|小計)(?:金額|數|值)?"
+    r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
 CELL_REF = re.compile(r"\$?([A-Z]{1,3})\$?(\d+)")
 RANGE_REF = re.compile(
@@ -535,9 +539,69 @@ def _close(a: float, b: float) -> bool:
     return abs(a - b) <= max(0.01, 1e-9 * max(abs(a), abs(b)))
 
 
+# Argument positions (0-based) whose numeric literal is structure,
+# not a magic business number: ROUND(x, 2) places, LEFT(s, 3)
+# length, INDEX(range, 2) position, DATE(2024, 1, 1) components,
+# VLOOKUP(..., 2, FALSE) column index. Warning on these teaches
+# users to ignore the warning that matters.
+_STRUCTURAL_ARGS = {
+    "ROUND": {1}, "ROUNDUP": {1}, "ROUNDDOWN": {1}, "TRUNC": {1},
+    "LEFT": {1}, "RIGHT": {1}, "MID": {1, 2},
+    "INDEX": {1, 2}, "DATE": {0, 1, 2}, "TIME": {0, 1, 2},
+    "VLOOKUP": {2}, "HLOOKUP": {2},
+}
+_FUNC_CALL = re.compile(r"\b([A-Z][A-Z0-9.]*)\s*\(", re.IGNORECASE)
+_SHEET_QUALIFIER = re.compile(r"(?:'[^']+'|[A-Za-z0-9_]+)!")
+
+
+def _blank_structural(formula: str) -> str:
+    chars = list(formula)
+    for match in _FUNC_CALL.finditer(formula):
+        positions = _STRUCTURAL_ARGS.get(match.group(1).upper())
+        if not positions:
+            continue
+        depth = 0
+        end = None
+        for i in range(match.end() - 1, len(formula)):
+            if formula[i] == "(":
+                depth += 1
+            elif formula[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end is None:
+            continue
+        args_text = formula[match.end():end]
+        spans, depth, start = [], 0, 0
+        for i, ch in enumerate(args_text):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+            elif ch == "," and depth == 0:
+                spans.append((start, i))
+                start = i + 1
+        spans.append((start, len(args_text)))
+        for pos, (a, b) in enumerate(spans):
+            if pos in positions and re.fullmatch(
+                    r"\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*",
+                    args_text[a:b]):
+                for i in range(match.end() + a, match.end() + b):
+                    chars[i] = " "
+    return "".join(chars)
+
+
 def _magic_numbers(formula: str) -> list[str]:
     """Numeric literals in a formula, ignoring cell refs and strings."""
     scrubbed = _scrub_strings(formula)
+    # Sheet qualifiers are names, not numbers: 'My Sheet 2024'!A1
+    # and Sheet2024!A1 hard-code nothing.
+    scrubbed = _SHEET_QUALIFIER.sub("", scrubbed)
+    scrubbed = _blank_structural(scrubbed)
+    # An exponent is structure too: =A1^2, =A1^0.5.
+    scrubbed = re.sub(r"\^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)",
+                      "^", scrubbed)
     # Protect scientific notation (1e3) before cell refs are removed,
     # or the "E3" half is mistaken for a reference and 1e3 vanishes.
     protected: list[str] = []
@@ -553,7 +617,6 @@ def _magic_numbers(formula: str) -> list[str]:
     found = re.findall(r"(?<![\w.])(?:\d+(?:\.\d*)?|\.\d+)", scrubbed)
     found += protected
     return [n for n in found if float(n) not in (0.0, 1.0)]
-
 
 _AGG_CALL = re.compile(r"\b(SUM|AVERAGE|COUNT|MIN|MAX)\s*\(", re.IGNORECASE)
 _ARG_REF = re.compile(
@@ -681,8 +744,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         if "#REF!" in scrubbed.upper():
             add("error", "broken-reference", cell.ref,
                 f"formula references a deleted cell/range: ={formula}")
-        if re.search(r"/\s*\(?\s*0+(?:\.0*)?\s*\)?%?(?![\d.])",
-                     scrubbed):
+        # /(0) and /0 divide by zero; /(0+B1) does not -- the
+        # parenthesised form must close right after the zero.
+        if re.search(r"/\s*(?:\(\s*0+(?:\.0*)?%?\s*\)"
+                     r"|0+(?:\.0*)?%?(?![\d.]))", scrubbed):
             add("error", "division-by-zero", cell.ref,
                 f"formula divides by literal zero: ={formula}")
         if re.search(r"\[[^\]]*\.(?:xlsx|xlsm|xls|csv)\]",
@@ -695,6 +760,13 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             r"(?:'" + re.escape(sheet.name.replace("'", "''")) +
             r"'|" + re.escape(sheet.name) + r")!",
             "", scrubbed, flags=re.IGNORECASE)
+        # References qualified with another sheet's name point
+        # elsewhere even when the coordinates match this cell:
+        # ='Other 2024'!A2 in A2 is not circular.
+        own = re.sub(
+            r"(?:'[^']+'|[A-Za-z0-9_]+)!"
+            r"\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?",
+            " ", own, flags=re.IGNORECASE)
         circular = any(
             r_lo <= cell.row <= r_hi and c_lo <= cell.col <= c_hi
             for r_lo, r_hi, c_lo, c_hi in
@@ -803,9 +875,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 continue
             above = []
             unknown = False
+            # A first row that contains text is a header: year
+            # column headings (2023, 2024) are labels, not amounts
+            # to be totalled.
+            header_row = 1 if any(
+                isinstance(c.value, str) for c in by_row.get(1, ())) \
+                else None
             for other in by_col.get(cell.col, ()):
                 if other.row >= r:
                     break
+                if other.row == header_row:
+                    continue
                 if other.row in total_rows:
                     continue
                 if other.formula and other.value is None:
@@ -832,7 +912,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if any(o.formula and o.value is None for o in left_cells):
                 continue  # uncached formula input: cannot verify
             left = [o.number for o in left_cells if o.number is not None]
-            if len(left) >= 2 and not _close(cell.number, sum(left)):
+            # qty x price = Total is the most common row-total
+            # shape there is; a total that is the product of two
+            # numbers to its left is not a failed sum.
+            is_product = any(
+                _close(cell.number, a * b)
+                for i, a in enumerate(left) for b in left[i + 1:])
+            if len(left) >= 2 and not is_product \
+                    and not _close(cell.number, sum(left)):
                 findings.append(Finding(
                     "error", "total-mismatch", sheet.name, cell.ref,
                     f"row total is {cell.number:g} but the numbers to "

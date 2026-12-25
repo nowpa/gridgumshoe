@@ -6,10 +6,11 @@ description: Health-check a CSV or XLSX spreadsheet before trusting its numbers 
 
 # GridGumshoe
 
-Run the bundled checker (zero dependencies, Python 3.9+):
+`gridgumshoe.py` sits next to this file in the skill folder (one
+zero-dependency Python file, Python 3.9+). Run it from there:
 
 ```bash
-python3 gridgumshoe.py <file.csv|file.xlsx> --format json
+python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --format json
 ```
 
 - Exit code `0`: no findings. `1`: findings present. `2`: unreadable
@@ -25,3 +26,7 @@ python3 gridgumshoe.py <file.csv|file.xlsx> --format json
   calls — surface them, don't block on them.
 - A clean report means none of the 11 checks fired; it does not
   prove the numbers are right. Say so when the stakes matter.
+
+- If `gridgumshoe.py` is missing next to this file, the skill was
+  copied without its checker; get the full folder from
+  https://github.com/nowpa/gridgumshoe instead of improvising.

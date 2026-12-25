@@ -540,3 +540,77 @@ class EmptyAndQualified(unittest.TestCase):
         got = codes(self.run_xlsx(xml))
         self.assertIn(("stale-or-wrong-total", "B3"), got)
         self.assertIn(("circular-reference", "A4"), got)
+
+
+class SkillCopy(unittest.TestCase):
+    def test_skill_bundles_identical_checker(self):
+        # The skill folder must be self-contained: an agent that
+        # copies only skills/grid-gumshoe/ still gets the checker,
+        # and it must never drift from the root copy.
+        root_copy = (ROOT / "gridgumshoe.py").read_bytes()
+        skill_copy = (ROOT / "skills" / "grid-gumshoe" /
+                      "gridgumshoe.py").read_bytes()
+        self.assertEqual(root_copy, skill_copy)
+        skill = (ROOT / "skills" / "grid-gumshoe" /
+                 "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn(".xlsm", skill)
+
+
+class CheckerBTickets(unittest.TestCase):
+    """Dual cases for the checker-B probe round: each false alarm
+    paired with the true positive that must keep firing."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def test_division_parenthesised_zero_only(self):
+        f = self.run_csv("a,b\n=C1/(0+B1),=C1/(0)\n")
+        got = codes(f)
+        self.assertNotIn(("division-by-zero", "A2"), got)
+        self.assertIn(("division-by-zero", "B2"), got)
+
+    def test_quoted_sheet_name_is_not_magic_or_circular(self):
+        f = self.run_csv("a,b\n='My Sheet 2024'!A2,=B2*0.9\n")
+        got = codes(f)
+        self.assertNotIn(("hardcoded-in-formula", "A2"), got)
+        self.assertNotIn(("circular-reference", "A2"), got)
+        self.assertIn(("hardcoded-in-formula", "B2"), got)
+
+    def test_year_header_row_is_not_totalled(self):
+        ok = self.run_csv(",2023,2024\na,10,20\nb,5,5\nTotal,15,25\n")
+        self.assertEqual(ok, [])
+        bad = self.run_csv(",2023,2024\na,10,20\nb,5,5\nTotal,99,25\n")
+        self.assertIn(("total-mismatch", "B4"), codes(bad))
+
+    def test_row_total_may_be_a_product(self):
+        ok = self.run_csv("item,qty,price,Total\na,2,50,100\n")
+        self.assertEqual(ok, [])
+        bad = self.run_csv("item,qty,price,Total\na,2,50,999\n")
+        self.assertIn(("total-mismatch", "D2"), codes(bad))
+
+    def test_chinese_prose_is_not_a_total_label(self):
+        f = self.run_csv("項目,金額\na,10\nb,20\n小計畫,999\n")
+        self.assertNotIn("total-mismatch", {c for c, _ in codes(f)})
+        f = self.run_csv("項目,金額\na,10\nb,20\n小計,999\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_structural_constants_are_not_magic(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, '<worksheet><sheetData><row r="1">'
+                      '<c r="A1"><f>ROUND(B1*0.9,2)</f><v>1</v></c>'
+                      '<c r="A2"><f>LEFT(B1,3)</f><v>1</v></c>'
+                      '<c r="A3"><f>INDEX(B1:B9,2)</f><v>1</v></c>'
+                      '<c r="A4"><f>DATE(2024,1,1)</f><v>1</v></c>'
+                      '<c r="A5"><f>B1^2</f><v>1</v></c>'
+                      '<c r="A6"><f>VLOOKUP(B1,C1:D9,2,FALSE)</f>'
+                      '<v>1</v></c>'
+                      '</row></sheetData></worksheet>')
+            f = cs.check(cs.load(p))
+        magic = {c for code, c in codes(f)
+                 if code == "hardcoded-in-formula"}
+        # Only the real magic number (0.9) fires.
+        self.assertEqual(magic, {"A1"})

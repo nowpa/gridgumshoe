@@ -90,7 +90,7 @@ each tool is what matters.
 | Checks | 11 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates plain aggregates against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
-| Extras | Big5/UTF-16 CSV, decimal commas, money formats | Signed release archives | Rule selection, JSON findings |
+| Extras | Big5/UTF-16 CSV, decimal commas, money formats | Release archives with SHA-256 checksums | Rule selection, JSON findings |
 
 Pick spreadsheet-auditor for a deep financial-model audit,
 formulint for formula-pattern linting inside Excel workbooks, and
@@ -113,8 +113,11 @@ Honest list, not fine print:
   `Total Amount`, `Grand Total ($)`, `Amount Total`, `Subtotal`
   and 總計／合計／小計. Other label wordings may be missed.
 - Labelled-total checking sums *all* numbers above a Total row in
-  that column. Multi-section sheets with several subtotals in one
-  column can produce false positives.
+  that column (a text-bearing first row is treated as a header, so
+  year headings are not totalled; a row total that is the product
+  of two numbers to its left, qty × price, is accepted).
+  Multi-section sheets with several subtotals in one column can
+  still produce false positives.
 - Only a formula that *is* a plain `SUM`/`AVERAGE`/`COUNT`/`MIN`/
   `MAX` over same-sheet references (or numeric literals) is
   re-evaluated; `=SUM(A1:A2)+5`, cross-sheet ranges, and computed
@@ -142,7 +145,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 50 tests
+python3 -m unittest discover -s tests   # 57 tests
 ```
 
 Contributions welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
