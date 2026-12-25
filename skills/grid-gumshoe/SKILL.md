@@ -13,7 +13,8 @@ zero-dependency Python file, Python 3.9+). Run it from there:
 python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --format json
 ```
 
-- Exit code `0`: no findings. `1`: findings present. `2`: unreadable
+- Exit code `0`: no findings at or above the `--fail-on` severity
+  (default: any finding). `1`: findings at or above it. `2`: unreadable
   input, or a file with no cells (nothing was checked — never report
   that as clean). With `--format json`, exit `2` still prints a
   parseable `{"error": ...}` object.

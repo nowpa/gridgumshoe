@@ -40,7 +40,7 @@ anyone's data — synthetic examples only.
 
 - Keep one change per pull request and explain the spreadsheet
   shape that motivated it.
-- CI (tests on Linux/macOS/Windows, Python 3.9 and 3.12, plus
+- CI (tests on Linux/macOS/Windows, Python 3.9, 3.12, and 3.13, plus
   dependency review) must pass.
 - By contributing, you agree that your contribution is licensed
   under the same MIT License as the project (inbound = outbound).

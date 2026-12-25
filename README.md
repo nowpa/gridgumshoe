@@ -37,7 +37,8 @@ python3 gridgumshoe.py examples/messy.csv
 
 Exit code is `1` when anything at or above the `--fail-on`
 severity is found (by default, any finding; `--fail-on error`
-lets warnings pass and `--fail-on never` always exits `0`), `0`
+lets warnings pass and `--fail-on never` never exits `1` —
+unreadable input still exits `2`), `0`
 when clean, and `2` on unreadable input or bad arguments
 (including a file with no cells, so nothing was actually checked) — drop it in CI or a pre-commit hook to keep bad
 spreadsheets out of your repo. `examples/clean.csv` exits `0` with
@@ -52,7 +53,8 @@ python3 gridgumshoe.py budget.xlsx --fail-on error # warnings don't fail
 python3 gridgumshoe.py --version
 ```
 
-JSON output has one finding object per problem:
+JSON output has one finding object per problem (excerpt — the
+messy example produces four findings):
 
 ```json
 {
@@ -65,8 +67,9 @@ JSON output has one finding object per problem:
 }
 ```
 
-With `--format json`, the report (including the exit-`2` error
-object) is JSON on **stdout**; the human-readable error line goes
+With `--format json`, the report is JSON on **stdout**, and so is
+the exit-`2` error object (`{"file": ..., "error": ...,
+"findings": []}`); the human-readable error line goes
 to **stderr**, so parse stdout only — merging the streams
 (`2>&1`) will not parse.
 
@@ -79,7 +82,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | Check | Severity | Meaning |
 |---|---|---|
 | `total-mismatch` | error | A row/column labelled Total (or 總計／合計／小計） doesn't equal the sum of the numbers it claims to total |
-| `stale-or-wrong-total` | error | `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` disagrees with the value stored in the file (edited without recalculation) |
+| `stale-or-wrong-total` | error | `SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX` (or a plain additive formula such as `=B2+B3`) disagrees with the value stored in the file (edited without recalculation) |
 | `formula-error` | error | Cell contains `#DIV/0!`, `#VALUE!`, `#REF!`, … |
 | `broken-reference` | error | Formula contains `#REF!` |
 | `circular-reference` | error | Formula refers to its own cell, directly or through a range |
@@ -108,9 +111,9 @@ each tool is what matters.
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
-| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` |
+| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm` loads, untested upstream) |
 | Checks | 13 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
-| Recalculation | Re-evaluates plain aggregates against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
+| Recalculation | Re-evaluates plain aggregates and additive formulas against cached values only | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | Release archives with SHA-256 checksums | Rule selection, JSON findings |
 
@@ -131,9 +134,10 @@ Honest list, not fine print:
 
 - Only `.csv` and `.xlsx`/`.xlsm` are read. No `.xls`, no Google
   Sheets import yet.
-- Labelled totals are recognised as `Total`, `Totals`, `Total:`,
-  `Total Amount`, `Grand Total`, `Grand Total ($)`, `Amount Total`,
-  `Subtotal`, `Sum`, and 總計／合計／小計 (optionally with
+- Recognised total labels include `Total`, `Totals`, `Total:`,
+  `Total Amount`/`Sum`/`Value`/`Cost`/`Price`/`Due`, `Grand Total`,
+  `Grand Totals`, `Grand Total ($)`, `Amount Total`, `Subtotal`,
+  `Subtotals`, `Sum`, and 總計／合計／小計 (optionally with
   金額／數／值， a parenthetical, or a colon). Prose that merely
   starts with those words (`Total items shipped…`, 小計畫） is not
   a label. Other label wordings may be missed.
@@ -153,13 +157,13 @@ Honest list, not fine print:
   `unresolved-reference` warning instead of a silent pass. There is no formula-pattern analysis (inconsistent
   formulas, ranges stopping one row short) and no workbook diff.
 - Circular references are caught when a formula directly includes
-  its own cell; longer cycles (`A1` → `B1` → `A1`) and
-  longer cycles, including cycles routed through other sheets,
-  are not traced.
+  its own cell; longer cycles (`A1` → `B1` → `A1`), including
+  cycles routed through other sheets, are not traced.
 - `.xlsm` macros are ignored (never executed).
-- CSV input is decoded as UTF-8, UTF-16/32 with a BOM (Excel
-  "Unicode Text"), or Big5/CP950 (what Excel on Traditional-Chinese
-  Windows writes); `;`- and tab-delimited files are detected by
+- CSV input is decoded as UTF-8 (a BOM is consumed), UTF-16/32
+  with a BOM (Excel "Unicode Text"), Big5/CP950 (what Excel on
+  Traditional-Chinese Windows writes), with Windows-1252 as a
+  last-resort fallback (so a cp1252 `€` still reads as money); `;`- and tab-delimited files are detected by
   sniffing the first lines (quoted fields blanked, counts must be
   consistent), and `;` files are read with decimal commas.
   Other encodings/delimiters may still misread. A file with no
