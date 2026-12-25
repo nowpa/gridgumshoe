@@ -1,0 +1,9 @@
+
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/nowpa/gridgumshoe/security/advisories/new
+    about: Please report security vulnerabilities privately, not as a public issue.
+  - name: Support and questions
+    url: https://github.com/nowpa/gridgumshoe/blob/main/SUPPORT.md
+    about: How to get help, and what to include so a report can be reproduced.

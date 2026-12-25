@@ -1,0 +1,7 @@
+item,qty,price
+apples,10,30
+oranges,5,20
+Total,15,999
+discount,=B2*0.9+50,
+broken,=#REF!+1,
+oops,#DIV/0!,

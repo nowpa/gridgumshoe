@@ -1,0 +1,21 @@
+
+__pycache__/
+*.py[cod]
+.DS_Store
+# Never commit credentials, even by accident.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+credentials*.json
+
+# Local build/editor artifacts, never part of a release.
+*.zip
+.venv/
+dist/
+.idea/
+.vscode/
+*.swp

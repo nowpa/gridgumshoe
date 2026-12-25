@@ -1,0 +1,20 @@
+
+## What this changes
+
+<!-- One change per pull request. Name the spreadsheet shape that
+     motivated it. -->
+
+## False-positive / missed-check pair
+
+<!-- For check changes: the case that must fire and the legal case
+     that must not, with tests for both. -->
+
+## Checklist
+
+- [ ] `python3 -m unittest discover -s tests` passes
+- [ ] Demo still behaves: `examples/messy.csv` exits 1,
+      `examples/clean.csv` exits 0
+- [ ] README checks table / known limitations updated if behaviour changed
+- [ ] `CHANGELOG.md` updated under Unreleased
+- [ ] No new dependencies, no network calls, input file never modified
+- [ ] No real spreadsheet data in tests or examples (synthetic only)

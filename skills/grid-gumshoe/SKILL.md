@@ -1,0 +1,27 @@
+
+---
+name: grid-gumshoe
+description: Health-check a CSV or XLSX spreadsheet before trusting its numbers — totals that don't add up, formula errors, circular or broken references, hard-coded magic numbers, hidden rows inside SUM ranges, external workbook links. Use when a user shares a spreadsheet, asks to verify totals, or before computing anything from spreadsheet data.
+---
+
+# GridGumshoe
+
+Run the bundled checker (zero dependencies, Python 3.9+):
+
+```bash
+python3 gridgumshoe.py <file.csv|file.xlsx> --format json
+```
+
+- Exit code `0`: no findings. `1`: findings present. `2`: unreadable
+  input, or a file with no cells (nothing was checked — never report
+  that as clean). With `--format json`, exit `2` still prints a
+  parseable `{"error": ...}` object.
+- Report errors first, with sheet and cell references, and quote the
+  expected vs. stored values from the finding message.
+- Do not silently "fix" a total: a mismatch can mean the inputs are
+  wrong, not the total. Ask which side is authoritative.
+- Warnings (`hardcoded-in-formula`, `hidden-in-aggregate`,
+  `hidden-sheet`, `external-link`, `number-as-text`) are judgement
+  calls — surface them, don't block on them.
+- A clean report means none of the 11 checks fired; it does not
+  prove the numbers are right. Say so when the stakes matter.
