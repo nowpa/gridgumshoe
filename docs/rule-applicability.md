@@ -5,10 +5,14 @@ records, for GridGumshoe, which apply now, which apply later,
 and which do not apply — with reasons, so nothing is silently
 skipped or faked with empty documents. Reviewed 2026-12-25, counting updated 2026-12-26.
 The 156 rules compose as: base rulebook 51, then additions
-of 40, 30, 8, 12 and 15 (51+40+30+8+12+15 = 156). This matrix groups them by applicability;
-it is not a per-rule numbered ledger, and no rule is
-claimed satisfied by grouping alone — each release gate
-item in QUEUE.md is the auditable evidence.
+of 40, 30, 8, 12 and 15 (51+40+30+8+12+15 = 156), plus a
+24-item implementation queue. This matrix groups them by
+applicability; it is not a per-rule numbered ledger, and
+no rule is claimed satisfied by grouping alone. The
+auditable per-item evidence lives in QUEUE.md (publish-day
+checklist, dry-run ledger, open tickets) and the release
+gates in the workflows; items not yet triggered are
+recorded below with reasons, not silently skipped.
 
 ## Applies now (release gate)
 
@@ -35,7 +39,8 @@ item in QUEUE.md is the auditable evidence.
 - Documentation staleness sweep each release (check-count
   guard is derived from the README table, not a fixed string).
 - Performance/resource caps: 256 MiB input/decompressed,
-  2M cells, 10k zip entries; over-cap input exits 2.
+  2M cells, 10k zip entries, 1,024 worksheets, 100k defined
+  names, 8,192-char formulas; over-cap input exits 2.
 - Path safety, atomic/deterministic output, exit-code
   contract (0/1/2), JSON `schema_version`.
 - Accessibility statement, encoding/locale handling,

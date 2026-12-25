@@ -80,7 +80,8 @@ the exit-`2` error object (`{"schema_version": 1, "file": ...,
 "error": ..., "findings": [], "summary": {...}}` — including bad-argument
 errors); the human-readable error line goes
 to **stderr**, so parse stdout only — merging the streams
-(`2>&1`) will not parse.
+(`2>&1`) will not parse. `--help`/`--version` print plain
+text (not JSON) and exit `0`, as usual.
 
 One file at a time: no stdin mode, no `--fix` (the checker
 never modifies input — a mismatch can mean the inputs are
@@ -95,7 +96,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 
 | Check | Severity | Meaning |
 |---|---|---|
-| `total-mismatch` | error | A row/column labelled Total (or 總計／合計／小計） doesn't equal the sum of the numbers it claims to total |
+| `total-mismatch` | error (warning when a row total matches a qty × price product but leaves a discount/tax column unexplained) | A row/column labelled Total (or 總計／合計／小計） doesn't equal the sum of the numbers it claims to total |
 | `stale-or-wrong-total` | error | A re-evaluable formula (`SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX`/`PRODUCT`/`SUMPRODUCT`, the `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family, `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`, `SUBTOTAL`, or plain arithmetic such as `=A1-B1`/`=A1*B1`/`=A1`) disagrees with the value stored in the file (edited without recalculation) |
 | `double-counted-subtotal` | warning | A `SUM` range includes a labelled subtotal/total row and the rows it already totals, counting them twice |
 | `volatile-function` | warning | `NOW`/`TODAY`/`RAND` and friends: the stored value changes on every recalculation and is not a record |
@@ -109,7 +110,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `hardcoded-in-formula` | warning | Magic numbers inside a formula (`=B2*0.9+50`) instead of auditable cells |
 | `hidden-in-aggregate` | warning | An aggregate range (or an autoFilter with criteria but no hidden rows, or a labelled total matching only visible rows) includes hidden rows/columns — hidden values still count |
 | `hidden-sheet` | warning | A hidden/very-hidden worksheet still holds cells that can feed totals |
-| `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`), including `WEBSERVICE` and external `HYPERLINK` targets |
+| `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`), including `WEBSERVICE` and external `HYPERLINK` targets (any scheme — `https:`, `file:`, `mailto:`, UNC — not internal `#A1` anchors) |
 | `number-as-text` | warning | A number stored as text (`"1,200"`), which `SUM` silently skips |
 | `hidden-by-format` | warning | A number whose `;;;` number format hides it from view while it still feeds totals |
 | `mixed-currency` | warning | A total mixes currencies, so conversion cannot be verified |
@@ -130,7 +131,9 @@ formula string (`="see #REF!"`) is not mistaken for a formula.
 Corrupt workbooks (dangling shared-string index, duplicate
 cell, non-finite value, out-of-grid reference) exit `2`
 instead of reporting clean, and input is capped (256 MiB
-file / decompressed workbook, 2M cells, 10k zip entries)
+file / decompressed workbook, 2M cells, 10k zip entries,
+1,024 worksheets, 100k defined names; formulas over
+8,192 characters warn unresolved)
 so an untrusted file
 cannot exhaust memory.
 
@@ -145,7 +148,7 @@ the shape of each tool is what matters.
 |---|---|---|---|
 | Stars (2026-12-25) | new | 15 | 0 |
 | Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
-| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm` audit, `.csv` (limited) | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
+| Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
@@ -172,6 +175,7 @@ Honest list, not fine print:
   `Total Amount`/`Sum`/`Value`/`Cost`/`Price`/`Due`/`Payable`,
   `Grand`/`Net`/`Gross Total`, `Amount Total`, `Subtotal`,
   `Sub-total`, `Sum`, `Total Revenue`, `Net Pay`,
+  `Net sales`/`Gross sales`, `Total Amount USD`,
   `Amount Payable`, bare `Balance` (a summary balance due),
   總計／合計／小計／淨總計／總金額／總額／應付金額／實領薪資／
   金額合計／應付總金額／營收總計／訂單總額／應收總額／實付金額／
@@ -186,6 +190,9 @@ Honest list, not fine print:
   balance the checker cannot see, unlike bare `Balance`)
   and `Total days` are not total labels, and a
   weighted-average rate row is not verified.
+- A row-total header (`Total`, `Total Amount USD`, …) is
+  recognised only in the first 10 rows; a header below that
+  is not checked as a row total.
 - Labelled-total checking sums *all* numbers above a Total row in
   that column (a text-bearing first row is treated as a header, so
   year headings are not totalled; a row total that is the product
@@ -227,15 +234,25 @@ Honest list, not fine print:
   openpyxl and similar libraries) are re-evaluated when the
   formula is resolvable; when it is not, they earn an
   `unresolved-reference` warning instead of a silent clean.
-  Checking has a 55-second budget: over-budget input exits
-  `2` rather than reporting a partial clean.
+  Loading plus checking share a 55-second budget: over-budget
+  input exits `2` rather than reporting a partial clean.
+  Formulas over Excel's 8,192-character limit warn
+  `unresolved-reference` instead of being re-evaluated.
+- Duration totals (`1:30 + 2:30 = 4:00`) are checked per
+  segment: a second `Total` is compared with the durations
+  since the previous total, and a row total with the segment
+  from its `Subtotal` column, mirroring numeric totals.
+- Salary summaries deduct bare tax/insurance/pension/401(k)
+  rows only in a salary context (gross salary/pay → net pay);
+  in expense lists and invoice summaries those rows add, as
+  they should. `Net sales`/`Gross sales` are total labels.
 - A clean report means none of the 20 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 130 tests
+python3 -m unittest discover -s tests   # 142 tests
 ```
 
 ## Documentation index
@@ -262,6 +279,13 @@ python3 -m unittest discover -s tests   # 130 tests
 - docs/promotion-baseline.md — competitor baseline and
   north-star metric (repo-only, not in the zip)
 - `skills/grid-gumshoe/SKILL.md` — agent skill wrapper
+
+## AI-assistance disclosure
+
+GridGumshoe is developed with AI assistance. Findings and
+fixes are verified with paired must-flag / must-stay-clean
+tests before release; the maintainer reviews and is
+responsible for what ships.
 
 ## License
 

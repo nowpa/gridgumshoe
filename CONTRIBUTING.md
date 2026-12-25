@@ -22,6 +22,10 @@ change, see [SUPPORT.md](SUPPORT.md).
 - **False positives are bugs.** A finding on a correct sheet is as
   serious as a missed error. Every check change should come with
   both sides: a case that must fire and a legal case that must not.
+- **AI assistance.** This project is developed with AI
+  assistance; disclose AI-assisted contributions in the pull
+  request and verify them with paired tests like any other
+  change.
 - **Honest docs.** If a change alters behaviour, update the README
   checks table / known limitations and `CHANGELOG.md` in the same
   pull request. Claims must match what the code actually does.

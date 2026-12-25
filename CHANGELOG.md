@@ -135,6 +135,55 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   labels; `Closing balance`／期末餘額 remains a disclosed
   non-label. Checking has a 55-second budget (exit 2, never
   a partial clean).
+- Probe rounds A/B/C (2026-12-26): English salary summaries
+  (gross salary/pay, bare tax, labor/health insurance,
+  pension, 401(k) → net pay) and `Net sales`/`Gross sales`
+  labels check correctly in both orientations, while expense
+  and invoice tax/insurance rows still add; defined-name
+  cycles through expressions, `SUM(...)` and sheet-qualified
+  names are `circular-reference` errors (a diamond through a
+  cell reference is not a cycle); a bare `-` in a numeric
+  column warns `missing-value` while accounting `$-` stays
+  zero; cross-sheet whole-column/row references to a missing
+  sheet (`Missing!A:A`, `Missing!1:1`) are broken references;
+  a shared-formula follower with no master, an empty `<f/>`
+  and an error cell with no value exit `2` as corrupt;
+  `HYPERLINK` targets of any scheme (`file:`, `mailto:`, UNC)
+  warn `external-link` (internal `#A1` anchors do not);
+  hidden formula/text-number cells count for
+  `hidden-in-aggregate`; horizontal `SUM` over a subtotal
+  column warns `double-counted-subtotal`; duration totals
+  are segmented like numeric totals; a total-at-the-top
+  message says "below"; the 55-second budget covers loading
+  plus checking (including the cycle graph), formulas over
+  8,192 characters warn `unresolved-reference`, and sheet /
+  defined-name counts are capped; `--format json` bad-argument
+  errors honour the argv passed to `main()`, `--form`
+  abbreviations and a case-typo'd `JSON`. The row-total
+  `total-mismatch` warning variant is documented in the
+  README severity table, and AI assistance is disclosed in
+  the README and CONTRIBUTING.
+- Further probe fixes (2026-12-26): multi-subtotal signed
+  summaries compose every subtotal (not just the last)
+  before discount/tax; a bare `0.5` tax/discount row is an
+  amount, not 50% (only `%`/percent-format/rate labels are
+  rates, and xlsx percent formats are now read); dual taxes
+  (GST+PST) apply to the subtotal without compounding while
+  tax after a discount applies to the discounted base;
+  commission/rebate percent rows compose; inventory returns
+  add back to stock and damaged/spoilage deduct; row totals
+  apply their formula's scale/offset and
+  qty × price − discount + tax amounts; `Total Amount USD`
+  is a row-total header. `SUBTOTAL(101-111)` ignores hidden
+  rows only (hidden columns still count, in evaluation and
+  in `hidden-in-aggregate`); `SUM` over a nested `SUBTOTAL`
+  plus its inputs warns `double-counted-subtotal`;
+  defined-name chains to a broken/external target report
+  the break, and unused broken/external names warn once;
+  native external hyperlink relationships warn as unread
+  content; CSV `CALL`/`IMPORT*`/`IMAGE` formulas warn
+  `formula-injection`; workbook XML with DOCTYPE/ENTITY
+  declarations and duplicate zip parts exit `2`.
 - Reports are written as UTF-8 even on a Windows console
   defaulting to cp1252; piping into `head` does not end in a
   BrokenPipe traceback; `--format json` errors are parseable JSON

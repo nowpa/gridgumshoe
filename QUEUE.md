@@ -25,6 +25,9 @@ in `.gitattributes`, along with `tests/`, `.github/` and
 - [ ] OpenSSF Scorecard: prepare (pinned actions, branch
   protection, security policy already align); run and badge
   only after going public, with the score verified then.
+- [ ] Profile pin: after publication, ask nowpa whether to
+      pin GridGumshoe on the profile; do not pin or push
+      profile changes without that decision.
 - [ ] Profile README/badges: prepare the GridGumshoe entry
   text after publication; do not push profile changes
   without nowpa's go-ahead.
@@ -68,6 +71,16 @@ gh run list --repo nowpa/gridgumshoe --limit 3      # CI 9/9
 Dry-run ledger: each pre-tag rehearsal records date
 (Asia/Taipei), commit SHA, CI run URL and fresh-clone
 result here.
+- 2026-12-26 (Asia/Taipei), commit a0af22b: CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51817031132
+  on exact HEAD a0af22bfb61f849bee52ca4697c890a10fd9ceec:
+  success, 9/9 (verified via `gh run view`, jobs listed).
+  `git archive HEAD` listing verified locally: no
+  QUEUE.md/tests/.github/docs (directory `export-ignore`
+  patterns do apply in the archive). This covers a0af22b
+  only; any later commit needs its own exact-commit CI and
+  fresh-clone rehearsal before freeze — never carry this
+  evidence forward.
 - 2026-12-26 (Asia/Taipei), commit 75e4ed7: fresh clone,
   demo messy exit 1 / clean exit 0 (20 checks), skill-copy
   cmp identical, `git archive` listing contains no
@@ -85,7 +98,13 @@ result here.
       (actions/setup-python 5.6.0 → 7.1.0) merged
       2026-12-26 likewise (9/9 matrix green;
       dependency-review private-staging Forbidden only).
-      Both Dependabot majors are now disposed of. Dependency-review cannot go green while
+      Both Dependabot majors are now disposed of.
+      First-release exemption recorded 2026-12-26: if the
+      first release ships before a post-public pull request
+      exists, dependency-review's private-staging `Forbidden`
+      is exempted for that release only, for the reason above;
+      the first post-public PR run URL must be recorded here
+      when it exists. Dependency-review cannot go green while
       private (`Forbidden` staging issue), so its green
       evidence is the first post-public pull request run
       against the same tree; if the first release must ship

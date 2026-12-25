@@ -1531,7 +1531,12 @@ class ProbeRound20261225Late(unittest.TestCase):
                           {c for c, _ in codes(f)}, (header, row))
 
     def test_accounting_dash_and_share_rounding(self):
+        # Bare "-" in a numeric column is a missing-value marker
+        # (README); accounting "$-" is zero and stays clean.
         f = self.run_csv("item,amount\na,100\nb,-\nc,50\nTotal,150\n")
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"missing-value"})
+        f = self.run_csv("item,amount\na,100\nb,$-\nc,50\nTotal,150\n")
         self.assertEqual(f, [])
         f = self.run_csv("item,amount\na,100\nb,50\nTotal,-\n")
         self.assertIn(("total-mismatch", "B4"), codes(f))
@@ -1596,8 +1601,16 @@ class ProbeRound20261226(unittest.TestCase):
     must-stay-clean case."""
 
     def assert_flags(self, text, code="total-mismatch"):
-        self.assertIn(code, {c for c, _ in codes(self.run_csv(text))},
-                      text)
+        findings = self.run_csv(text)
+        # No duplicate/spurious findings hide behind assertIn:
+        # total cases lock the exact code set.
+        self.assertEqual(len(findings), len(codes(findings)), text)
+        if code == "total-mismatch":
+            self.assertEqual({c for c, _ in codes(findings)},
+                             {"total-mismatch"}, text)
+        else:
+            self.assertIn(code, {c for c, _ in codes(findings)},
+                          text)
 
     def assert_clean(self, text):
         self.assertEqual(self.run_csv(text), [], text)
@@ -1778,3 +1791,261 @@ class ProbeRound20261226(unittest.TestCase):
         self.assert_flags("a,b,Total\n1:30,2:30,5:00\n")
         self.assert_clean("item,share\na,0.4\nb,0.6\nTotal,100\n")
         self.assert_flags("item,share\na,0.4\nb,0.6\nTotal,90\n")
+
+
+class ProbeRoundABC20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        findings = self.run_csv(text)
+        self.assertEqual(len(findings), len(codes(findings)), text)
+        self.assertEqual({c for c, _ in codes(findings)}, {code},
+                         text)
+
+    def test_salary_gross_percent_summary(self):
+        self.assert_clean(
+            "Item,Amount\nGross salary,100000\nIncome tax,5000\n"
+            "Labor insurance,1000\nNet pay,94000\n")
+        self.assert_flags(
+            "Item,Amount\nGross salary,100000\nIncome tax,5000\n"
+            "Labor insurance,1000\nNet pay,99999\n")
+        self.assert_clean(
+            "Item,Amount\nGross pay,100000\n401(k),5000\n"
+            "Pension,1000\nNet pay,94000\n")
+        self.assert_clean(
+            "Item,Amount\nGross salary,100000\nTax 5%,5000\n"
+            "Net pay,95000\n")
+        # Expense/invoice contexts: insurance and tax add.
+        self.assert_clean(
+            "Item,Amount\nRent,1000\nInsurance,100\nTotal,1100\n")
+        self.assert_clean(
+            "Item,Amount\nSubtotal,1000\nTax,50\nTotal,1050\n")
+        self.assert_clean(
+            "Gross,Tax,Insurance,Net pay\n100000,5000,1000,94000\n")
+        self.assert_flags(
+            "Gross,Tax,Insurance,Net pay\n100000,5000,1000,99999\n")
+        self.assert_clean(
+            "Item,Amount\nGross sales,1000\nReturns,100\n"
+            "Net sales,900\n")
+        self.assert_flags(
+            "Item,Amount\nGross sales,1000\nReturns,100\n"
+            "Net sales,999\n")
+
+    def test_missing_dash_vs_accounting_zero(self):
+        f = self.run_csv(
+            "item,amt\na,100\nb,-\nc,50\nTotal,150\n")
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"missing-value"})
+        self.assert_clean(
+            "item,amt\na,100\nb,$-\nc,50\nTotal,150\n")
+
+    def test_cross_sheet_whole_column_row(self):
+        self.assert_flags("a\n=Missing!A:A\n", "broken-reference")
+        self.assert_flags("a\n=SUM(Missing!1:1)\n",
+                          "broken-reference")
+        self.assert_clean("a,b\n1,=SUM(A2:A2)\n")
+
+    def test_duration_segments_and_top_total_message(self):
+        self.assert_clean(
+            "item,t\na,1:00\nb,1:00\nTotal,2:00\n"
+            "c,1:00\nd,1:00\nTotal,2:00\n")
+        self.assert_flags(
+            "item,t\na,1:00\nb,1:00\nTotal,2:00\n"
+            "c,1:00\nd,1:00\nTotal,9:00\n")
+        self.assert_clean(
+            "a,b,Subtotal,c,Total\n1:00,1:00,2:00,1:00,3:00\n")
+        self.assert_flags(
+            "a,b,Subtotal,c,Total\n1:00,1:00,2:00,1:00,9:00\n")
+        f = self.run_csv("Item,Amount\nTotal,999\na,100\nb,50\n")
+        self.assertIn("numbers below", f[0].message)
+        self.assert_clean("Item,Amount\nTotal,150\na,100\nb,50\n")
+
+    def test_name_cycles_general(self):
+        def sheet(names, formula, value=1):
+            sh = cs.Sheet("Data")
+            sh.defined_names = names
+            sh.add(cs.Cell(1, 1, value=value, formula=formula))
+            sh.add(cs.Cell(1, 2, value=2))
+            return cs.check([sh])
+        for names, formula in [
+                ({"a": "B+1", "b": "C+1", "c": "A+1"}, "A"),
+                ({"loopa": "SUM(LoopB)",
+                  "loopb": "SUM(LoopA)"}, "SUM(LoopA)"),
+                ({"loopa": "Data!LoopB", "loopb": "LoopA"},
+                 "LoopA")]:
+            f = sheet(names, formula)
+            self.assertIn("circular-reference",
+                          {c for c, _ in codes(f)}, (names, f))
+            self.assertTrue(any(
+                x.severity == "error" for x in f), f)
+        # Diamond through a cell ref is not a cycle: B is a
+        # column in Data!$B$1, not defined name B.
+        f = sheet({"a": "B+C", "b": "D", "c": "D",
+                   "d": "Data!$B$1"}, "A", value=4)
+        self.assertEqual(f, [])
+
+    def test_external_hyperlink_schemes(self):
+        for formula, expected in [
+                ('HYPERLINK("file:///etc/passwd","x")', True),
+                ('HYPERLINK("mailto:a@b.c","x")', True),
+                ('HYPERLINK("https://example.com","x")', True),
+                ('HYPERLINK("#A1","x")', False)]:
+            sh = cs.Sheet("Data")
+            sh.add(cs.Cell(1, 1, value="x", formula=formula))
+            got = {c for c, _ in codes(cs.check([sh]))}
+            self.assertEqual("external-link" in got, expected,
+                             formula)
+
+    def test_hidden_and_double_counted_horizontal(self):
+        sh = cs.Sheet("Data")
+        sh.hidden_rows = {2}
+        sh.add(cs.Cell(1, 1, value=10))
+        sh.add(cs.Cell(2, 1, formula="A1*2"))
+        sh.add(cs.Cell(3, 1, value=10))
+        sh.add(cs.Cell(4, 1, value=30, formula="SUM(A1:A3)"))
+        self.assertIn(("hidden-in-aggregate", "A4"),
+                      codes(cs.check([sh])))
+        sh.hidden_rows = set()
+        self.assertNotIn("hidden-in-aggregate",
+                         {c for c, _ in codes(cs.check([sh]))})
+        sh = cs.Sheet("Data")
+        sh.add(cs.Cell(1, 3, value="Subtotal"))
+        for col, (v, f) in enumerate(
+                [(10, None), (20, None), (30, None),
+                 (60, "SUM(A2:C2)")], 1):
+            sh.add(cs.Cell(2, col, value=v, formula=f))
+        self.assertIn(("double-counted-subtotal", "D2"),
+                      codes(cs.check([sh])))
+
+    def test_shared_master_missing_and_empty_formula(self):
+        for xml in [
+                ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><f t="shared" si="0"/><v>1</v></c>'
+                 '</row></sheetData></worksheet>'),
+                ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><f/><v>1</v></c>'
+                 '</row></sheetData></worksheet>'),
+                ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1" t="e"><v></v></c>'
+                 '</row></sheetData></worksheet>')]:
+            with self.assertRaises(ValueError):
+                self.run_xlsx(xml)
+        # A real shared master still translates followers.
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c>'
+               '<c r="B1"><f t="shared" si="0" ref="B1:B2">'
+               'A1+A1</f><v>20</v></c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c>'
+               '<c r="B2"><f t="shared" si="0"/><v>40</v></c></row>'
+               '</sheetData></worksheet>')
+        self.assertEqual(self.run_xlsx(xml), [])
+
+    def test_overlong_formula_and_deadline(self):
+        sh = cs.Sheet("Data")
+        sh.add(cs.Cell(1, 1, value=1,
+                       formula="B1+" * 20000 + "B1"))
+        sh.add(cs.Cell(1, 2, value=2))
+        f = cs.check([sh])
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"unresolved-reference"})
+        # Expired budget: exit-2 ValueError, never partial clean;
+        # and a fresh check afterwards is not poisoned.
+        cs._DEADLINE = cs.time.monotonic() - 1
+        try:
+            with self.assertRaises(ValueError):
+                cs.check([sh])
+        finally:
+            cs._DEADLINE = None
+        self.assertEqual(
+            {c for c, _ in codes(cs.check([sh]))},
+            {"unresolved-reference"})
+
+    def test_json_bad_args_use_passed_argv(self):
+        import contextlib
+        import io
+        for argv in (["--format", "json", "--bogus"],
+                     ["--form=json", "--bogus"],
+                     ["--format", "JSON", "--bogus"]):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as ctx:
+                    cs.main(argv)
+            self.assertEqual(ctx.exception.code, 2)
+            payload = json.loads(out.getvalue())
+            self.assertEqual(payload["schema_version"], 1)
+            self.assertEqual(set(payload), {
+                "schema_version", "file", "error", "findings",
+                "summary"})
+
+    def test_signed_summary_percent_and_inventory(self):
+        self.assert_clean(
+            "item,amt\na,100\nSubtotal,100\nb,50\nSubtotal,50\n"
+            "Discount,15\nTotal,135\n")
+        self.assert_flags(
+            "item,amt\na,100\nSubtotal,100\nb,50\nSubtotal,50\n"
+            "Discount,15\nTotal,999\n")
+        self.assert_clean("item,amt\na,100\nTax,0.5\nTotal,100.5\n")
+        self.assert_flags("item,amt\na,100\nTax,0.5\nTotal,150\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nGST,5%\nPST,7%\nTotal,112\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,100\nDiscount,10%\nTax,10%\n"
+            "Total,99\n")
+        self.assert_clean(
+            "item,amt\nSubtotal,1000\nCommission,10%\nTotal,1100\n")
+        self.assert_clean(
+            "item,qty\nOpening stock,100\nReturns,10\nTotal,110\n")
+        self.assert_clean(
+            "item,qty\nOpening stock,100\nDamaged,10\nTotal,90\n")
+        self.assert_clean(
+            "qty,price,discount,tax,Total\n2,50,10,5,95\n")
+        self.assert_flags(
+            "qty,price,discount,tax,Total\n2,50,10,5,999\n")
+        self.assert_clean("a,b,Total Amount USD\n10,20,30\n")
+        self.assert_flags("a,b,Total Amount USD\n10,20,999\n")
+
+    def test_subtotal_hidden_and_nested(self):
+        def sheet(cells, hidden_cols=(), hidden_rows=(),
+                  names=None):
+            sh = cs.Sheet("Data")
+            sh.hidden_cols = set(hidden_cols)
+            sh.hidden_rows = set(hidden_rows)
+            sh.defined_names = names or {}
+            for r, c, v, f in cells:
+                sh.add(cs.Cell(r, c, value=v, formula=f))
+            return cs.check([sh])
+        # 109 ignores hidden rows, not hidden columns.
+        f = sheet([(1, 1, 10, None), (1, 2, 5, None),
+                   (1, 3, 15, "SUBTOTAL(109,A1:B1)")],
+                  hidden_cols={2})
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"hidden-in-aggregate"})
+        f = sheet([(1, 1, 10, None), (2, 1, 5, None),
+                   (3, 1, 10, "SUBTOTAL(109,A1:A2)")],
+                  hidden_rows={2})
+        self.assertEqual(f, [])
+        f = sheet([(1, 1, 10, None), (2, 1, 20, None),
+                   (3, 1, 30, "SUBTOTAL(9,A1:A2)"),
+                   (4, 1, 60, "SUM(A1:A3)")])
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"double-counted-subtotal"})
+        f = sheet([(1, 1, 10, None), (2, 1, 20, None),
+                   (3, 1, 30, "SUBTOTAL(9,A1:A2)"),
+                   (4, 1, 30, "SUBTOTAL(9,A1:A3)")])
+        self.assertEqual(f, [])
+        # Indirect defined-name break; unused broken name.
+        f = sheet([(1, 1, 1, "A")],
+                  names={"a": "B", "b": "#REF!"})
+        self.assertIn("broken-reference",
+                      {c for c, _ in codes(f)})
+        f = sheet([(1, 1, 1, None)], names={"a": "#REF!"})
+        self.assertEqual({c for c, _ in codes(f)},
+                         {"unresolved-reference"})
+        f = sheet([(1, 1, 1, None)],
+                  names={"a": "Data!$A$1"})
+        self.assertEqual(f, [])

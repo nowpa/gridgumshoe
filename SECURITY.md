@@ -33,10 +33,13 @@ GridGumshoe is built to be pointed at untrusted spreadsheets:
 - `.xlsm` macros are ignored and never executed; external links
   are reported, never followed.
 - `.xlsx` parts are parsed with the standard library's XML parser
-  and zip reader. A deliberately crafted file can still consume
-  memory or CPU while being parsed, so treat very large untrusted
-  files the way you would with any parser: run with ordinary OS
-  limits if that matters in your environment.
+  and zip reader. Input is capped (256 MiB file / decompressed
+  workbook, 2M cells, 10k zip entries, 1,024 worksheets,
+  100k defined names) and loading plus checking share a
+  55-second budget; over-cap or over-budget input exits `2`,
+  never a truncated or partial clean. A crafted file can still
+  consume memory or CPU up to those caps, so run with ordinary
+  OS limits if that matters in your environment.
 - Findings quote cell contents back to you. If you paste a report
   into a public issue, check it does not contain private data from
   the spreadsheet first.

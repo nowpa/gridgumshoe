@@ -58,6 +58,11 @@ jobs:
           print(f"check count OK: {len(codes)}")
           PY
           test "$(head -n 1 skills/grid-gumshoe/SKILL.md)" = "---"
+      - name: README test count must match the suite
+        run: |
+          claimed=$(grep -oE '# [0-9]+ tests' README.md | grep -oE '[0-9]+')
+          actual=$(grep -c 'def test_' tests/test_gridgumshoe.py)
+          test "$claimed" = "$actual"
       - name: Skill copy must match the root checker
         run: cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py
       - name: Run the test suite
