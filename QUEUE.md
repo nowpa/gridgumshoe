@@ -95,6 +95,23 @@ the billing-blocked private CI decision (nowpa).
   aggregate prefix-sum performance (group index done in
   Unreleased); Python 3.10/3.11 CI matrix. Unverified
   research numbers from that feedback are not cited.
+- [ ] Friend feedback #12 (2026-12-26, ~80% overlap with
+  #11; amalgamation/PyPI/SARIF/config/baseline/multi-file/
+  GIF/Scorecard/Marketplace already queued above, not
+  repeated). Deduped new items, none jump the 3-P1 /
+  v0.1.1 queue: XML DOCTYPE/ENTITY pre-check is already
+  implemented (`_xml_fromstring`, incl. UTF-16 spellings,
+  all parts) — only a regression test is missing;
+  formula-injection full-width (`＝＋－＠｜`) and control-
+  character coverage audit (verify Excel/Sheets actually
+  execute those spellings before flagging, false-positive
+  bar); `gridgumshoe diff` semantic workbook comparison;
+  fuzz/property tests; offline HTML report; declarative
+  custom rules (evaluate with the #11 config ticket,
+  data-only, no code execution, no agent self-exemption);
+  `.ods` support and accepting `.tsv`/`.txt` suffixes
+  directly (tab content already sniffs under a `.csv`
+  name); `--include-structure` topology summary.
 
 ## Publish-day checklist (2026-12-26)
 
