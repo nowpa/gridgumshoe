@@ -292,15 +292,19 @@ TOTAL_LABEL = re.compile(
     r"subscribers?|arr|mrr))?|total\s+(?:mrr|arr)|"
     r"total\s+headcount|"
     r"gross(?:\s+(?:sales|revenue|pay|profit|income))?|total\s+deductions?|contract\s+total|revised\s+contract\s+amount|estimate\s+at\s+completion|eac|unbilled\s+amount|total\s+toward\s+degree|remaining\s+benefit|total\s+freight|chargeable\s+weight|due|net|surplus|net\s+surplus|change\s+in\s+net\s+assets|excess|deficit|"
-    r"operating\s+(?:income|profit|loss)|pretax\s+(?:income|profit|loss)|loss\s+from\s+operations|本期淨利|稅後淨利|營業虧損|稅前虧損|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
+    r"operating\s+(?:income|profit|loss)|(?:pretax|pre[-\s]?tax)\s+(?:income|profit|loss|earnings)|loss\s+from\s+operations|本期淨利|稅後淨利|營業虧損|稅前虧損|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
     r"ebitda|ebit|net\s+earnings|(?:profit|earnings)\s+before\s+tax|"
     r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益(?:總額|合計)?|"
-    r"(?:total\s+)?comprehensive\s+(?:income|loss)|"
+    r"(?:total\s+)?comprehensive\s+(?:income|loss)(?:\s*,\s*net\s+of\s+tax|\s+attributable\s+to\s+(?:the\s+)?(?:common\s+)?(?:shareholders|owners(?:\s+of\s+the\s+(?:parent|company))?|parent(?:\s+company)?))?|"
     r"稅後損益|息稅前利益|息稅折舊攤銷前利益|"
-    r"(?:income(?:\s*\(loss\))?|earnings|loss|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
-    r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
-    r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)|繼續營業(?:本期)?(?:稅後)?淨利|"
-    r"營業利益|營業淨利|稅前淨利|稅前利益|稅前淨損)"
+    r"(?:income(?:\s*\(loss\))?|earnings|loss|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax(?:es)?(?:\s+expense)?|taxation)|"
+    r"(?:net\s+)?(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
+    r"continuing\s+operations\s*,\s*net\s+of\s+tax|"
+    r"(?:net\s+)?(?:income|profit|loss|earnings)\s+after\s+(?:income\s+)?(?:tax(?:es)?|taxation)|"
+    r"(?:profit|loss)\s+for\s+the\s+(?:period|year)|"
+    r"(?:繼續營業單位|繼續營業|持續經營業務|持續經營單位)(?:本期)?(?:稅後)?(?:淨利|淨損|損益|溢利)|"
+    r"營業利益|營業淨利|(?:所得稅前|除稅前|稅前)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
+    r"(?:所得稅後|除稅後|稅後)(?:淨利|淨損|虧損|損益|利益|溢利|利潤))"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:overall|combined|year[-\s]to[-\s]date)"
     r"(?:\s+(?:amount|sum|value|sales|revenue|income))?"
@@ -1104,8 +1108,8 @@ def _direction_override(total_text, row_text):
             return True
         return False
     if re.search(r"net\s+(?:income|profit)|operating\s+"
-                 r"(?:income|profit)|pretax|before\s+(?:provision\s+for\s+)?(?:income\s+)?tax|continuing\s+operations|繼續營業|"
-                 r"gross\s+profit|淨利|營業利益|稅前|毛利", total) \
+                 r"(?:income|profit)|pretax|pre[-\s]?tax|before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax|taxation)|after\s+(?:income\s+)?tax|profit\s+for\s+the\s+(?:period|year)|continuing\s+operations|繼續營業|持續經營|comprehensive\s+(?:income|loss)|"
+                 r"gross\s+profit|淨利|營業利益|稅前|稅後|除稅|毛利|綜合損益", total) \
             and re.fullmatch(
                 r"rent|wages?|salaries|salary|utilities|"
                 r"insurance|租金|薪資|工資|水電費|保險費|"
@@ -1204,15 +1208,24 @@ def _expense_deducts(total_text, row_text) -> bool:
     if _is_opening_label(row_text.strip()):
         return False
     if re.fullmatch(
-            r"(?:operating|net|gross|pretax)\s+"
-            r"(?:income|profit|loss)|"
+            r"(?:operating|net|gross|pretax|pre[-\s]?tax)\s+"
+            r"(?:income|profit|loss|earnings)|"
             r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+"
-            r"(?:provision\s+for\s+)?(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
-            r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+"
+            r"(?:provision\s+for\s+)?(?:income\s+)?(?:tax(?:es)?(?:\s+expense)?|taxation)|"
+            r"(?:net\s+)?(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+"
             r"continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
-            r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)|"
-            r"營業(?:利益|淨利|虧損|損益)|稅前(?:淨利|淨損|虧損|損益|利益)|"
-            r"本期(?:淨利|淨損|虧損|損益)|毛利|營業毛利",
+            r"continuing\s+operations\s*,\s*net\s+of\s+tax|"
+            r"(?:net\s+)?(?:income|profit|loss|earnings)\s+after\s+"
+            r"(?:income\s+)?(?:tax(?:es)?|taxation)|"
+            r"(?:profit|loss)\s+for\s+the\s+(?:period|year)|"
+            r"(?:total\s+)?comprehensive\s+(?:income|loss)"
+            r"(?:\s*,\s*net\s+of\s+tax|\s+attributable\s+to\s+.+)?|"
+            r"(?:繼續營業單位|繼續營業|持續經營業務|持續經營單位)"
+            r"(?:本期)?(?:稅後)?(?:淨利|淨損|損益|溢利)|"
+            r"營業(?:利益|淨利|虧損|損益)|"
+            r"(?:所得稅前|除稅前|稅前)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
+            r"(?:所得稅後|除稅後|稅後)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
+            r"本期(?:淨利|淨損|虧損|損益)|毛利|營業毛利|綜合損益(?:總額|合計)?",
             row_text.strip(), re.IGNORECASE):
         # A bottom-line component composes signed (operating
         # loss -150 under loss before tax); the expense
@@ -1412,14 +1425,16 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"depreciation|amortization|折舊|攤銷",
             row_text, re.IGNORECASE):
         return False  # EBITDA adds depreciation back
-    if re.search(r"operating\s+(?:income|profit|loss)|pretax|"
-                 r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?tax|"
-                 r"(?:income|loss|earnings)\s+from\s+continuing\s+operations|繼續營業單位|"
+    if re.search(r"operating\s+(?:income|profit|loss)|pretax|pre[-\s]?tax|"
+                 r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax|taxation)|"
+                 r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+continuing\s+operations|continuing\s+operations\s*,\s*net\s+of\s+tax|繼續營業|持續經營|"
+                 r"(?:income|profit|loss|earnings)\s+after\s+(?:income\s+)?tax|profit\s+for\s+the\s+(?:period|year)|"
+                 r"comprehensive\s+(?:income|loss)|綜合損益|"
                  r"net\s+(?:income|profit|loss)|"
                  r"net\s+earnings|ebit|income\s+from\s+operations|"
                  r"(?:profit|earnings)\s+before\s+tax|"
                  r"gross\s+profit|營業毛利|毛利|"
-                 r"營業利益|營業淨利|稅前淨利|淨利|淨損|虧損|淨收入|損益|息稅前",
+                 r"營業利益|營業淨利|稅前|稅後|除稅|淨利|淨損|虧損|淨收入|損益|息稅前",
                  total_text, re.IGNORECASE) and re.search(
             r"sg&a|g&a|operating\s+expenses?|expenses?|opex|"
             r"r&d|research|selling|general\s+and\s+administrative|"
@@ -1430,7 +1445,9 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"損失|loss(?:es)?\b|impairment|減損|匯兌損失|"
             r"費用|费用", row_text, re.IGNORECASE):
         return True
-    if re.search(r"net\s+(?:income|profit|loss)|淨利|淨損|虧損|淨收入|淨利潤",
+    if re.search(r"net\s+(?:income|profit|loss)|淨利|淨損|虧損|淨收入|淨利潤|"
+                 r"(?:income|profit|loss|earnings)\s+after\s+(?:income\s+)?tax|"
+                 r"(?:profit|loss)\s+for\s+the\s+(?:period|year)|稅後|除稅後",
                  total_text, re.IGNORECASE) and re.search(
             r"^(?:income\s+)?tax(?:\s+expense)?$|"
             r"^(?:所得稅|所得税)(?:費用)?$|"
@@ -2493,10 +2510,22 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
     if re.fullmatch(
             r"(?i)(?:income(?:\s*\(loss\))?|loss|earnings|"
             r"profit)\s+before\s+(?:provision\s+for\s+)?"
-            r"(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
-            r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+"
+            r"(?:income\s+)?(?:tax(?:es)?(?:\s+expense)?|taxation)|"
+            r"(?:pretax|pre[-\s]?tax)\s+(?:income|profit|loss|earnings)|"
+            r"(?:net\s+)?(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+"
             r"continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
-            r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)",
+            r"continuing\s+operations\s*,\s*net\s+of\s+tax|"
+            r"(?:net\s+)?(?:income|profit|loss|earnings)\s+after\s+"
+            r"(?:income\s+)?(?:tax(?:es)?|taxation)|"
+            r"(?:profit|loss)\s+for\s+the\s+(?:period|year)|"
+            r"(?:total\s+)?comprehensive\s+(?:income|loss)"
+            r"(?:\s*,\s*net\s+of\s+tax|\s+attributable\s+to\s+.+)?|"
+            r"[a-z][a-z', &/-]{0,60},\s*net(?:\s+of\s+.+)?|"
+            r"(?:繼續營業單位|繼續營業|持續經營業務|持續經營單位)"
+            r"(?:本期)?(?:稅後)?(?:淨利|淨損|損益|溢利)|"
+            r"(?:所得稅前|除稅前|所得稅後|除稅後)"
+            r"(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
+            r"停業單位(?:損益|淨利|淨損)?(?:淨額)?",
             text.strip()):
         # A bottom-line component composes signed; its own
         # words ("provision for income taxes") are not a
@@ -17266,9 +17295,29 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if _progress_denom:
                 return False  # denominator, not a sum
         _lab = normalize_label(cell.value).strip()
+        if re.fullmatch(
+                r"停業單位(?:損益|淨利|淨損)?(?:淨額)?", _lab):
+            # A discontinued-operations component composes
+            # signed into net income below; the 淨額 suffix
+            # alone does not make it a total of the rows
+            # above (繼續營業單位本期淨利 + 停業單位損益淨額
+            # = 本期淨利).
+            return False
+        if re.fullmatch(
+                r"(?i)(?:continuing\s+operations|"
+                r"(?:total\s+)?comprehensive\s+(?:income|loss)|"
+                r"(?:net\s+)?(?:income(?:\s*\(loss\))?|loss|"
+                r"earnings|profit)\s+from\s+continuing\s+"
+                r"operations)\s*,\s*net\s+of\s+tax", _lab):
+            # A recognised bottom line ending ", net of
+            # tax" is a total, not a contra-asset detail
+            # row ("Accounts receivable, net" stays one).
+            return True
         _net_detail = re.fullmatch(
-            r"(?i)([a-z][a-z', &/-]{0,60}),\s*net|"
-            r"([a-z][a-z', &/-]{0,60})\s*\(\s*net\s*\)|"
+            r"(?i)([a-z][a-z', &/-]{0,60}),\s*net"
+            r"(?:\s+of\s+[a-z][a-z' &/-]{0,60})?|"
+            r"([a-z][a-z', &/-]{0,60})\s*\(\s*net"
+            r"(?:\s+of\s+[^)]+)?\s*\)|"
             r"net\s+(accounts?\s+receivable|receivables|"
             r"inventories|inventory|"
             r"property,?\s+plant\s+and\s+equipment|"
@@ -17413,17 +17462,27 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     # component false-alarms; with two or more components
     # the composition is checked as before.
     _bottom_line = re.compile(
-        r"(?i)(?:gross|operating|pretax|pre-tax|net|"
-        r"comprehensive)\s+(?:income|profit|loss)|"
+        r"(?i)(?:gross|operating|pretax|pre[-\s]?tax|net|"
+        r"comprehensive)\s+(?:income|profit|loss|earnings)"
+        r"(?:\s*,\s*net\s+of\s+tax)?|"
+        r"(?:total\s+)?comprehensive\s+(?:income|loss)"
+        r"(?:\s*,\s*net\s+of\s+tax|\s+attributable\s+to\s+"
+        r"(?:the\s+)?(?:common\s+)?(?:shareholders|owners|"
+        r"parent))?|"
         r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+"
-        r"(?:provision\s+for\s+)?(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
-        r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+"
-        r"continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|ebitda|ebit|"
+        r"(?:provision\s+for\s+)?(?:income\s+)?(?:tax(?:es)?(?:\s+expense)?|taxation)|"
+        r"(?:net\s+)?(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+"
+        r"continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
+        r"continuing\s+operations\s*,\s*net\s+of\s+tax|"
+        r"(?:net\s+)?(?:income|profit|loss|earnings)\s+after\s+"
+        r"(?:income\s+)?(?:tax(?:es)?|taxation)|"
+        r"(?:profit|loss)\s+for\s+the\s+(?:period|year)|ebitda|ebit|"
         r"營業(?:毛利|利益|淨利|虧損|損益)|毛利|"
-        r"稅前(?:淨利|淨損|虧損|損益|利益)|"
-        r"本期(?:淨利|淨損|虧損|損益)|綜合損益(?:總額)?|"
-        r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)|"
-        r"繼續營業(?:本期)?(?:稅後)?淨利")
+        r"(?:所得稅前|除稅前|稅前)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
+        r"(?:所得稅後|除稅後|稅後)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
+        r"本期(?:淨利|淨損|虧損|損益)|綜合損益(?:總額|合計)?|"
+        r"(?:繼續營業單位|繼續營業|持續經營業務|持續經營單位)"
+        r"(?:本期)?(?:稅後)?(?:淨利|淨損|損益|溢利)")
     def _numeric_row(r2):
         return any(isinstance(o.value, (int, float))
                    or (isinstance(o.value, str)

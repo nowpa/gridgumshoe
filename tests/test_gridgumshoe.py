@@ -11974,3 +11974,118 @@ class ProbeRound20261226Night2252A(unittest.TestCase):
         self.assertFalse(any(
             f.code == "stale-or-wrong-total"
             for f in findings))
+
+
+class ProbeRound20261226Night2252B(unittest.TestCase):
+    """22:52 probe B-line P1s: ", net of ..." detail rows,
+    Pre-tax/before-taxation/after-tax bottom lines,
+    continuing/comprehensive variants, 停業單位損益淨額."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def assert_clean(self, text):
+        self.assertEqual(
+            [f for f in self.run_csv(text)
+             if f.severity == "error"], [], text)
+
+    def assert_flags(self, text):
+        self.assertTrue(
+            any(f.code == "total-mismatch"
+                for f in self.run_csv(text)), text)
+
+    def test_net_of_detail_row(self):
+        self.assert_clean(
+            "Cash,100\n"
+            "\"Loans receivable, net of allowance\",200\n"
+            "Inventories,300\nTotal current assets,600\n")
+        self.assert_flags(
+            "Cash,100\n"
+            "\"Loans receivable, net of allowance\",200\n"
+            "Inventories,300\nTotal current assets,999\n")
+        gross = ("Loans receivable,500\n"
+                 "Less: allowance for loan losses,-50\n")
+        self.assert_clean(
+            gross + "\"Loans receivable, net of "
+            "allowance\",450\n")
+        self.assert_flags(
+            gross + "\"Loans receivable, net of "
+            "allowance\",999\n")
+
+    def test_pretax_and_after_tax_variants(self):
+        for label in ("Pre-tax income", "Pre tax income",
+                      "Income before taxation",
+                      "Profit before taxation"):
+            self.assert_clean(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},600\nIncome tax expense,100\n"
+                "Net income,500\n")
+            self.assert_flags(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},999\nIncome tax expense,100\n"
+                "Net income,899\n")
+        for label, head in (
+                ("所得稅前淨利", "營業收入,1000\n營業費用,400\n"),
+                ("除稅前溢利", "營業收入,1000\n營業費用,400\n")):
+            self.assert_clean(head + f"{label},600\n")
+            self.assert_flags(head + f"{label},999\n")
+        for label in ("Profit after tax",
+                      "Net income after tax",
+                      "Profit for the period"):
+            self.assert_clean(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},600\n")
+            self.assert_flags(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},999\n")
+        # Tax row above an after-tax bottom line deducts.
+        self.assert_clean(
+            "Revenue,1000\nOperating expenses,400\n"
+            "Income tax expense,100\nProfit after tax,500\n")
+        for label in ("所得稅後淨利", "除稅後溢利"):
+            self.assert_clean(
+                "營業收入,1000\n營業費用,400\n"
+                f"{label},600\n")
+            self.assert_flags(
+                "營業收入,1000\n營業費用,400\n"
+                f"{label},999\n")
+
+    def test_continuing_and_comprehensive_variants(self):
+        for label in (
+                "Income (loss) from continuing operations",
+                "Profit from continuing operations",
+                "\"Continuing operations, net of tax\""):
+            self.assert_clean(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},600\n")
+            self.assert_flags(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},999\n")
+        self.assert_clean(
+            "營業收入,1000\n營業費用,400\n持續經營業務淨利,600\n")
+        self.assert_flags(
+            "營業收入,1000\n營業費用,400\n持續經營業務淨利,999\n")
+        for label in (
+                "\"Comprehensive income, net of tax\"",
+                "Comprehensive income attributable to "
+                "shareholders"):
+            self.assert_clean(
+                "Net income,500\n"
+                "Other comprehensive income,100\n"
+                f"{label},600\n")
+            self.assert_flags(
+                "Net income,500\n"
+                "Other comprehensive income,100\n"
+                f"{label},999\n")
+        # 停業單位損益淨額 composes signed into 本期淨利.
+        self.assert_clean(
+            "營業收入,1000\n營業費用,400\n"
+            "繼續營業單位本期淨利,600\n停業單位損益淨額,-100\n"
+            "本期淨利,500\n")
+        self.assert_flags(
+            "營業收入,1000\n營業費用,400\n"
+            "繼續營業單位本期淨利,600\n停業單位損益淨額,-100\n"
+            "本期淨利,999\n")

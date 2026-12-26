@@ -11,6 +11,19 @@
 
 ### Fixed
 
+- More bottom-line spellings are recognised and checked:
+  `Pre-tax`/`Pre tax income`, `Income/Profit before
+  taxation`, 所得稅前淨利/除稅前溢利， after-tax lines
+  (`Profit after tax`, `Net income after tax`, `Profit
+  for the period`, 所得稅後淨利/除稅後溢利）,
+  `Income (loss)/Profit from continuing operations`,
+  `Continuing operations, net of tax`, 持續經營業務淨利，
+  and `Comprehensive income, net of tax` / attributable
+  to shareholders. A `X, net of allowance` detail row no
+  longer deducts from the list total below it (with
+  gross/contra rows above it stays a checked total), and
+  停業單位損益淨額 composes signed into 本期淨利 instead
+  of false-alarming as a total.
 - `LN(positive)` no longer crashes the whole check
   (exit 2, `math` has no `ln`); it recomputes like
   `LOG10`. An explicit range whose blank tail sits past
@@ -162,7 +175,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-489 tests.
+492 tests.
 
 ## v0.1.0 — 2026-12-26
 

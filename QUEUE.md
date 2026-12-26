@@ -75,22 +75,16 @@ the billing-blocked private CI decision (nowpa).
 - [ ] Freeze probe 2026-12-26 22:52 found 1 P0 + 8 P1
   (freeze reset). A-line P0+P1 fixed same night
   (LN crash; explicit-range blank tail clamped;
-  489 tests). Remaining for next mainline writers,
+  489 tests). B-line 3 fixed 2026-12-26 night
+  (", net of ..." detail rows; Pre-tax/before-taxation/
+  after-tax bottom lines en+zh; continuing/comprehensive
+  variants and 停業單位損益淨額 composition; 492 tests).
+  Remaining for next mainline writers,
   each needs a regression test: A3 downstream formulas
   evaluate from cached (not recomputed) upstream
   values, so a wrong-kind cached error / wrong cached
   number chain-false-alarms correct downstream caches;
-  B1 ", net of ..." detail rows still cut the segment
-  (Loans receivable, net of allowance) and are unchecked
-  with gross/contra above; B2 Pre-tax/Pre tax/before
-  taxation/所得稅前淨利/除稅前溢利 false-alarm and
-  after-tax bottom lines (Profit after tax, Net income
-  after tax, Profit for the period, 所得稅後淨利/
-  除稅後溢利) unchecked; B3 Income (loss)/Profit from
-  continuing operations, Continuing operations net of
-  tax, 持續經營業務淨利, Comprehensive income net of
-  tax / attributable-to-shareholders unchecked, and
-  停業單位損益淨額 false-alarms; C1 wide sheet with
+  C1 wide sheet with
   >65,536 distinct text cells collapses (lru_cache
   eviction; 4000x60 breaks the 55s budget without
   exit 2, missing deadline checkpoints); C2 many
@@ -100,6 +94,26 @@ the billing-blocked private CI decision (nowpa).
   (false clean). v0.1.1 needs these fixed plus
   2 consecutive clean probe rounds and exact-commit
   CI green; publish queue 2026-12-27 one only.
+- [ ] Probe 2026-12-26 23:22 B-line found 3 new P1
+  (freeze stays reset): B1 cash-flow outflows do not
+  deduct (Interest paid under Net cash from operating
+  activities adds instead of deducting; 支付利息,
+  Acquisition of subsidiary, 購置不動產及設備 likewise;
+  Purchase of property and equipment is correct under
+  investing but wrong under Net increase in cash — fix
+  with context); B2 equity contra items do not deduct
+  (Accumulated deficit, Accumulated other comprehensive
+  loss, 累計其他綜合損失 add into Total equity/權益總計
+  instead of deducting; Treasury stock/庫藏股 already
+  deduct); B3 common bottom-line labels unchecked
+  (Profit from operations, Operating earnings, EBITDA
+  spelled out, Adjusted EBITDA, Net cash generated from
+  operating activities, Cash generated from operations,
+  息稅前利潤/息稅前盈利/經營利潤/營運溢利, 股東應佔溢利/
+  本公司股東應佔溢利, Net assets/Total net assets/
+  淨資產/資產淨值, 總收益/總開支/營業收入總計 — Net
+  assets and 股東應佔溢利 need liability/NCI deduction
+  semantics, not just the label).
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
       cannot pin), then verify via GraphQL; do not push
