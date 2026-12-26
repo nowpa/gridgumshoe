@@ -162,7 +162,7 @@ TOTAL_LABEL = re.compile(
     r"總運費|運費總計|計費重量|計費重|學費總計|總學費|總產量|產量總計|"
     r"總用電量|用電量總計|自付總額|自付額總計|報廢總計|報廢總額|"
     r"gross\s+margin|net\s+debt|淨負債|淨債務|"
-    r"net\s+working\s+capital|營運資金淨額|"
+    r"(?:net\s+)?working\s+capital|營運資金(?:淨額)?|"
     r"net\s+operating\s+income|營業現金淨額|"
     r"net\s+(?:operating\s+)?cash\s+flows?|"
     r"total\s+(?:kcal|calories|emissions|waste|energy|water)|"
@@ -943,6 +943,13 @@ def _direction_override(total_text, row_text):
                 r"匯出(?:金額)?|payments?|payment\s+made",
                 row.strip()):
             return True
+    # Closing cash = opening + net increase - net decrease
+    # (the decrease figure is a positive magnitude).
+    if _is_closing_label(total) and re.search(
+            r"net\s+decrease\s+in\s+cash|"
+            r"現金(?:及約當現金)?淨減少|淨減少", row) \
+            and not re.search(r"增加|increase", row):
+        return True
     # Net outflow/inflow bottom lines are positive magnitudes:
     # 淨流出 = 流出 - 流入, 淨流入 = 流入 - 流出 (Net outflow /
     # Net inflow likewise). The inflow inside a net-outflow
@@ -1212,7 +1219,8 @@ def _expense_deducts(total_text, row_text) -> bool:
         return True  # EV = market cap + debt - cash
     if re.search(r"cogs|cost\s+of\s+goods|銷貨成本",
                  total_text, re.IGNORECASE) and re.search(
-            r"ending\s+inventory|期末存貨|期末庫存",
+            r"(?:ending|closing)\s+(?:inventory|stock)|"
+            r"期末(?:存貨|庫存|結存)",
             row_text, re.IGNORECASE):
         return True  # COGS = beginning + purchases - ending
     if re.search(r"net\s+(?:written|earned)|自留|淨簽單",
@@ -17178,8 +17186,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     (r2 for r2 in by_row
                      if any(isinstance(o.value, str)
                             and re.search(
-                                r"beginning\s+inventory|"
-                                r"purchases|期初存貨|進貨",
+                                r"(?:beginning|opening)\s+"
+                                r"(?:inventory|stock)|"
+                                r"purchases|期初(?:存貨|庫存)|進貨",
                                 o.value, re.IGNORECASE)
                             for o in by_row[r2])),
                     default=10 ** 9)
@@ -17259,6 +17268,46 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         normalize_label(_lab.value),
                         re.IGNORECASE):
                     total_rows.discard(r)
+    # Summary rollforward: beginning cash, net increase/
+    # decrease, ending cash with no activity lines above is
+    # a component of the closing figure, not a total of the
+    # opening balance alone. With activity lines above it
+    # stays a total (operating+investing+financing).
+    _activity_rows = {
+        r for r, cells in by_row.items()
+        if any(isinstance(o.value, str) and re.search(
+            r"(?:operating|investing|financing)\s+activit|"
+            r"(?:營業|投資|籌資|融資)活動", o.value,
+            re.IGNORECASE) for o in cells)}
+    _closing_rows = {
+        r for r, cells in by_row.items()
+        if any(_is_closing_label(o.value) for o in cells)}
+    for r in list(total_rows):
+        _lab = label_of(r)
+        if not _lab:
+            continue
+        _txt = normalize_label(_lab.value)
+        if re.fullmatch(
+                r"(?i)net\s+(?:increase|decrease)\s+in\s+cash"
+                r"(?:\s+and\s+cash\s+equivalents)?|"
+                r"(?:本期|本年度|本年)?現金(?:及約當現金)?"
+                r"(?:淨)?(?:增加|減少)(?:（減少）|\(減少\))?"
+                r"(?:數|数)?", _txt) \
+                and any(o < r for o in _opening_rows) \
+                and any(c > r for c in _closing_rows) \
+                and not any(a < r for a in _activity_rows):
+            total_rows.discard(r)
+        # COGS above a closing-inventory row is a rollforward
+        # outflow (opening + purchases - COGS = closing), not
+        # a total of the rows above it; the closing row is
+        # the total. COGS below closing stays a total.
+        if r in _cogs_rows and any(
+                c > r for c in _closing_rows) and not any(
+                c < r for c in _closing_rows):
+            total_rows.discard(r)
+            for c in _closing_rows:
+                if c > r and any(o < c for o in _opening_rows):
+                    total_rows.add(c)
     for _c in sheet.cells.values():
         if _c.merged_bounds and is_total_label(_c.value):
             total_rows.update(range(_c.merged_bounds[0],

@@ -20,6 +20,12 @@ CI `cmp` guard keep the two copies byte-identical.
 No network, no telemetry, no account: your file
 never leaves your machine, and the checker never modifies it.
 
+![Terminal demo: running GridGumshoe on examples/messy.csv reports 3 errors and 1 warning (broken reference, formula error, total mismatch, hard-coded number) and exits 1; running it on examples/clean.csv reports no problems and exits 0](docs/demo.gif)
+
+*Demo image rendered from the real captured output of the
+two commands below (not a screen recording); see
+`docs/demo.md` in the repo for provenance and alt text.*
+
 ## See it working (about 10 seconds)
 
 Prerequisites: Git and a real Python 3.9+ (from
@@ -635,7 +641,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 472 tests (repo only;
+python3 -m unittest discover -s tests   # 476 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

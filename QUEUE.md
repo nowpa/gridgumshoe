@@ -36,10 +36,10 @@ the billing-blocked private CI decision (nowpa).
 - [ ] Thin packaging evaluation (PEP 723 inline metadata /
   pyproject / PyPI / uvx) against the one-file promise,
   consistent with the other Python projects. Post-v0.1.0.
-- [ ] OpenSSF Scorecard: prepare (pinned actions and security
-  policy align; branch protection is planned for
-  publish day, not yet applied); run and badge
-  only after going public, with the score verified then.
+- [ ] OpenSSF Scorecard: workflow added 2026-12-26
+  (SHA-pinned ossf/scorecard-action, publish_results,
+  SARIF upload; same pins as sibling repos). Badge only
+  after the first published score is verified.
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
       cannot pin), then verify via GraphQL; do not push
@@ -77,9 +77,21 @@ the billing-blocked private CI decision (nowpa).
       holds write permissions at job level and branch
       protection is a publish-day plan, so the score is
       verified only after going public.
-- [ ] Real screenshot/GIF for the README: deferred until
-  after first release (social preview PNG exists with alt
-  text); record the deferral, do not fake a screenshot.
+      Marketplace prep (2026-12-26, ready for a later
+      release): action.yml name/branding icon+color set,
+      description within the 125-char cap (CI-asserted),
+      composite action self-tested in CI on Linux/Windows
+      incl. no-setup-python legs. Remaining owner steps at
+      listing time: draft the release, tick Publish to
+      Marketplace, pick a category (suggested: Code
+      quality), accept Marketplace terms, confirm the
+      name GridGumshoe is unclaimed there.
+- [x] Real screenshot/GIF for the README: docs/demo.gif
+  + demo.png rendered 2026-12-26 from real captured CLI
+  output (messy exit 1 / clean exit 0) with alt text;
+  docs/demo.md records that it is a rendering of captured
+  output, not a screen recording. Social preview PNG
+  with alt text also exists.
 - [ ] Friend feedback #11 (2026-12-26, GridGumshoe v0.1.0)
   truly-new items, deduped against the tickets above
   (duplicate keys / serial gaps / outliers, PyPI/uvx,
@@ -268,7 +280,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (472 tests at the current freeze-round
+  rounds since (476 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

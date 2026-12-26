@@ -2,7 +2,28 @@
 
 ## Unreleased
 
+### Added
+
+- OpenSSF Scorecard workflow (SHA-pinned, publishes
+  results) and a README demo GIF rendered from real
+  captured CLI output with alt text (`docs/demo.md`
+  records the provenance; it is not a screen recording).
+
 ### Fixed
+
+- English COGS inventory composition: `Closing inventory`
+  deducts like `Ending inventory`, `Opening inventory`
+  anchors the segment, and COGS above a closing-inventory
+  row is a rollforward outflow instead of false-alarming
+  against the rows above it (zh 銷貨成本/期末存貨 likewise).
+- Summary cash rollforward: `Net increase/decrease in
+  cash` (現金淨增加/淨減少) between opening and closing
+  cash with no activity lines above is a component of the
+  closing figure, not a total of the opening balance;
+  a net decrease deducts from closing cash.
+- Bare `Working capital` / 營運資金 is a checked total
+  (current assets − current liabilities), like
+  `Net working capital` / 營運資金淨額 already was.
 
 - Cash flow: `Net cash used in ... activities` accepts the
   signed negative figure as well as the positive magnitude;
@@ -94,7 +115,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-472 tests.
+476 tests.
 
 ## v0.1.0 — 2026-12-26
 

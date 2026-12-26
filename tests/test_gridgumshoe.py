@@ -11558,3 +11558,87 @@ class ProbeRound20261226Night2052(unittest.TestCase):
                 p = Path(d) / "e.csv"
                 p.write_text(text, encoding="utf-8")
                 self.assertEqual(cs.main([str(p)]), 2, repr(text))
+
+
+class ProbeRound20261226Night2140(unittest.TestCase):
+    """21:40 freeze probe P1s: English COGS inventory
+    composition (closing/opening spellings, COGS above the
+    closing row), summary cash rollforward (net increase/
+    decrease between opening and closing with no activity
+    lines), bare Working capital / 營運資金 totals, plus
+    the queued XML DOCTYPE/ENTITY regression test."""
+
+    run_csv = CsvChecks.run_csv
+
+    def assert_clean(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertNotIn("total-mismatch", got, text)
+
+    def assert_flags(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertIn("total-mismatch", got, text)
+
+    def test_cogs_inventory_composition_spellings(self):
+        base = ("Item,Amount\nOpening inventory,100\n"
+                "Purchases,50\nClosing inventory,120\n")
+        self.assert_clean(base + "Cost of goods sold,30\n")
+        self.assert_flags(base + "Cost of goods sold,99\n")
+        no_purchases = ("Item,Amount\nOpening inventory,100\n"
+                        "Closing inventory,70\n")
+        self.assert_clean(
+            no_purchases + "Cost of goods sold,30\n")
+        self.assert_flags(
+            no_purchases + "Cost of goods sold,99\n")
+        # COGS above the closing row: rollforward outflow,
+        # the closing figure is the checked total.
+        mid = ("Item,Amount\nOpening inventory,100\n"
+               "Purchases,50\nCost of goods sold,30\n")
+        self.assert_clean(mid + "Closing inventory,120\n")
+        self.assert_flags(mid + "Closing inventory,999\n")
+        zh_mid = ("項目,金額\n期初存貨,100\n進貨,50\n"
+                  "銷貨成本,30\n")
+        self.assert_clean(zh_mid + "期末存貨,120\n")
+        self.assert_flags(zh_mid + "期末存貨,999\n")
+
+    def test_summary_cash_rollforward(self):
+        base = ("Item,Amount\n"
+                "Cash at beginning of period,100\n")
+        self.assert_clean(
+            base + "Net increase in cash,30\n"
+            "Cash at end of period,130\n")
+        self.assert_flags(
+            base + "Net increase in cash,30\n"
+            "Cash at end of period,999\n")
+        self.assert_clean(
+            base + "Net decrease in cash,30\n"
+            "Cash at end of period,70\n")
+        self.assert_flags(
+            base + "Net decrease in cash,30\n"
+            "Cash at end of period,130\n")
+        zh = "項目,金額\n期初現金,100\n"
+        self.assert_clean(
+            zh + "本期現金淨增加,30\n期末現金,130\n")
+        self.assert_clean(
+            zh + "本期現金淨減少,30\n期末現金,70\n")
+        self.assert_flags(
+            zh + "本期現金淨減少,30\n期末現金,130\n")
+
+    def test_bare_working_capital_checked(self):
+        base = ("Item,Amount\nCurrent assets,500\n"
+                "Current liabilities,200\n")
+        self.assert_clean(base + "Working capital,300\n")
+        self.assert_flags(base + "Working capital,700\n")
+        zh = "項目,金額\n流動資產,500\n流動負債,200\n"
+        self.assert_clean(zh + "營運資金,300\n")
+        self.assert_flags(zh + "營運資金,700\n")
+
+    def test_xml_doctype_entity_exits_2(self):
+        sheet = ('<?xml version="1.0"?>'
+                 '<!DOCTYPE worksheet [<!ENTITY x "boom">]>'
+                 '<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>1</v></c></row>'
+                 '</sheetData></worksheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet)
+            self.assertEqual(cs.main([str(p)]), 2)
