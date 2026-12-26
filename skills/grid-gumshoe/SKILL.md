@@ -40,7 +40,8 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
 - Key limits to state when they matter: only `.csv`/`.xlsx`/`.xlsm`
   are read (no `.xls`, no Google Sheets import); aggregates,
   the `*IF` family, lookups and plain arithmetic are
-  re-evaluated only over resolvable same-sheet references
+  re-evaluated only over resolvable references (same-sheet
+  and cross-sheet within the workbook)
   (plain ranges, defined names, and Excel table columns);
   formula cells without cached values are re-evaluated
   when resolvable and warned as unresolved otherwise; multi-section sheets can false-positive on labelled

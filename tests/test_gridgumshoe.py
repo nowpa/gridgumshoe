@@ -4403,8 +4403,11 @@ class AbcRound6_20261226(unittest.TestCase):
         self.assert_formula(
             rows,
             "SUMPRODUCT((A1:A3&gt;2)*(B1:B3&lt;30))", 1, 2)
-        # LET is lazy; "TRUE"+1 is #VALUE!, not 2.
-        self.assert_formula(rows, "LET(x,1/0,5)", 5, 0)
+        # LET bindings evaluate eagerly in Excel: an
+        # unused LET(x,1/0,5) is an error, not 5.
+        f = self._formula_book(rows, "LET(x,1/0,5)", 5)
+        self.assertTrue(f)
+        # "TRUE"+1 is #VALUE!, not 2.
         f = self._formula_book(rows, '"TRUE"+1', 2)
         self.assertIn("error", {x.severity for x in f})
         # Defined-name cycle in criteria: disclose, no crash.
@@ -7197,3 +7200,402 @@ class FreezeRound20261226A5(unittest.TestCase):
         self.assertEqual(self.run_csv(text), [])
         bad = text.replace("Total,,30", "Total,,999")
         self.assertTrue(self.run_csv(bad))
+
+
+class FreezeRound20261226B5(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_row_tax_amount_vs_rate(self):
+        pairs = [
+            ("item,amount,tax,total\na,3.33,0.17,3.50\n",
+             "item,amount,tax,total\na,3.33,0.17,3.33\n"),
+            ("item,amount,discount,total\n"
+             "a,3.33,0.33,3.00\n",
+             "item,amount,discount,total\n"
+             "a,3.33,0.33,3.33\n"),
+            ("item,amount,tax rate,tax,total\n"
+             "a,100,5%,5,105\n",
+             "item,amount,tax rate,tax,total\n"
+             "a,100,5%,5,100\n"),
+            ("item,amount,tax,total\na,100,0.05,105\n",
+             "item,amount,tax,total\na,100,0.05,100\n"),
+        ]
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+    def test_stat_rows_not_components(self):
+        good = ("Item,Amount\na,100\nb,200\n"
+                "Average,150\nTotal,300\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("Total,300", "Total,999")))
+        self.assertTrue(self.run_csv(
+            good.replace("Average,150", "Average,999")
+            .replace("Total,300", "Total,999")))
+
+    def test_per_currency_subtotals(self):
+        good = ("Item,Amount\nUSD,100\nUSD,200\n"
+                "Subtotal USD,300\nEUR,90\nEUR,180\n"
+                "Subtotal EUR,270\n")
+        # currency in label column shape from the ticket:
+        good2 = ("Item,Currency,Amount\na,USD,100\n"
+                 "b,USD,200\nSubtotal USD,,300\n"
+                 "c,EUR,90\nd,EUR,180\n"
+                 "Subtotal EUR,,270\n")
+        for text in (good, good2):
+            f = self.run_csv(text)
+            self.assertNotIn(
+                "mixed-currency",
+                {c for c, _ in codes(f)}, text)
+        bad = ("Item,Currency,Amount\na,USD,100\n"
+               "b,EUR,90\nGrand Total,,190\n")
+        self.assertIn("mixed-currency",
+                      {c for c, _ in codes(
+                          self.run_csv(bad))})
+
+
+class FreezeRound20261226A6(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def table_sheet(self, formula, cached, row=10):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1" t="inlineStr"><is>'
+                 '<t>Qty</t></is></c><c r="B1" t="inlineStr">'
+                 '<is><t>Amount</t></is></c></row>'
+                 '<row r="2"><c r="A2"><v>1</v></c>'
+                 '<c r="B2"><v>10</v></c></row>'
+                 '<row r="3"><c r="A3"><v>2</v></c>'
+                 '<c r="B3"><v>20</v></c></row>'
+                 '<row r="4"><c r="A4" t="inlineStr"><is>'
+                 '<t>Total</t></is></c><c r="B4"><v>30</v>'
+                 '</c></row>'
+                 f'<row r="{row}"><c r="D{row}"><f>{formula}'
+                 f'</f><v>{cached}</v></c></row>'
+                 '</sheetData></worksheet>')
+        extra = {
+            "xl/worksheets/_rels/sheet1.xml.rels":
+                '<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships"><Relationship Id="rId9" '
+                'Target="../tables/table1.xml"/>'
+                '</Relationships>',
+            "xl/tables/table1.xml":
+                '<table name="Table1" displayName="Table1" '
+                'ref="A1:B4" totalsRowCount="1">'
+                '<tableColumns count="2">'
+                '<tableColumn id="1" name="Qty" '
+                'totalsRowLabel="Total"/>'
+                '<tableColumn id="2" name="Amount" '
+                'totalsRowFunction="sum"/>'
+                '</tableColumns></table>'}
+        return self.book(sheet, extra=extra)
+
+    def test_this_row_outside_data(self):
+        f = self.table_sheet("Table1[@Amount]", 999, row=10)
+        self.assertTrue(f)
+        f = self.table_sheet("Table1[@Amount]", 10, row=2)
+        self.assertEqual(f, [])
+        f = self.table_sheet(
+            "Table1[[#This Row],[Amount]]", 20, row=3)
+        self.assertEqual(f, [])
+
+    def test_reversed_column_span(self):
+        f = self.table_sheet(
+            "SUM(Table1[[Amount]:[Qty]])", 33, row=2)
+        self.assertEqual(f, [])
+        f = self.table_sheet(
+            "SUM(Table1[[Amount]:[Qty]])", 0, row=2)
+        self.assertTrue(f)
+
+
+class FreezeRound20261226P0(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    SHEET = FreezeRound20261226A.SHEET
+
+    def test_docprops_thumbnail_clean(self):
+        ct = _PKG_CT.replace(
+            "</Types>",
+            '<Override PartName="/docProps/core.xml" '
+            'ContentType="application/vnd.openxmlformats-'
+            'package.core-properties+xml"/>'
+            '<Override PartName="/docProps/app.xml" '
+            'ContentType="application/vnd.openxmlformats-'
+            'officedocument.extended-properties+xml"/>'
+            '<Default Extension="jpeg" '
+            'ContentType="image/jpeg"/></Types>')
+        f = self.parts({
+            "[Content_Types].xml": ct,
+            "_rels/.rels": _PKG_RELS,
+            "xl/workbook.xml":
+                '<workbook xmlns:r="http://schemas.'
+                'openxmlformats.org/officeDocument/2006/'
+                'relationships"><sheets><sheet name="Data" '
+                'sheetId="1" r:id="rId1"/></sheets>'
+                '</workbook>',
+            "xl/_rels/workbook.xml.rels":
+                '<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships"><Relationship Id="rId1" '
+                'Target="worksheets/sheet1.xml"/>'
+                '</Relationships>',
+            "xl/worksheets/sheet1.xml": self.SHEET,
+            "docProps/core.xml": "<coreProperties/>",
+            "docProps/app.xml": "<Properties/>",
+            "docProps/thumbnail.jpeg": b"\xff\xd8\xff"})
+        self.assertEqual(f, [])
+        f = self.book(self.SHEET, extra={
+            "xl/embeddings/oleObject1.bin": b"x"})
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+
+    def test_header_footer_plain_text_clean(self):
+        sheet = ('<worksheet><headerFooter>'
+                 '<oddHeader>Monthly Report</oddHeader>'
+                 '<oddFooter>Page &amp;P of &amp;N'
+                 '</oddFooter></headerFooter>'
+                 '<sheetData><row r="1"><c r="A1"><v>1</v>'
+                 '</c></row></sheetData></worksheet>')
+        self.assertEqual(self.book(sheet), [])
+        bad = sheet.replace("Monthly Report", "Total 999")
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(self.book(bad))})
+
+    def test_cross_sheet_aggregate(self):
+        wb = ('<workbook xmlns:r="http://schemas.'
+              'openxmlformats.org/officeDocument/2006/'
+              'relationships"><sheets>'
+              '<sheet name="Jan" sheetId="1" r:id="rId1"/>'
+              '<sheet name="Feb" sheetId="2" r:id="rId2"/>'
+              '<sheet name="Contents" sheetId="3" '
+              'r:id="rId3"/></sheets></workbook>')
+        rels = ('<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships">'
+                '<Relationship Id="rId1" '
+                'Target="worksheets/sheet1.xml"/>'
+                '<Relationship Id="rId2" '
+                'Target="worksheets/sheet2.xml"/>'
+                '<Relationship Id="rId3" '
+                'Target="worksheets/sheet3.xml"/>'
+                '</Relationships>')
+        def sheet(val):
+            return ('<worksheet><sheetData><row r="4">'
+                    f'<c r="B4"><v>{val}</v></c></row>'
+                    '</sheetData></worksheet>')
+        contents = ('<worksheet><sheetData><row r="4">'
+                    '<c r="B4"><f>Jan!B4+Feb!B4</f>'
+                    '<v>{}</v></c></row>'
+                    '<row r="5"><c r="B5">'
+                    '<f>SUM(Jan!B4:B4)</f><v>200</v></c>'
+                    '</row></sheetData></worksheet>')
+        base = {
+            "[Content_Types].xml": _PKG_CT,
+            "_rels/.rels": _PKG_RELS,
+            "xl/workbook.xml": wb,
+            "xl/_rels/workbook.xml.rels": rels,
+            "xl/worksheets/sheet1.xml": sheet(200),
+            "xl/worksheets/sheet2.xml": sheet(220)}
+        f = self.parts(dict(
+            base, **{"xl/worksheets/sheet3.xml":
+                     contents.format(420)}))
+        self.assertEqual(f, [])
+        f = self.parts(dict(
+            base, **{"xl/worksheets/sheet3.xml":
+                     contents.format(999)}))
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(f)})
+
+
+class FreezeRound20261226A7(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    parts = FreezeRound20261226A.parts
+
+    def test_criteria_blank_ref_is_zero(self):
+        good = ("a,b,c\n0,10,\n,20,\n,40,\n"
+                "x,=COUNTIF(A2:A4,C2),1\n")
+        # COUNTIF over 0/blank/blank with blank criteria = 1
+        f = self.run_csv(
+            "A,B\n0,10\n,20\n,40\n"
+            "n,=COUNTIF(A1:A3,C1)\n")
+        self.assertTrue(f)  # uncached formula disclosed
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>0</v></c>'
+                 '<c r="B1"><v>10</v></c></row>'
+                 '<row r="2"><c r="B2"><v>20</v></c></row>'
+                 '<row r="3"><c r="B3"><v>40</v></c></row>'
+                 '<row r="9"><c r="Z9">'
+                 '<f>COUNTIF(A1:A3,C1)</f><v>{}</v></c>'
+                 '<c r="Y9"><f>SUMIFS(B1:B3,A1:A3,C1)</f>'
+                 '<v>{}</v></c></row>'
+                 '</sheetData></worksheet>')
+        book = FreezeRound20261226A.book
+        parts = FreezeRound20261226A.parts
+        self.assertEqual(
+            book(self, sheet.format(1, 10)), [])
+        self.assertTrue(book(self, sheet.format(2, 60)))
+
+    def test_sumproduct_bare_logical_zero(self):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>3</v></c>'
+                 '<c r="B1"><v>2</v></c><c r="C1"><v>10</v>'
+                 '</c></row>'
+                 '<row r="2"><c r="A2"><v>1</v></c>'
+                 '<c r="B2"><v>2</v></c><c r="C2"><v>20</v>'
+                 '</c></row>'
+                 '<row r="3"><c r="A3"><v>4</v></c>'
+                 '<c r="B3"><v>2</v></c><c r="C3"><v>30</v>'
+                 '</c></row>'
+                 '<row r="9"><c r="Z9"><f>{}</f>'
+                 '<v>{}</v></c></row>'
+                 '</sheetData></worksheet>')
+        book = FreezeRound20261226A.book
+        self.assertEqual(book(self, sheet.format(
+            "SUMPRODUCT((A1:A3&gt;B1:B3),C1:C3)", 0)), [])
+        self.assertTrue(book(self, sheet.format(
+            "SUMPRODUCT((A1:A3&gt;B1:B3),C1:C3)", 40)))
+        self.assertEqual(book(self, sheet.format(
+            "SUMPRODUCT(--(A1:A3&gt;B1:B3),C1:C3)", 40)),
+            [])
+
+    def test_aggregate_nested_ignored(self):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>10</v></c></row>'
+                 '<row r="2"><c r="A2">'
+                 '<f>AGGREGATE(9,4,A1)</f><v>10</v></c></row>'
+                 '<row r="9"><c r="Z9">'
+                 '<f>AGGREGATE(9,{},A1:A2)</f><v>{}</v></c>'
+                 '</row></sheetData></worksheet>')
+        book = FreezeRound20261226A.book
+        self.assertEqual(book(self, sheet.format(0, 10)), [])
+        self.assertTrue(book(self, sheet.format(0, 20)))
+        self.assertEqual(book(self, sheet.format(4, 20)), [])
+
+
+class FreezeRound20261226B6(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_semicolon_dot_decimal(self):
+        good = ("item;amount\napples;1.200\noranges;5.5\n"
+                "Total;6.7\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("6.7", "99.9")))
+        euro = ("item;amount\napples;1.200,50\n"
+                "oranges;5,50\nTotal;1.206,00\n")
+        self.assertEqual(self.run_csv(euro), [])
+        self.assertTrue(self.run_csv(
+            euro.replace("1.206,00", "999,00")))
+
+    def test_metadata_and_comment_rows(self):
+        good = ("Budget,1000\nitem,amount\napples,10\n"
+                "oranges,5\nTotal,15\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("Total,15", "Total,999")))
+        commented = ("# Budget,1000\nitem,amount\n"
+                     "apples,10\n# note,999\noranges,5\n"
+                     "Total,15\n")
+        self.assertEqual(self.run_csv(commented), [])
+
+    def test_stacked_rates(self):
+        good = ("component,rate\nBase rate,10%\n"
+                "Margin,5%\nTotal,15%\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("Total,15%", "Total,99%")))
+
+
+class FreezeRound20261226A8(unittest.TestCase):
+    parts = FreezeRound20261226A.parts
+
+    def two_sheet(self, main_rows, other_rows):
+        def sheet(rows):
+            return ('<worksheet><sheetData>' + rows +
+                    '</sheetData></worksheet>')
+        return self.parts({
+            "[Content_Types].xml": _PKG_CT,
+            "_rels/.rels": _PKG_RELS,
+            "xl/workbook.xml":
+                '<workbook xmlns:r="http://schemas.'
+                'openxmlformats.org/officeDocument/2006/'
+                'relationships"><sheets>'
+                '<sheet name="Main" sheetId="1" r:id="rId1"/>'
+                '<sheet name="Other" sheetId="2" r:id="rId2"/>'
+                '</sheets></workbook>',
+            "xl/_rels/workbook.xml.rels":
+                '<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships">'
+                '<Relationship Id="rId1" '
+                'Target="worksheets/sheet1.xml"/>'
+                '<Relationship Id="rId2" '
+                'Target="worksheets/sheet2.xml"/>'
+                '</Relationships>',
+            "xl/worksheets/sheet1.xml": sheet(main_rows),
+            "xl/worksheets/sheet2.xml": sheet(other_rows)})
+
+    def test_cross_sheet_paths_read_other_sheet(self):
+        other = ('<row r="1"><c r="A1"><v>5</v></c>'
+                 '<c r="B1"><v>50</v></c></row>'
+                 '<row r="2"><c r="A2"><v>6</v></c>'
+                 '<c r="B2"><v>60</v></c></row>')
+        main = ('<row r="1"><c r="A1"><v>6</v></c>'
+                '<c r="B1"><v>999</v></c></row>'
+                '<row r="9">'
+                '<c r="C9"><f>COUNTA(Other!A1:A2)</f>'
+                '<v>2</v></c>'
+                '<c r="D9"><f>COUNTIF(Other!A1:A2,"&gt;5")</f>'
+                '<v>1</v></c>'
+                '<c r="E9"><f>SUMPRODUCT(Other!A1:A2)</f>'
+                '<v>11</v></c>'
+                '<c r="F9"><f>INDEX(Other!B1:B2,2)</f>'
+                '<v>60</v></c>'
+                '<c r="G9"><f>VLOOKUP(A1,Other!A1:B2,2,FALSE)'
+                '</f><v>60</v></c></row>')
+        f = self.two_sheet(main, other)
+        self.assertEqual(
+            [x for x in f if x.code == "stale-or-wrong-total"],
+            [])
+        bad = main.replace("<v>2</v>", "<v>0</v>", 1)
+        f = self.two_sheet(bad, other)
+        self.assertTrue(any(
+            x.code == "stale-or-wrong-total" for x in f))
+
+    def test_float_snap_and_exact_lookup(self):
+        run = CsvChecks('run_csv').run_csv
+        f = run("a,0.1\nb,0.2\nc,0.3\n"
+                'x,"=IF(A1+A2=A3,100,0)"\n')
+        self.assertFalse(any(
+            x.code == "stale-or-wrong-total" for x in f))
+        f = run("k,v\n1000000.9,50\n"
+                'x,"=VLOOKUP(1000000,A1:B1,2,FALSE)"\n')
+        self.assertTrue(f)
+
+    def test_markdown_escape(self):
+        import gridgumshoe as gg
+        from pathlib import Path
+        out = gg.render_markdown(
+            Path(r"\[click](https:example.com).csv"), [], [])
+        self.assertIn(r"\\[click\]", out)
+        self.assertNotIn("[click](", out.replace(
+            r"\[click\]", ""))
+
+
+class FreezeRound20261226B7(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_suffix_scales_and_japanese_negative(self):
+        good = "item,amount\nA,3M\nB,2000000\nTotal,5000000\n"
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("5000000", "9999999")))
+        jp = "收入,1000\n支出,△100\n總計,900\n"
+        self.assertEqual(self.run_csv(jp), [])
+        self.assertTrue(self.run_csv(jp.replace("900", "999")))
+        pct = "a,500‰\nb,50%\nTotal,100%\n"
+        self.assertEqual(self.run_csv(pct), [])
+        self.assertTrue(self.run_csv(
+            "a,60 pct\nb,40 pct\nTotal,999 pct\n"))

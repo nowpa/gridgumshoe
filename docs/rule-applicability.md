@@ -132,7 +132,8 @@ claiming them now would be fiction.
 - Config precedence, log levels/redaction, network backoff,
   concurrency locks, cache invalidation, browser/mobile/
   print matrices, SEO/analytics: no config file, no logs
-  beyond the report, no network, no cache, no web surface.
+  beyond the report, no network, no persistent/cross-run
+  cache (in-process lru_cache only), no web surface.
   The CLI reads one local file and writes one report.
 - Dry-run/undo: the tool never modifies its input, so there
   is nothing to undo; the release dry-run is in QUEUE.md.

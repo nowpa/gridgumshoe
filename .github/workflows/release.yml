@@ -10,13 +10,15 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  actions: read
-  id-token: write
-  attestations: write
+  contents: read
 
 jobs:
   release:
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+      attestations: write
     timeout-minutes: 15
     runs-on: ubuntu-24.04
     steps:
@@ -183,6 +185,10 @@ jobs:
           citation_date=$(grep -oE "^date-released: [0-9]{4}-[0-9]{2}-[0-9]{2}$" CITATION.cff | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}")
           changelog_date=$(grep -oE "^## v${version} — [0-9]{4}-[0-9]{2}-[0-9]{2}$" CHANGELOG.md | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}")
           test -n "$citation_date" && test "$citation_date" = "$changelog_date"
+          # Real calendar date, not in the future
+          # (Asia/Taipei); equality with today is not
+          # required, so a next-day re-run stays idempotent.
+          python -c "import datetime,sys; d=datetime.date.fromisoformat(sys.argv[1]); today=datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).date(); sys.exit(0 if d<=today else 'release date in the future')" "$citation_date"
           VERSION="${version}" python - <<'PY'
           import os
           import pathlib
@@ -354,11 +360,21 @@ jobs:
           # release that cannot be repaired. An already-published
           # release never reaches this step (verified above).
           if gh release view "${TAG}" >/dev/null 2>&1; then
+            # An existing draft must be workflow-shaped:
+            # exact asset set after upload, not a
+            # prerelease. Anything else fails before
+            # publication makes it immutable.
             gh release upload "${TAG}" "${zip}" "${zip}.sha256" \
               --clobber
+            gh release view "${TAG}" --json assets,isPrerelease \
+              --jq '[.assets[].name] | sort | join(",")' \
+              > dist/draft-assets.txt
+            test "$(cat dist/draft-assets.txt)" = \
+              "gridgumshoe-v${version}.zip,gridgumshoe-v${version}.zip.sha256"
             gh release edit "${TAG}" \
               --title "GridGumshoe ${TAG}" \
-              --notes-file release-notes.md --draft=false
+              --notes-file release-notes.md \
+              --prerelease=false --draft=false
           else
             gh release create "${TAG}" "${zip}" "${zip}.sha256" \
               --title "GridGumshoe ${TAG}" \

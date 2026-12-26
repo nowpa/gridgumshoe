@@ -28,8 +28,9 @@ in `.gitattributes`, along with `tests/`, `.github/` and
 - [ ] Thin packaging evaluation (PEP 723 inline metadata /
   pyproject / PyPI / uvx) against the one-file promise,
   consistent with the other Python projects. Post-v0.1.0.
-- [ ] OpenSSF Scorecard: prepare (pinned actions, branch
-  protection, security policy already align); run and badge
+- [ ] OpenSSF Scorecard: prepare (pinned actions and security
+  policy align; branch protection is planned for
+  publish day, not yet applied); run and badge
   only after going public, with the score verified then.
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
@@ -59,8 +60,10 @@ in `.gitattributes`, along with `tests/`, `.github/` and
       (decision 2026-12-26; reference by repo and tag).
       Listing deferred to a later version. OpenSSF Scorecard: run/badge only after
       going public (private run would not publish a score);
-      SHA-pinned actions, read-only token and branch
-      protection plan already align.
+      SHA-pinned actions align; the release workflow
+      holds write permissions at job level and branch
+      protection is a publish-day plan, so the score is
+      verified only after going public.
 - [ ] Real screenshot/GIF for the README: deferred until
   after first release (social preview PNG exists with alt
   text); record the deferral, do not fake a screenshot.
@@ -305,15 +308,19 @@ result, zip allowlist and gitleaks version/command here.
       dependencies, github-actions) — verified against the
       remote with `gh label list` 2026-12-26 (18 labels);
       re-verify at publish time.
-- [x] Description set ("A detective for your spreadsheets:
-      catches totals that don't add up, formula errors,
-      circular/broken references, magic numbers, and hidden
-      rows in SUMs. One Python file, zero dependencies, no
-      network."), topics set (agent-skill, ci, cli, csv,
-      data-quality, data-validation, developer-tools, excel,
-      lint, open-source, python, spreadsheet, xlsx,
-      zero-dependencies), homepage is https://github.com/nowpa/gridgumshoe/releases (accept the brief empty window before the first
+- [x] Description set to the live value ("A detective for
+      your CSV/XLSX/XLSM spreadsheets: ...", verified
+      2026-12-26), topics set to the live 19 (agent-skill,
+      agent-skills, ci, cli, csv, data-quality,
+      data-validation, developer-tools, excel,
+      github-actions, lint, linter, open-source, pre-commit,
+      python, spreadsheet, xlsx, xlsm, zero-dependencies;
+      verified 2026-12-26), homepage is
+      https://github.com/nowpa/gridgumshoe/releases
+      (accept the brief empty window before the first
       release exists; verify it resolves after tagging).
+      Re-verify against live values; do not re-apply older
+      values from this file.
 - [x] Social preview PNG ready: `docs/social-preview.png`
       (1280×640) with alt text in `docs/social-preview.md`.
 - [x] Discussions decision recorded: leave Discussions,
@@ -427,8 +434,11 @@ result, zip allowlist and gitleaks version/command here.
 - [ ] Pre-tag dry-run: run the release workflow's build
       steps locally on the frozen commit (zip, `.sha256`,
       listing) and record it in the dry-run ledger above;
-      undo path is deleting the draft release/tag before
-      publication — after publication, immutable releases
+      undo path is deleting the draft release before
+      publication; deleting/moving the tag itself requires
+      an admin to first disable/delete the tag ruleset
+      (deletion rule, bypass_actors []) — otherwise cut a
+      patch version instead. After publication, immutable releases
       mean a broken release is superseded by a new patch
       version, never yanked or rewritten.
 - [ ] Tag `v0.1.0`; release workflow builds the zip,
@@ -440,4 +450,13 @@ result, zip allowlist and gitleaks version/command here.
       views/clones, competitor stars via GitHub API) in
       `docs/promotion-baseline.md` via a post-release PR
       (branch protection requires PRs).
+- [ ] Promotion snapshots at publish+7/+14/+21/+30 days
+      (fill actual dates once publish day is fixed; traffic
+      data is kept only 14 days, a missed snapshot is
+      unrecoverable) and the +90-day keep/retire decision,
+      per docs/promotion-baseline.md.
+- [ ] Announcement (only after PVR and the Release are
+      live): disclose authorship, cite only numbers
+      measured in docs/promotion-baseline.md, and link the
+      known limitations; no announcement before then.
 - [ ] Send only the repo URL to nowpa.

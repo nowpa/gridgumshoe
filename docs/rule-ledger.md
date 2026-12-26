@@ -30,7 +30,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R010 CHANGELOG/tag/Release/SHA-256 agree: applies — CHANGELOG.md v0.1.0 — 2026-12-26 freeze + release.yml zip/.sha256/attestation.
 - R011 no empty Wiki: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
 - R012 no empty Projects: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
-- R013 no empty Discussions: applies — Discussions/Wiki/Projects/FUNDING off (verified via GitHub API 2026-12-26); revisit with users.
+- R013 no empty Discussions: applies — Discussions/Wiki/Projects/FUNDING off (decision recorded in QUEUE.md; confirm via GitHub API at publish); revisit with users.
 - R014 no empty FUNDING: applies — no FUNDING file; QUEUE.md recorded decision.
 - R015 one release per day queue: applies — QUEUE.md publish-day checklist (coordinator-assigned date, one per day).
 - R016 staging checklist: applies — QUEUE.md publish-day checklist (completed at freeze).
@@ -61,7 +61,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R041 real screenshot or recorded deferral: deferred — no real screenshot/GIF in v0.1.0 (social-preview alt text only, docs/social-preview.md); trigger: post-release promotion.
 - R042 AI-assistance disclosure: applies — AI-assistance disclosure in CONTRIBUTING.md.
 - R043 telemetry opt-in (none): applies — no telemetry anywhere in gridgumshoe.py; SECURITY.md threat model.
-- R044 token least privilege: applies — workflow permissions contents:read in ci.yml; write only in release job; SHA-pinned actions, sha_pinning_required verified 2026-12-26.
+- R044 token least privilege: applies — workflow permissions contents:read in ci.yml; write only in the release workflow; SHA-pinned actions (confirm sha_pinning_required at publish).
 - R045 CODEOWNER review policy: applies — .github/CODEOWNERS (@nowpa; sensitive surfaces listed).
 - R046 PR/commit conventions: applies — .github/pull_request_template.md + CONTRIBUTING.md.
 - R047 stale issue policy: applies — SUPPORT.md stale-issue policy (needs-info reminder/closure, no stale-bot).
@@ -136,7 +136,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R110 Unicode normalization: applies — load_csv encodings/delimiters; normalize_label in gridgumshoe.py.
 - R111 large-file streaming: not-applicable — no streaming; input is capped (256 MiB / 2M cells) and over-cap exits 2, never a truncated clean. Revisit only if real files hit the cap.
 - R112 concurrency locks: not-applicable — single-file, single-run; no shared state to lock.
-- R113 cache invalidation: not-applicable — no cache.
+- R113 cache invalidation: not-applicable — no persistent/cross-run cache; in-process lru_cache only, nothing to invalidate.
 - R114 browser matrix: not-applicable — no web surface; CI matrix is OS/Python (.github/workflows/ci.yml).
 - R115 mobile viewport: not-applicable — no web/mobile surface.
 - R116 print/PDF: not-applicable — Markdown/JSON report only.
@@ -164,13 +164,13 @@ R107, R112-R118, R127, Q13, Q20).
 - R132 feature flag/canary: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
 - R133 A/B test ethics: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
 - R134 user research consent anonymisation: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
-- R135 translation glossary: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R135 translation glossary: deferred — trigger: a second translated README or an external translator appears.
 - R136 social handle consistency: applies — nowpa handle; promotion accounts pending nowpa (QUEUE.md).
 - R137 accessibility statement detail: applies — ACCESSIBILITY.md.
 - R138 security.txt detail: applies — security.txt at repo root; not served from /.well-known/ (no website/Pages), canonical contact also in SECURITY.md.
 - R139 incident severity: deferred — incident severity process starts with first public incident/users; SECURITY.md reporting path exists.
 - R140 status page: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
-- R141 governance: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R141 governance: deferred — trigger: a second maintainer joins.
 
 ## Enterprise 15 (15)
 

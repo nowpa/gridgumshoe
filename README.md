@@ -55,7 +55,7 @@ py -3 gridgumshoe.py examples\messy.csv
 | error | messy | B6 | `broken-reference` | formula references a deleted cell/range: =#REF!+1 |
 | error | messy | B7 | `formula-error` | cell contains error value #DIV/0! |
 | error | messy | D4 | `total-mismatch` | labelled total is 999 but the 2 numbers above add up to 400 |
-| warning | messy | B5 | `hardcoded-in-formula` | formula hard-codes number(s) 0.9, 50: =B2*0.9+50 — put the value in a cell so it can be audited and changed in one place |
+| warning | messy | B5 | `hardcoded-in-formula` | formula hard-codes number(s) 0.9, 50: =B2\*0.9+50 — put the value in a cell so it can be audited and changed in one place |
 ```
 
 Exit code is `1` when anything at or above the `--fail-on`
@@ -166,7 +166,7 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `missing-value` | warning | A `-`/`N/A`/`TBD`-style marker inside a numeric column, silently excluded from totals |
 | `ragged-row` | warning | A CSV row with a different field count than the rest; amounts may sit in the wrong column |
 | `formula-error` | error | Cell contains `#DIV/0!`, `#VALUE!`, `#REF!`, … |
-| `broken-reference` | error | Formula contains `#REF!` |
+| `broken-reference` | error (warning for a HYPERLINK or an unused defined name pointing at a missing sheet) | Formula contains `#REF!`, or a HYPERLINK target sheet does not exist |
 | `circular-reference` | error | Formula refers to its own cell, directly or through a range |
 | `division-by-zero` | error | Formula divides by a literal `0` (including `0.0` and `(0)`) |
 | `hardcoded-in-formula` | warning | Magic numbers inside a formula (`=B2*0.9+50`) instead of auditable cells |
@@ -198,7 +198,9 @@ Corrupt workbooks (dangling shared-string index, duplicate
 cell, non-finite value, out-of-grid reference) exit `2`
 instead of reporting clean, and input is capped so an
 untrusted file cannot exhaust memory: 256 MiB file /
-decompressed workbook, 2M cells, 10k zip entries, 1,024
+decompressed workbook, 2M cells (the 2M cap also
+bounds shared strings, merged-range area and row
+elements), 10k zip entries, 1,024
 worksheets, 100k defined names, and the Excel grid itself
 (1,048,576 rows × 16,384 columns — references outside it
 exit `2`). For CSV the 2M-cell cap counts every field
@@ -220,7 +222,7 @@ the shape of each tool is what matters.
 | Install | `git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
-| Recalculation | Re-evaluates same-sheet/resolvable aggregates, `*IF` family, lookups and arithmetic against cached values; cross-sheet formulas are not recomputed (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
+| Recalculation | Re-evaluates resolvable same-sheet and cross-sheet aggregates, `*IF` family, lookups and arithmetic against cached values; cross-sheet references to missing sheets are broken-reference (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/`, GitHub Action (`action.yml`), pre-commit hook | Agent Skill for Claude/Codex, claude.ai and Claude API skill upload, Cursor skill, plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | SARIF 2.1.0, HTML report, annotated workbook, config file and fingerprint suppressions, benchmark (self-reported by that project, not independently reproduced here: 2,729 workbooks; 278/314 assessable findings rated useful (88.5%), with the caveat that its samples overlap and earlier labels guided improvements, and 80.2% reported for its 0.4.0; 77% recall on injected faults found at the faulty cell), release archives with SHA-256 | Rule selection, JSON/Markdown findings, MCP server (SARIF on roadmap) |
 
@@ -303,10 +305,11 @@ The short version first — the detail follows below:
   Google Sheets import, and password-protected (encrypted)
   workbooks are not supported — decrypt a copy first, or the
   file exits `2` as unreadable.
-- **Cross-sheet formulas are not recomputed.** A stale cached
-  value behind a cross-sheet range or an unsupported function
-  can still check clean (unresolvable references warn instead
-  of passing silently).
+- **Cross-sheet references resolve within the workbook.**
+  Aggregates and arithmetic over another sheet's cells are
+  re-evaluated; a stale cached value behind an unsupported
+  function can still check clean (unresolvable references
+  warn instead of passing silently).
 - **There is no config file and no suppression mechanism**
   (no per-cell or per-code ignore list). To live with a false
   alarm, label the row/column plainly so the checker reads it
@@ -398,18 +401,17 @@ Honest list, not fine print:
 - Re-evaluation covers aggregates, `PRODUCT`/`SUMPRODUCT`, the
   `*IF`/`*IFS` family, `IF`/`IFERROR`, common lookups
   (`VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`), `SUBTOTAL`, and plain
-  arithmetic over resolvable same-sheet references (plain
-  ranges, defined names including sheet-local ones, and Excel
-  table columns). A Total row whose own formula sums too short
-  a range is checked against the numbers above it. Cross-sheet
-  ranges and functions outside that set are checked for errors
-  and magic numbers but not recomputed, so a stale cached
-  value there can still check clean; `INDIRECT`/`OFFSET`,
+  arithmetic over resolvable references (plain ranges on
+  this or another sheet, defined names including sheet-local
+  ones, and Excel table columns). A Total row whose own
+  formula sums too short a range is checked against the
+  numbers above it. Functions outside that set are checked
+  for errors and magic numbers but not recomputed, so a
+  stale cached value there can still check clean;
+  `INDIRECT`/`OFFSET`,
   array formulas and data tables that cannot be resolved earn
   an `unresolved-reference` warning instead of a silent pass.
-  Cross-sheet aggregates are likewise not recomputed (hidden
-  rows on another sheet therefore surface only as
-  `unresolved-reference`), and a filtered `SUBTOTAL(9,…)`
+  A filtered `SUBTOTAL(9,…)`
   whose filter state cannot be told from manual hiding is
   disclosed the same way rather than guessed.
   There is no formula-pattern analysis yet (inconsistent
@@ -511,7 +513,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 301 tests (repo only;
+python3 -m unittest discover -s tests   # 319 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

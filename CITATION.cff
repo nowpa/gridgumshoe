@@ -7,4 +7,5 @@ authors:
 repository-code: "https://github.com/nowpa/gridgumshoe"
 version: 0.1.0
 date-released: 2026-12-26
+keywords: [spreadsheet, csv, xlsx, lint, data-quality, ci]
 license: MIT

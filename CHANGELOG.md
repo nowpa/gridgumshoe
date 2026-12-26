@@ -25,7 +25,27 @@ sha256sum -c gridgumshoe-v0.1.0.zip.sha256
 gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 ```
 
+On Windows (PowerShell): `Get-FileHash
+gridgumshoe-v0.1.0.zip -Algorithm SHA256` and run with
+`py -3 gridgumshoe.py ...`. A clean result is not an audit;
+read the known limitations first:
+https://github.com/nowpa/gridgumshoe#known-limitations
+
 ### Added
+
+- Freeze round 3 (2026-12-26): real Excel files with
+  docProps/thumbnail no longer flag as embedded packages;
+  cross-sheet formulas re-evaluate against the other sheet
+  (blank/count/criteria/lookup paths included); plain
+  header/footer text passes; criteria blanks read as 0,
+  SUMPRODUCT bare logicals count 0, AGGREGATE ignores
+  nested AGGREGATE; row-wise small tax/discount amounts,
+  rate+amount column pairs, KPI rows above a total and
+  per-currency subtotal segments reconcile; semicolon
+  dot-decimal CSVs, metadata/comment rows and stacked
+  rates pass; M/B, Japanese △/▲ negatives and
+  ‰/bps/ppm/pct scales parse; Markdown output escapes
+  backslash and emphasis characters. 319 tests.
 
 - Freeze round (A/B/C, 2026-12-26): repeated-subtotal and
   per-formula scans are indexed (24k-row subtotal sheet and
