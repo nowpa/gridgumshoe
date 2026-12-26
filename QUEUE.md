@@ -133,9 +133,32 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 07:22 A-line 3 new P1
+  (mainline-verified with cached-value xlsx; freeze
+  stays reset; C pending at queue time): DMAX/DMIN
+  with no numeric match error instead of 0 (correct
+  cached 0 flags); XNPV rate <= 0 computes instead of
+  #NUM! (XNPV(0,...) cached 10 passes), blank/text
+  value-date pairs are skipped and paired up instead
+  of #VALUE!, and fractional date serials are not
+  truncated to integers as Excel specifies;
+  DATEVALUE invalid days roll over instead of #VALUE!
+  (DATEVALUE("2024-02-30") cached 45352 passes;
+  1900-02-29 fictitious day must stay valid).
+  B x3: Net operating income adds real-estate/property
+  taxes instead of deducting (correct 600 flags 760,
+  wrong 760 passes); nonprofit Total revenues and
+  support unchecked and Change in net assets does not
+  deduct Total expenses (correct 250 flags 550, wrong
+  9999/1350 pass); Total finance costs/財務成本合計/
+  财务费用合计 and Total income tax expense/所得稅
+  費用合計 add interest income / deferred tax benefit
+  instead of deducting (wrong 140 passes, correct 100;
+  HK 即期稅項/遞延稅項抵免/所得稅開支總額 correct
+  100 flags 140).
 - [ ] Probe 2026-12-27 06:52 found 9 new P1 (freeze
-  stays reset; 06:22 A x3 fixed this round, 540 tests;
-  c64c909 CI/CodeQL/Scorecard green). A x3: Analysis
+  stays reset; A x3 fixed 07:22 round, 543 tests,
+  B/C remain). A x3: Analysis
   ToolPak logical scalar args coerced to 1 instead of
   #VALUE! (EDATE/WEEKNUM/MROUND/EOMONTH/WORKDAY/
   YEARFRAC basis/QUOTIENT/SERIESSUM/XNPV rate/GCD/LCM;
@@ -755,7 +778,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (540 tests at the current freeze-round
+  rounds since (543 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

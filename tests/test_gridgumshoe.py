@@ -4536,7 +4536,10 @@ class FreezeProbe20261226(unittest.TestCase):
         self.assertTrue(self.stale('COUNT("a")', 1))
         self.assertFalse(self.stale('COUNT("5",TRUE)', 2))
         self.assertFalse(self.stale('SUBTOTAL(2,"a",5)', 1))
-        self.assertFalse(self.stale('AGGREGATE(2,4,"a",5)', 1))
+        # AGGREGATE 1-13 is reference form: actual data
+        # arguments are #VALUE! (Microsoft docs), unlike
+        # COUNT/SUBTOTAL direct arguments above.
+        self.assertTrue(self.stale('AGGREGATE(2,4,"a",5)', 1))
         # Blank arithmetic coerces to 0.
         self.assertFalse(self.stale("C1+1", 1, rows))
         # & General text keeps 15 significant digits.
@@ -13262,3 +13265,93 @@ class ProbeRound20261227Night0622A(unittest.TestCase):
             self.assertIn("stale-or-wrong-total",
                           self.errors(self.formula(
                               self.ROWS, formula, 1)), formula)
+
+
+class ProbeRound20261227Night0652A(unittest.TestCase):
+    """06:52 probe A-line P1s: Analysis ToolPak logical
+    scalar args coerced to 1 instead of #VALUE!,
+    AGGREGATE functions 1-13 accepted non-reference
+    arguments, and MROUND decimal midpoints were judged
+    half-away (MROUND(6.05,0.1) is 6.0 in Excel)."""
+
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+    ROWS = ('<row r="1"><c r="A1"><v>10</v></c>'
+            '<c r="B1"><v>46027</v></c></row>'
+            '<row r="2"><c r="A2"><v>20</v></c></row>'
+            '<row r="3"><c r="A3"><v>30</v></c></row>')
+
+    def check(self, formula, good, bad):
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(self.ROWS, formula, good)), formula)
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(self.ROWS, formula, bad)), formula)
+
+    def test_toolpak_logical_scalar_args_error(self):
+        for formula, coerced in [
+                ("EDATE(TRUE,1)", 32),
+                ("EOMONTH(DATE(2026,1,5),TRUE)", 46081),
+                ("WEEKNUM(DATE(2026,1,5),TRUE)", 2),
+                ("MROUND(TRUE,1)", 1),
+                ("WORKDAY(DATE(2026,1,5),TRUE)", 46028),
+                ("YEARFRAC(DATE(2026,1,1),"
+                 "DATE(2027,1,1),TRUE)", 1),
+                ("QUOTIENT(TRUE,1)", 1),
+                ("SERIESSUM(TRUE,0,1,5)", 5),
+                ("XNPV(TRUE,A1,B1)", 50),
+                ("GCD(TRUE,5)", 5),
+                ("LCM(TRUE,5)", 5)]:
+            self.assertIn("stale-or-wrong-total", self.errors(
+                self.formula(self.ROWS, formula, coerced)),
+                formula)
+        # Exempt/native arguments still coerce logicals:
+        # DAYS360 method and .INTL weekend are logical/code
+        # arguments, CEILING is a native function.
+        for formula, good in [
+                ("DAYS360(DATE(2026,1,15),"
+                 "DATE(2026,2,15),TRUE)", 30),
+                ("WORKDAY.INTL(DATE(2026,1,5),1,TRUE)",
+                 46028),
+                ("CEILING(TRUE,1)", 1)]:
+            self.assertNotIn("stale-or-wrong-total",
+                             self.errors(self.formula(
+                                 self.ROWS, formula, good)),
+                             formula)
+        # Logicals inside a range are ignored, not errors.
+        rows = ('<row r="1"><c r="A1" t="b"><v>1</v></c>'
+                '</row><row r="2"><c r="A2"><v>6</v></c>'
+                '</row>')
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "GCD(A1:A2)", 6)))
+
+    def test_aggregate_reference_form_needs_references(self):
+        for formula, coerced in [
+                ("AGGREGATE(9,4,1,2)", 3),
+                ("AGGREGATE(3,4,1)", 1),
+                ("AGGREGATE(1,4,10,20)", 15)]:
+            self.assertIn("stale-or-wrong-total", self.errors(
+                self.formula(self.ROWS, formula, coerced)),
+                formula)
+        self.check("AGGREGATE(9,4,A1:A3)", 60, 61)
+        self.check("AGGREGATE(9,4,INDEX(A1:A3,2))", 20, 21)
+        # Array form (14-19) may take values.
+        self.check("AGGREGATE(14,4,10,1)", 10, 11)
+
+    def test_mround_decimal_midpoint_unresolved(self):
+        # Neither side is flagged: Excel gives 6.0 for
+        # 6.05/0.1 but 0.15 for 0.145/0.01, so a decimal
+        # midpoint is disclosed unresolved, not judged.
+        for formula, cached in [
+                ("MROUND(6.05,0.1)", 6.0),
+                ("MROUND(6.05,0.1)", 6.1),
+                ("MROUND(0.145,0.01)", 0.15)]:
+            self.assertNotIn("stale-or-wrong-total",
+                             self.errors(self.formula(
+                                 self.ROWS, formula, cached)),
+                             formula)
+        # Exact midpoints still judge half away from zero.
+        self.check("MROUND(2.5,1)", 3, 2)
+        self.check("MROUND(-2.5,-1)", -3, -2)
+        self.check("MROUND(7,2)", 8, 6)

@@ -10121,6 +10121,18 @@ class _Evaluator:
             raise _KnownError("text in arithmetic")
         raise _Unknown("not a number")
 
+    def number_no_logical(self, value):
+        # Analysis ToolPak scalar arguments reject logicals
+        # (#VALUE!) instead of coercing TRUE to 1 the way
+        # native functions do: EDATE(TRUE,1), GCD(TRUE,5),
+        # MROUND(TRUE,1) are all errors in Excel. Logicals
+        # inside a range argument are still ignored there.
+        scalar = self.scalar(value)
+        if isinstance(scalar, bool):
+            raise _KnownError(
+                "logical in Analysis ToolPak argument")
+        return self.number(scalar)
+
     def boolean(self, value):
         value = self.scalar(value)
         if value is None:
@@ -11913,6 +11925,15 @@ class _Evaluator:
                      18: "PERCENTILE.EXC", 19: "QUARTILE.EXC"}
             if code not in names or not 0 <= option <= 7:
                 raise _Unknown("AGGREGATE code/option")
+            if code <= 13:
+                # Reference form: functions 1-13 take
+                # references only; AGGREGATE(9,4,1,2) is
+                # #VALUE! in Excel, not 3. The array form
+                # (14-19) may take values.
+                for arg in args[2:]:
+                    if not isinstance(self.eval(arg), _Range):
+                        raise _KnownError(
+                            "AGGREGATE non-reference argument")
             if names[code] == "COUNTA":
                 count = 0
                 for arg in args[2:]:
@@ -12432,7 +12453,8 @@ class _Evaluator:
         if fn == "XNPV":
             if len(args) != 3:
                 raise _KnownError("XNPV arity")
-            rate = num(0)
+            rate = self.number_no_logical(
+                self.eval(args[0]))
             if rate <= -1:
                 raise _KnownError("XNPV rate domain")
             values = self.aggregate_numbers(
@@ -12541,6 +12563,9 @@ class _Evaluator:
     def _math_fn(self, fn, args):
         def num(i):
             return self.number(self.eval(args[i]))
+        def num_strict(i):
+            return self.number_no_logical(
+                self.eval(args[i]))
         def arity(lo, hi=None):
             if not lo <= len(args) <= (hi or lo):
                 raise _Unknown(f"{fn} arity")
@@ -12563,10 +12588,10 @@ class _Evaluator:
                 return math.log(x, base)
             if fn == "QUOTIENT":
                 arity(2)
-                if num(1) == 0:
+                if num_strict(1) == 0:
                     raise _KnownError("QUOTIENT by zero")
                 return float(int(float(
-                    f"{num(0) / num(1):.15g}")))
+                    f"{num_strict(0) / num_strict(1):.15g}")))
             if fn == "SUMSQ":
                 total = 0.0
                 for a in args:
@@ -12604,14 +12629,15 @@ class _Evaluator:
                 return float(result)
             if fn == "SERIESSUM":
                 arity(4)
-                x, n0, m = num(0), num(1), num(2)
+                x, n0, m = (num_strict(0), num_strict(1),
+                            num_strict(2))
                 coeffs = self.eval(args[3])
                 if isinstance(coeffs, _Range):
                     cs_ = [self.cell_number(c) for c in
                            self.range_cells(coeffs.bounds,
                                             sheet=coeffs.sheet)]
                 else:
-                    cs_ = [self.number(coeffs)]
+                    cs_ = [self.number_no_logical(coeffs)]
                 return sum((c or 0.0) * x ** (n0 + i * m)
                            for i, c in enumerate(cs_))
             if fn in ("COMBIN", "COMBINA", "PERMUT",
@@ -12631,7 +12657,7 @@ class _Evaluator:
                                 is not None]
                         else:
                             vals.append(int(float(
-                                f"{self.number(v):.15g}")))
+                                f"{self.number_no_logical(v):.15g}")))
                     if any(v < 0 for v in vals):
                         raise _KnownError(f"{fn} domain")
                     if fn == "GCD":
@@ -13143,8 +13169,9 @@ class _Evaluator:
             max_serial = 2957003 if self.sheet.date1904 \
                 else 2958465
 
-            def serial_of(value):
-                raw = self.number(value)
+            def serial_of(value, strict=False):
+                raw = self.number_no_logical(value) \
+                    if strict else self.number(value)
                 if raw < 0:
                     # YEAR(-0.5) is #NUM!: truncating first
                     # would silently read serial 0.
@@ -13303,8 +13330,9 @@ class _Evaluator:
                 return float((y2 - y1) * 360
                              + (m2 - m1) * 30 + (d2 - d1))
             if fn == "WEEKNUM":
-                serial = serial_of(self.eval(args[0]))
-                return_type = int(self.number(
+                serial = serial_of(self.eval(args[0]),
+                                   strict=True)
+                return_type = int(self.number_no_logical(
                     self.eval(args[1]))) if len(args) > 1 else 1
                 year, month, day = ymd(serial)
                 if return_type == 21:
@@ -13331,7 +13359,8 @@ class _Evaluator:
             if fn == "YEARFRAC":
                 start = serial_of(self.eval(args[0]))
                 end = serial_of(self.eval(args[1]))
-                basis = int(self.number(self.eval(args[2]))) \
+                basis = int(self.number_no_logical(
+                    self.eval(args[2]))) \
                     if len(args) > 2 else 0
                 if basis not in (0, 1, 2, 3, 4):
                     raise _KnownError("YEARFRAC basis")
@@ -13396,8 +13425,10 @@ class _Evaluator:
                     return float((iso - start_day) % 7 + 1)
                 raise _KnownError("WEEKDAY return_type")
             if fn in ("EDATE", "EOMONTH"):
-                serial = serial_of(self.eval(args[0]))
-                months = int(self.number(self.eval(args[1])))
+                serial = serial_of(self.eval(args[0]),
+                                   strict=True)
+                months = int(self.number_no_logical(
+                    self.eval(args[1])))
                 year, month, day = ymd(serial)
                 total = year * 12 + (month - 1) + months
                 year, month = divmod(total, 12)
@@ -13406,7 +13437,8 @@ class _Evaluator:
                     if fn == "EOMONTH" else min(
                         day, month_last(year, month))
                 return serial_ymd(year, month, day)
-            start_serial = serial_of(self.eval(args[0]))
+            start_serial = serial_of(
+                self.eval(args[0]), strict=(fn == "WORKDAY"))
 
             def holiday_serials(index):
                 if len(args) <= index:
@@ -13469,7 +13501,10 @@ class _Evaluator:
                 return table[code]
 
             if fn in ("WORKDAY", "WORKDAY.INTL"):
-                days = int(self.number(self.eval(args[1])))
+                days = int(self.number_no_logical(
+                    self.eval(args[1]))) \
+                    if fn == "WORKDAY" else int(
+                        self.number(self.eval(args[1])))
                 if abs(days) > 36500:
                     raise _Unknown("WORKDAY offset too large")
                 hol = holiday_serials(
@@ -13569,9 +13604,16 @@ class _Evaluator:
                   "CEILING.MATH", "FLOOR.MATH",
                   "CEILING.PRECISE", "FLOOR.PRECISE",
                   "ISO.CEILING"):
-            x = self.number(self.eval(args[0]))
-            sig = self.number(self.eval(args[1])) \
-                if len(args) > 1 else 1.0
+            if fn == "MROUND":
+                x = self.number_no_logical(
+                    self.eval(args[0]))
+                sig = self.number_no_logical(
+                    self.eval(args[1])) \
+                    if len(args) > 1 else 1.0
+            else:
+                x = self.number(self.eval(args[0]))
+                sig = self.number(self.eval(args[1])) \
+                    if len(args) > 1 else 1.0
             if sig == 0:
                 if fn == "FLOOR":
                     raise _KnownError("FLOOR significance zero")
@@ -13586,6 +13628,20 @@ class _Evaluator:
             step = abs(sig)
             quotient = float(f"{x / step:.15g}")
             if fn == "MROUND":
+                # Decimal midpoints are not reliably
+                # half-away in Excel: MROUND(6.05,0.1) is
+                # 6.0 while MROUND(0.145,0.01) is 0.15, and
+                # neither binary nor decimal arithmetic
+                # reproduces both. When the 15-digit snap
+                # creates a midpoint the raw quotient does
+                # not exactly have, disclose unresolved
+                # instead of flagging either side. Exact
+                # midpoints (MROUND(2.5,1)=3) still judge.
+                _raw_q = x / step
+                if abs(abs(quotient) % 1 - 0.5) < 1e-12 \
+                        and _raw_q != quotient:
+                    raise _Unknown(
+                        "MROUND decimal midpoint")
                 # Half away from zero.
                 rounded = math.floor(abs(quotient) + 0.5)
                 if quotient < 0:

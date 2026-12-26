@@ -11,6 +11,20 @@
 
 ### Fixed
 
+- Formula semantics (543 tests): Analysis ToolPak
+  scalar arguments reject logicals instead of coercing
+  TRUE to 1 (`EDATE`/`EOMONTH`/`WEEKNUM`/`MROUND`/
+  `WORKDAY`/`YEARFRAC` basis/`QUOTIENT`/`SERIESSUM`/
+  `XNPV` rate/`GCD`/`LCM` are #VALUE!; `.INTL` weekend,
+  `DAYS360` method and native `CEILING` still coerce,
+  logicals inside ranges are still ignored);
+  `AGGREGATE` functions 1-13 require references
+  (`AGGREGATE(9,4,1,2)` is #VALUE!, the 14-19 array
+  form may still take values); `MROUND` decimal
+  midpoints are disclosed unresolved instead of judged
+  half-away (`MROUND(6.05,0.1)` is 6.0 in Excel while
+  `MROUND(0.145,0.01)` is 0.15; exact midpoints like
+  `MROUND(2.5,1)=3` still judge).
 - Formula semantics (540 tests): `IPMT`/`PPMT` truncate
   the period (1.9 is period 1, 12.9 of 12 is period 12);
   `TEXT` scientific formats honour exponent digits, sign
