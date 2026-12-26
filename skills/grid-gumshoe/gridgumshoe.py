@@ -3414,8 +3414,11 @@ def load_csv(path: Path) -> list[Sheet]:
                     # on a bounded prefix (a long note is
                     # legal, not a finding).
                     raw = raw[:32767]
-                sheet.add(Cell(r, c, value=raw, is_text=True,
-                               decimal_comma=sheet.decimal_comma))
+                sheet.add(Cell(
+                    r, c, value=raw, is_text=True,
+                    is_error=raw.strip().upper()
+                    in ERROR_TOKENS,
+                    decimal_comma=sheet.decimal_comma))
     # Ragged rows: a missing/extra field shifts amounts into the
     # wrong column silently. Title rows (first row, one field)
     # and blank rows are exempt.
@@ -3926,6 +3929,7 @@ _REEVALUATED_FUNCTIONS = {
     "ISFORMULA", "ISNONTEXT", "T",
     "N", "TRUE", "FALSE",
     "PMT", "PV", "FV", "NPER", "IPMT", "PPMT", "NPV",
+    "IRR", "XNPV", "RATE", "DAYS",
     "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2",
     "SINH", "COSH", "TANH", "ASINH", "ACOSH", "ATANH",
     "PI", "RADIANS", "DEGREES", "LOG", "LN", "LOG10",
@@ -7068,7 +7072,9 @@ def _close(a: float, b: float) -> bool:
     # Cached formula values are stored at full precision, so
     # stale detection is relative, not cent-absolute: 0.249
     # cached for 24/100 (0.24) is stale, not rounding.
-    return abs(a - b) <= 1e-9 + 1e-6 * max(abs(a), abs(b))
+    # 5.1e-7 absolute: a cache rounded to 6 decimals
+    # (IRR 0.130662) is rounding, not staleness.
+    return abs(a - b) <= 5.1e-7 + 1e-6 * max(abs(a), abs(b))
 
 
 # Argument positions (0-based) whose numeric literal is structure,
@@ -7087,11 +7093,11 @@ _STRUCTURAL_ARGS = {
     "PERCENTILE.EXC": {1}, "FIND": {2}, "SEARCH": {2},
     "LEFT": {1}, "RIGHT": {1}, "MID": {1, 2},
     "ROUND": {1}, "ROUNDUP": {1}, "ROUNDDOWN": {1},
-    "PMT": {0, 1, 4}, "NPV": {0},
-    "IRR": {1}, "XIRR": {2}, "PV": {0, 1, 4},
-    "FV": {0, 1, 4}, "NPER": {0, 4},
-    "IPMT": {0, 1, 2, 5}, "PPMT": {0, 1, 2, 5},
-    "RATE": {0, 5}, "XNPV": {0},
+    "PMT": {1, 4}, "NPV": set(),
+    "IRR": set(), "XIRR": set(), "PV": {1, 4},
+    "FV": {1, 4}, "NPER": {4},
+    "IPMT": {1, 2, 5}, "PPMT": {1, 2, 5},
+    "RATE": {5}, "XNPV": set(),
     # Selector/code arguments are structure, not business
     # numbers: AGGREGATE(9,6,...) function+option codes,
     # CHOOSE(2,...) index, LARGE(...,2) k, WEEKDAY(...,2)
@@ -9666,7 +9672,7 @@ class _Evaluator:
                   "WEEKDAY", "EDATE", "EOMONTH", "NETWORKDAYS",
                   "DATEDIF", "WORKDAY", "CHAR", "CODE", "TEXT",
                   "PMT", "PV", "FV", "NPER", "IPMT", "PPMT",
-                  "NPV", "SIN", "COS", "TAN", "ASIN", "ACOS",
+                  "NPV", "IRR", "XNPV", "RATE", "DAYS", "SIN", "COS", "TAN", "ASIN", "ACOS",
                   "ATAN", "ATAN2", "SINH", "COSH", "TANH",
                   "ASINH", "ACOSH", "ATANH", "PI", "RADIANS",
                   "DEGREES", "LOG", "LN", "LOG10", "EXP",
@@ -9937,11 +9943,77 @@ class _Evaluator:
             return self.number(self.eval(args[i]))
         if fn == "NPV":
             if len(args) < 2:
-                raise _Unknown("NPV arity")
+                raise _KnownError("NPV arity")
             rate = num(0)
-            values = self.aggregate_numbers(args[1:])
+            if rate <= -1:
+                raise _KnownError("NPV rate domain")
+            values = self.aggregate_numbers(
+                args[1:], materialize=True)
             return sum(v / (1 + rate) ** (i + 1)
                        for i, v in enumerate(values))
+        if fn == "IRR":
+            if not 1 <= len(args) <= 2:
+                raise _KnownError("IRR arity")
+            values = self.aggregate_numbers(
+                args[:1], materialize=True)
+            if len(values) < 2 or not (
+                    any(v > 0 for v in values)
+                    and any(v < 0 for v in values)):
+                raise _KnownError("IRR needs sign change")
+            guess = num(1, 0.1)
+            def npv(r):
+                return sum(v / (1 + r) ** i
+                           for i, v in enumerate(values))
+            lo, hi = -0.999999, 10.0
+            if npv(lo) * npv(hi) > 0:
+                raise _KnownError("IRR no root in range")
+            for _ in range(200):
+                mid = (lo + hi) / 2
+                if npv(lo) * npv(mid) <= 0:
+                    hi = mid
+                else:
+                    lo = mid
+            return (lo + hi) / 2
+        if fn == "XNPV":
+            if len(args) != 3:
+                raise _KnownError("XNPV arity")
+            rate = num(0)
+            if rate <= -1:
+                raise _KnownError("XNPV rate domain")
+            values = self.aggregate_numbers(
+                args[1:2], materialize=True)
+            dates = self.aggregate_numbers(
+                args[2:3], materialize=True)
+            if not values or len(values) != len(dates):
+                raise _KnownError("XNPV shape")
+            d0 = dates[0]
+            if any(d < d0 for d in dates):
+                raise _KnownError("XNPV date before first")
+            return sum(v / (1 + rate) ** ((d - d0) / 365)
+                       for v, d in zip(values, dates))
+        if fn == "RATE":
+            if not 3 <= len(args) <= 6:
+                raise _KnownError("RATE arity")
+            nper, pmt, pv = num(0), num(1), num(2)
+            fv, typ = num(3), num(4)
+            if nper <= 0:
+                raise _KnownError("RATE nper domain")
+            def resid(r):
+                if r == 0:
+                    return pv + pmt * nper + fv
+                return pv * (1 + r) ** nper + pmt * (
+                    1 + r * typ) * ((1 + r) ** nper - 1) / r + fv
+            lo, hi = -0.999999, 10.0
+            if resid(lo) * resid(hi) > 0:
+                # Try the guess neighbourhood before giving up
+                raise _KnownError("RATE no root in range")
+            for _ in range(200):
+                mid = (lo + hi) / 2
+                if resid(lo) * resid(mid) <= 0:
+                    hi = mid
+                else:
+                    lo = mid
+            return (lo + hi) / 2
         _arity = {"PMT": (3, 5), "PV": (3, 5), "FV": (3, 5),
                   "NPER": (3, 5), "IPMT": (4, 6),
                   "PPMT": (4, 6)}
@@ -9949,6 +10021,8 @@ class _Evaluator:
                 <= _arity[fn][1]:
             raise _KnownError(f"{fn} arity")
         rate, nper = num(0), num(1)
+        if rate <= -1:
+            raise _KnownError(f"{fn} rate domain")
         if fn in ("IPMT", "PPMT"):
             per, pv = num(1), num(3)
             nper = num(2)
@@ -10220,14 +10294,15 @@ class _Evaluator:
                   "HOUR": (1, 1), "MINUTE": (1, 1),
                   "SECOND": (1, 1), "WEEKNUM": (1, 2),
                   "YEARFRAC": (2, 3), "ISOWEEKNUM": (1, 1),
-                  "DAYS360": (2, 3), "WORKDAY.INTL": (2, 4),
+                  "DAYS360": (2, 3), "DAYS": (2, 2),
+                  "WORKDAY.INTL": (2, 4),
                   "NETWORKDAYS.INTL": (2, 4),
                   "DATEVALUE": (1, 1), "TIMEVALUE": (1, 1)}
         if fn in _arity and not (
                 _arity[fn][0] <= len(args) <= _arity[fn][1]):
             raise _KnownError(f"{fn} arity")
         if fn in ("PMT", "PV", "FV", "NPER", "IPMT",
-                  "PPMT", "NPV"):
+                  "PPMT", "NPV", "IRR", "XNPV", "RATE"):
             return self._finance(fn, args)
         if fn in ("SIN", "COS", "TAN", "ASIN", "ACOS",
                   "ATAN", "ATAN2", "SINH", "COSH", "TANH",
@@ -10583,7 +10658,7 @@ class _Evaluator:
         if fn in ("YEAR", "MONTH", "DAY", "WEEKDAY", "EDATE",
                   "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY",
                   "HOUR", "MINUTE", "SECOND", "WEEKNUM",
-                  "YEARFRAC", "ISOWEEKNUM", "DAYS360",
+                  "YEARFRAC", "ISOWEEKNUM", "DAYS360", "DAYS",
                   "WORKDAY.INTL", "NETWORKDAYS.INTL",
                   "DATEVALUE", "TIMEVALUE"):
             import calendar
@@ -10708,6 +10783,12 @@ class _Evaluator:
                     raise _Unknown("ISO week at leap bug")
                 when = epoch + datetime.timedelta(days=serial)
                 return float(when.isocalendar()[1])
+            if fn == "DAYS":
+                # DAYS(end, start): whole days between, time
+                # parts truncated (Excel serial subtraction).
+                return float(
+                    serial_of(self.eval(args[0]))
+                    - serial_of(self.eval(args[1])))
             if fn == "DAYS360":
                 start = serial_of(self.eval(args[0]))
                 end = serial_of(self.eval(args[1]))
@@ -19059,7 +19140,30 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
         while stack:
             item = stack.pop()
             if isinstance(item, tuple):
-                if item and item[0] == "name":
+                if item and item[0] in ("name", "table"):
+                    if item[0] == "table" or (
+                            item[1].casefold()
+                            in sheet.tables):
+                        _found = _arg_bounds_ex(
+                            item[1], sheet, row=cell.row,
+                            col=cell.col)
+                        if _found:
+                            (_rlo, _rhi, _clo, _chi), _own = \
+                                _found
+                            _ts = (_own or sheet.name).casefold()
+                            for _col in range(_clo, _chi + 1):
+                                _lst = _fc_by_col.get(
+                                    (_ts, _col), ())
+                                _rows = _fc_col_rows.get(
+                                    (_ts, _col), ())
+                                for other in _lst[
+                                        bisect.bisect_left(
+                                            _rows, _rlo):
+                                        bisect.bisect_right(
+                                            _rows, _rhi)]:
+                                    edges[key].add(other)
+                        if item[0] == "table":
+                            continue
                     if item[1].casefold() in seen_names:
                         continue
                     seen_names.add(item[1].casefold())

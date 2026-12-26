@@ -8892,7 +8892,7 @@ class FreezeRound20261226Batch2(unittest.TestCase):
         text = f"a\n{big}\n=A2&A2\n=A3&A3\n=A4&A4\n=A5&A5\n=A6&A6\n=A7&A7\n"
         f = self.run_csv(text)
         self.assertIn("formula-error", {x.code for x in f})
-        f = self.run_csv('a,b\n1,"=IRR(A2:A2)"\n2,"=SORT(A2:A3)"\n')
+        f = self.run_csv('a,b\n1,"=XIRR(A2:A2,B2:B2)"\n2,"=SORT(A2:A3)"\n')
         msgs = [x.message for x in f
                 if x.code == "unresolved-reference"]
         self.assertTrue(any("more cell" in m for m in msgs),
@@ -9340,6 +9340,59 @@ class FreezeRound20261226Kpi(unittest.TestCase):
         self.assertEqual(book(horiz(35)), [])
         self.assertIn("total-mismatch",
                       {x.code for x in book(horiz(999))})
+
+class FreezeRound20261226FinanceCycle(unittest.TestCase):
+    """Structured-reference cycles, NPV vertical ranges,
+    IRR/XNPV/RATE/DAYS re-evaluation, CSV error propagation."""
+    run_csv = CsvChecks.run_csv
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+
+    def test_npv_vertical_and_finance(self):
+        rows = ('<row r="1"><c r="A1"><v>-1000</v></c>'
+                '<c r="C1"><v>45658</v></c>'
+                '<c r="D1"><v>-1000</v></c></row>'
+                '<row r="2"><c r="A2"><v>600</v></c>'
+                '<c r="C2"><v>46023</v></c>'
+                '<c r="D2"><v>1100</v></c></row>'
+                '<row r="3"><c r="A3"><v>600</v></c></row>'
+                '<row r="4"><c r="A4"><v>100</v></c></row>'
+                '<row r="5"><c r="A5"><v>100</v></c></row>')
+        for formula, good in [
+                ("NPV(0.1,A4:A5)", 173.553719),
+                ("NPV(0.1,A4:A5)", 0),
+                ("IRR(A1:A3)", 0.130662),
+                ("XNPV(0.1,D1:D2,C1:C2)", 0),
+                ("RATE(2,-100,173.553719)", 0.1),
+                ("DAYS(DATE(2026,1,31),DATE(2026,1,1))", 30),
+                ("DAYS(DATE(2026,1,1),DATE(2026,1,31))", -30)]:
+            bad = 999 if good != 0 else 999
+            if formula.startswith("NPV") and good == 0:
+                self.assertTrue(self.errors(
+                    self.formula(rows, formula, 0)), formula)
+                continue
+            self.assertEqual(set(), self.errors(
+                self.formula(rows, formula, good)), formula)
+            self.assertTrue(self.errors(
+                self.formula(rows, formula, bad)), formula)
+        for formula in ("NPV(0.1)", "IRR()", "XNPV(0.1,A4)",
+                        "RATE(2,-100)", "NPV(-1,100)",
+                        "PV(-1,2,-100)"):
+            self.assertTrue(self.errors(
+                self.formula(rows, formula, 999)), formula)
+
+    def test_csv_error_propagation(self):
+        f = self.run_csv(
+            'item,amt,down,guarded\n'
+            'x,#DIV/0!,=SUM(B2:B3),"=IFERROR(SUM(B2:B3),7)"\n'
+            'y,5,,\n')
+        codes = {(x.code, x.cell) for x in f}
+        self.assertIn(("formula-error", "B2"), codes)
+        self.assertIn(("formula-error", "C2"), codes)
+        self.assertNotIn("D2", {x.cell for x in f
+                                if x.severity == "error"})
 
 
 if __name__ == "__main__":

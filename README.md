@@ -445,7 +445,7 @@ Honest list, not fine print:
   `MEDIAN`/`MODE`/`STDEV`/`VAR`/`LARGE`/`SMALL`/
   `PERCENTILE`/`QUARTILE` (recomputed, including via
   `SUBTOTAL`/`AGGREGATE` statistic codes), and iterative
-  finance (`IRR`/`XIRR`/`XNPV`/`RATE`) — are not recomputed; they earn an
+  finance (`XIRR`/`EFFECT`) — are not recomputed; they earn an
   `unresolved-reference` warning rather than a silent pass,
   in CSV files too.
   `INDIRECT`/`OFFSET`,
@@ -553,7 +553,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 387 tests (repo only;
+python3 -m unittest discover -s tests   # 389 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 
