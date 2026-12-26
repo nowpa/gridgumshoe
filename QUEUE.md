@@ -114,6 +114,27 @@ the billing-blocked private CI decision (nowpa).
   淨資產/資產淨值, 總收益/總開支/營業收入總計 — Net
   assets and 股東應佔溢利 need liability/NCI deduction
   semantics, not just the label).
+- [ ] Probe 2026-12-26 23:22 A-line: no new P0/P1
+  (3,722-case fuzz vs LibreOffice oracle clean apart from
+  known Excel/LO differences). P2 coverage gaps, correct
+  caches only warn unresolved-reference: array constants
+  {0.5;0.5} not parsed (SUMPRODUCT/VLOOKUP); scalar
+  functions not recomputed (COUNTBLANK, ROW, COLUMN,
+  ROWS, EXACT, REPT, TEXTBEFORE, RANK, DATEDIF "YD");
+  RATE(360,-1000,200000) unresolved (bracket overflow
+  at r=10 swallowed as unknown).
+- [ ] Probe 2026-12-26 23:22 C-line found 2 new P1 + 1
+  P2 (freeze stays reset): C1 defined-names quadratic —
+  10,000 unused defined names + 100 refs (28KB) exceeds
+  the 55s budget without exit 2 (unused-name loop
+  rebuilds the casefold name set per name, no deadline
+  checkpoint; _formula_rot_parts same pattern); C2
+  nested SUMPRODUCT array grids have no cumulative
+  cell-op budget (20 nested 200k-row comparisons 44.6s
+  exit 1, 40 nested 59.6s exit 2 — budget overshoot,
+  no deadline check inside grid loops); P2 findings
+  output uncapped (600k error rows -> 52MB report;
+  aggregate by code, list first N).
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
       cannot pin), then verify via GraphQL; do not push
