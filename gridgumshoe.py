@@ -18,6 +18,7 @@ import csv
 import io
 import json
 import math
+import os
 from functools import lru_cache
 import re
 import signal
@@ -418,13 +419,13 @@ _ID_HEADER = re.compile(
     r"isbn|issn|account|employee|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
     r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
-    r"(?:order|member|card|invoice|passport|license|tax|vat|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
-    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|"
+    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|bill\s+of\s+lading\s+no|"
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
     r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
@@ -1723,7 +1724,16 @@ def _metric_kind(text):
             r"(?:line\s+loss|線損|线损).{0,4}%|"
             r"(?<![a-z])pe(?![a-z])|"
             r"(?<![a-z])fpy(?![a-z])|first[- ]pass|"
-            r"overall\s+equipment\s+effectiveness", t):
+            r"overall\s+equipment\s+effectiveness|"
+            r"(?<![a-z])otd(?![a-z])(?!\s*(?:orders?|count|"
+            r"deliveries))|on[- ]time\s+(?:delivery|in[- ]full)"
+            r"(?!\s*(?:orders?|count|volume))|"
+            r"(?:準時|准时|準點|准点)(?:足量)?交付"
+            r"(?!量|訂單數|订单数|數|数|金額|金额)|"
+            r"unit\s+(?:freight|shipping)\s+cost|"
+            r"單位(?:運輸|运输|配送)?(?:運費|运费|成本)|"
+            r"单位(?:运输|配送)?(?:运费|成本)|"
+            r"每(?!月|年|日|天|週|周|季).{0,4}(?:運費|运费)", t):
         return "bounded"
     if re.search(
             r"length\s+of\s+stay|hospital\s+stay|"
@@ -19489,6 +19499,29 @@ def render_markdown(path: Path, sheets: list[Sheet],
     return "\n".join(lines) + "\n"
 
 
+def _emit(text: str) -> bool:
+    """Write report to stdout; False on write failure
+    (ENOSPC, closed pipe) so callers exit 2, never 1."""
+    try:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+        return True
+    except OSError:
+        try:
+            print("gridgumshoe: cannot write report to "
+                  "stdout", file=sys.stderr)
+        except OSError:
+            pass
+        try:
+            # Keep the interpreter shutdown flush from
+            # turning exit 2 into 120 on a full device.
+            _fd = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(_fd, sys.stdout.fileno())
+        except (OSError, ValueError):
+            pass
+        return False
+
+
 def _fail(path: Path, fmt: str, message: str) -> int:
     global _DEADLINE
     _DEADLINE = None
@@ -19496,14 +19529,17 @@ def _fail(path: Path, fmt: str, message: str) -> int:
     # an empty stream; humans still get the message on stderr.
     message = _sanitize_terminal(message)
     if fmt == "json":
-        print(json.dumps(
+        _emit(json.dumps(
             {"schema_version": 1,
              "file": _sanitize_terminal(path),
              "error": message, "findings": [],
              "summary": {"sheets": 0, "cells": 0, "errors": 0,
                          "warnings": 0}},
-            indent=2, ensure_ascii=False))
-    print(f"gridgumshoe: {message}", file=sys.stderr)
+            indent=2, ensure_ascii=False) + "\n")
+    try:
+        print(f"gridgumshoe: {message}", file=sys.stderr)
+    except OSError:
+        pass
     return 2
 
 
@@ -19542,13 +19578,17 @@ def main(argv: list[str] | None = None) -> int:
                     fmt = arg.split("=", 1)[1]
             message = _sanitize_terminal(message)
             if fmt is not None and fmt.casefold() == "json":
-                print(json.dumps(
+                _emit(json.dumps(
                     {"schema_version": 1, "file": None,
                      "error": message, "findings": [],
                      "summary": {"sheets": 0, "cells": 0,
                                  "errors": 0, "warnings": 0}},
-                    indent=2, ensure_ascii=False))
-            print(f"gridgumshoe: {message}", file=sys.stderr)
+                    indent=2, ensure_ascii=False) + "\n")
+            try:
+                print(f"gridgumshoe: {message}",
+                      file=sys.stderr)
+            except OSError:
+                pass
             raise SystemExit(2)
 
     parser = _Parser(
@@ -19568,16 +19608,27 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "file", type=Path,
         help="the .csv, .xlsx or .xlsm file to check")
-    parser.add_argument("--format", choices=("markdown", "json"),
+    parser.add_argument("--format", type=str.casefold,
+                        choices=("markdown", "json"),
                         default="markdown",
                         help="report format (default: markdown; "
                              "json carries schema_version 1)")
-    parser.add_argument("--fail-on", choices=("error", "warning", "never"),
+    parser.add_argument("--fail-on", type=str.casefold,
+                        choices=("error", "warning", "never"),
                         default="warning",
-                        help="lowest severity that makes the exit code 1")
+                        help="lowest severity that makes the "
+                             "exit code 1 (default: warning)")
     parser.add_argument("--version", action="version",
                         version=f"gridgumshoe {__version__}")
-    args = parser.parse_args(effective_argv)
+    if effective_argv in (["--help"], ["-h"]):
+        return 0 if _emit(parser.format_help()) else 2
+    if effective_argv == ["--version"]:
+        return 0 if _emit(
+            f"gridgumshoe {__version__}\n") else 2
+    try:
+        args = parser.parse_args(effective_argv)
+    except OSError:
+        return 2  # --help/--version write failed
 
     if args.file.is_dir():
         return _fail(args.file, args.format,
@@ -19615,7 +19666,7 @@ def main(argv: list[str] | None = None) -> int:
                      f"cannot check {args.file}: {exc}")
     _DEADLINE = None
     if args.format == "json":
-        print(json.dumps(
+        _ok = _emit(json.dumps(
             {"schema_version": 1,
              "file": _sanitize_terminal(args.file),
              "error": None,
@@ -19627,9 +19678,11 @@ def main(argv: list[str] | None = None) -> int:
                                if f.severity == "error"),
                  "warnings": sum(1 for f in findings
                                  if f.severity == "warning")}},
-            indent=2, ensure_ascii=False))
+            indent=2, ensure_ascii=False) + "\n")
     else:
-        print(render_markdown(args.file, sheets, findings), end="")
+        _ok = _emit(render_markdown(args.file, sheets, findings))
+    if not _ok:
+        return 2
 
     if args.fail_on == "never":
         return 0

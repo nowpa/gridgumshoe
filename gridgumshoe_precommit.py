@@ -72,21 +72,35 @@ def _prescan_format(args):
 
 
 def _error(fmt, message):
-    print(f"gridgumshoe: {message}", file=sys.stderr)
+    try:
+        print(f"gridgumshoe: {message}", file=sys.stderr)
+    except OSError:
+        pass
     if fmt == "json":
-        print(json.dumps({
+        gridgumshoe._emit(json.dumps({
             "schema_version": 1,
             "file": None,
             "error": message,
             "findings": [],
             "summary": {"sheets": 0, "cells": 0,
                         "errors": 0, "warnings": 0},
-        }, indent=2))
+        }, indent=2) + "\n")
     return 2
 
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    if args in (["--help"], ["-h"]):
+        return 0 if gridgumshoe._emit(
+            "usage: gridgumshoe_precommit.py "
+            "[--format markdown|json] "
+            "[--fail-on error|warning|never] FILE...\n"
+            "Runs the checker once per file; exit 2 wins "
+            "over 1 over 0. --format json takes one file.\n"
+        ) else 2
+    if args == ["--version"]:
+        return 0 if gridgumshoe._emit(
+            f"gridgumshoe {gridgumshoe.__version__}\n") else 2
     _fmt = _prescan_format(args)
     options: list[str] = []
     files: list[str] = []

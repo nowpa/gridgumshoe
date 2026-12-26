@@ -295,7 +295,9 @@ jobs:
               _r = _run(*_spelling, "examples/clean.csv",
                         "examples/messy.csv")
               assert _r.returncode == 2, (_spelling, _r.stdout)
-              assert _r.stdout == "", _r.stdout
+              _err = _json.loads(_r.stdout)
+              assert _err["schema_version"] == 1
+              assert _err["error"]
           assert _run("examples/nope.csv").returncode == 2
           _one = _run("--format", "JSON",
                       "examples/messy.csv")
