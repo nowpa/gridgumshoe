@@ -1067,8 +1067,12 @@ def _metric_kind(text):
     if not text:
         return None
     t = text.casefold()
+    if re.search(r"power\s+factor|功率因數|功率因素", t):
+        return "bounded"
     if "功率" in t:
         return None  # power is not a rate despite 率
+    if re.search(r"(?<![a-z])var(?![a-z])|風險值|风险值", t):
+        return "var"  # diversified VaR: 0..sum
     if re.search(r"(?<![a-z])db(?![a-z])|分貝|分贝", t):
         return "db"
     if re.search(
@@ -1128,10 +1132,10 @@ def _metric_kind(text):
         r"current\s+ratio|price\s+index|流動比率|價格指數|"
         r"流失|成長|增長|評級|"
         r"(?<![a-z])(?:ratio|multiple|index|coefficient|aqi|gini|bmi|eps)(?![a-z])|"
-        r"倍數|指數|係數|每股盈餘|每小時|人均|日均|月均|"
+        r"倍數|指數|係數|每股盈餘|"
         r"(?:負債權益|師生|流動|速動|利息保障)比|"
         r"保障倍數|相關係數|"
-        r"(?<![a-z])(?:mean|rms|iqr|quartile|decile|ph|latency|mtbf|mttr)(?![a-z])|"
+        r"(?<![a-z])(?:mean|rms|iqr|quartile|decile|ph|latency|mtbf|mttr|beta)(?![a-z])|"
         r"均方根|四分位距|四分位數|延遲|延迟|回應時間|修復時間|平均修復")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
@@ -1210,6 +1214,10 @@ def _metric_verdict(kind, value, parts):
                 f"{_fmt(hi)} (logarithmic sum)")
     if kind == "suppress":
         return (True, "not a sum of its parts")
+    if kind == "var":
+        return (0 <= value <= sum(parts) + 0.11,
+                f"between 0 and the sum {_fmt(sum(parts))} "
+                f"(diversified)")
     if kind == "unique":
         return (max(parts) <= value <= sum(parts),
                 f"between the largest part {_fmt(max(parts))} "
@@ -1762,6 +1770,7 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
     credit = False
     percent = False
     had_currency = False
+    scale = 1.0
     # Peel wrappers in any order: -$, $-, ($1,200), 1,200-, 12.5%.
     for _ in range(6):
         if had_currency and s in ("-", "—", "–"):
@@ -1814,6 +1823,14 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
                 negative = True
                 credit = True
             s = s[2:].strip()
+        elif re.search(r"(?i)(?:bps|ppm|‰)$", s) and any(
+                ch.isdigit() for ch in s):
+            s = re.sub(r"(?i)(?:bps|ppm|‰)$", "", s).strip()
+        elif re.search(r"(?i)[\d.]\s*k(?:\s*(?:usd|twd|eur))?$",
+                       s):
+            scale *= 1000.0
+            s = re.sub(r"(?i)\s*k(?:\s*(?:usd|twd|eur))?$",
+                       "", s).strip()
         elif _UNIT_SUFFIX.search(s) and any(
                 ch.isdigit() for ch in s):
             s = _UNIT_SUFFIX.sub("", s, count=1).strip()
@@ -1851,6 +1868,7 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
         return None
     if negative:
         number = -number
+    number *= scale
     return number / 100.0 if percent else number
 
 
@@ -2014,6 +2032,7 @@ def is_total_label(text) -> bool:
     if not isinstance(text, str):
         return False
     label = normalize_label(text)
+    label = re.sub(r"[*†‡¹²³]+$", "", label).strip()
     label = label.replace("（", "(").replace("）", ")")
     label = re.sub(r"\s*\[([^\]]+)\]\s*$", r" (\1)", label)
     label = re.sub(r"\s*【([^】]+)】\s*$", r" (\1)", label)

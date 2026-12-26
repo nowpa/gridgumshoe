@@ -5054,3 +5054,39 @@ class FreezeProbe16_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe17_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_perunit_footnote_suffix(self):
+        for good, bad in [
+                ("產線,每小時產量\nA,10\nB,20\n總計,30\n",
+                 "產線,每小時產量\nA,10\nB,20\n總計,15\n"),
+                ("Item,Amount\nA,10\nB,20\nTotal*,30\n",
+                 "Item,Amount\nA,10\nB,20\nTotal*,999\n"),
+                ("Item,Amount\nA,10bps\nB,20bps\nTotal,30bps\n",
+                 "Item,Amount\nA,10bps\nB,20bps\nTotal,999bps\n"),
+                ("Item,Amount\nA,NT$10k\nB,5000\nTotal,15000\n",
+                 "Item,Amount\nA,NT$10k\nB,5000\nTotal,5010\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe18_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_var_beta_pf(self):
+        for good, bad in [
+                ("Item,VaR\nA,100\nB,100\nTotal,141\n",
+                 "Item,VaR\nA,100\nB,100\nTotal,250\n"),
+                ("Item,Beta\nA,0.8\nB,1.2\nTotal,1\n",
+                 "Item,Beta\nA,0.8\nB,1.2\nTotal,2\n"),
+                ("Item,Power Factor\nA,0.8\nB,0.9\nTotal,0.85\n",
+                 "Item,Power Factor\nA,0.8\nB,0.9\nTotal,1.7\n"),
+                ("項目,功率因數\nA,0.8\nB,0.9\n總計,0.85\n",
+                 "項目,功率因數\nA,0.8\nB,0.9\n總計,1.7\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
