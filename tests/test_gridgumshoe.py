@@ -12237,3 +12237,118 @@ class ProbeRound20261226Night2322B(unittest.TestCase):
         head = "Revenue,1000\nOperating expenses,400\n"
         self.assert_clean(head + f"{label},600\n")
         self.assert_flags(head + f"{label},9999\n")
+
+
+class ProbeRound20261226Night2352C(unittest.TestCase):
+    """23:52 probe C-line perf P1s: CSV field-cap pre-scan
+    regex quadratic, <col> segs x per-column scan, mergeCell
+    overlap quadratic. Each must finish in seconds, and the
+    semantics (cap refusal, last <col> wins, overlap flag)
+    must survive."""
+
+    def load_xlsx(self, sheet_xml, extra=None):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    'relationships"><sheets><sheet name="Data"'
+                    ' sheetId="1" r:id="rId1"/></sheets>'
+                    '</workbook>')
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships"><Relationship Id="rId1" '
+                    'Target="worksheets/sheet1.xml"/>'
+                    '</Relationships>')
+                z.writestr("xl/worksheets/sheet1.xml", sheet_xml)
+                for name, body in (extra or {}).items():
+                    z.writestr(name, body)
+            return cs.load(p)
+
+    def test_csv_two_under_cap_fields_linear(self):
+        import time
+        field = "x" * 3_900_000
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(f"a,b\n{field},{field}\n",
+                         encoding="utf-8")
+            start = time.monotonic()
+            sheets = cs.load(p)
+            self.assertLess(time.monotonic() - start, 20)
+            self.assertTrue(sheets)
+            p.write_text(
+                "a\n" + "y" * (cs.MAX_FIELD_CHARS + 1) + "\n",
+                encoding="utf-8")
+            with self.assertRaises(ValueError):
+                cs.load(p)
+
+    def test_many_col_segs_resolve_once(self):
+        import time
+        styles = ('<styleSheet><numFmts count="1"><numFmt '
+                  'numFmtId="164" formatCode=";;;"/></numFmts>'
+                  '<fonts count="1"><font/></fonts>'
+                  '<fills count="1"><fill/></fills>'
+                  '<cellXfs count="2"><xf numFmtId="0"/>'
+                  '<xf numFmtId="164" '
+                  'applyNumberFormat="1"/></cellXfs>'
+                  '</styleSheet>')
+        # 120k non-matching segs, then last-wins for col B.
+        segs = "".join(
+            f'<col min="1" max="1" style="0"/>'
+            for _ in range(120_000))
+        cells = "".join(
+            f'<c r="{cs.coord(1, c)}"><v>5</v></c>'
+            for c in range(2, 2002))
+        sheet = (f'<worksheet><cols>{segs}'
+                 '<col min="2" max="2" style="1"/></cols>'
+                 f'<sheetData><row r="1">{cells}</row>'
+                 '</sheetData></worksheet>')
+        start = time.monotonic()
+        sheets = self.load_xlsx(
+            sheet, extra={"xl/styles.xml": styles})
+        self.assertLess(time.monotonic() - start, 20)
+        findings = cs.check(sheets)
+        self.assertIn(("hidden-by-format", "B1"),
+                      codes(findings))
+
+    def test_merge_overlap_sweep_linear(self):
+        import time
+        col_merges = "".join(
+            f'<mergeCell ref="{cs.coord(1, c)}:'
+            f'{cs.coord(100, c)}"/>'
+            for c in range(1, 16385))
+        bad = "".join(
+            '<mergeCell ref="A1048577:A1048578"/>'
+            for _ in range(80_000))
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>5</v></c></row></sheetData>'
+                 f'<mergeCells>{col_merges}{bad}</mergeCells>'
+                 '</worksheet>')
+        start = time.monotonic()
+        sheets = self.load_xlsx(sheet)
+        self.assertLess(time.monotonic() - start, 20)
+        self.assertIn("invalid/overlapping merge",
+                      sheets[0].unread_parts)
+        # Real overlap still flagged; disjoint still clean.
+        overlap = ('<worksheet><sheetData><row r="1">'
+                   '<c r="A1"><v>5</v></c></row></sheetData>'
+                   '<mergeCells><mergeCell ref="A1:B2"/>'
+                   '<mergeCell ref="B2:C3"/></mergeCells>'
+                   '</worksheet>')
+        self.assertIn(
+            "invalid/overlapping merge",
+            self.load_xlsx(overlap)[0].unread_parts)
+        disjoint = ('<worksheet><sheetData><row r="1">'
+                    '<c r="A1"><v>5</v></c></row></sheetData>'
+                    '<mergeCells><mergeCell ref="A1:B2"/>'
+                    '<mergeCell ref="A3:B4"/>'
+                    '<mergeCell ref="C1:D2"/></mergeCells>'
+                    '</worksheet>')
+        self.assertNotIn(
+            "invalid/overlapping merge",
+            self.load_xlsx(disjoint)[0].unread_parts)

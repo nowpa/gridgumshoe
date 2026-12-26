@@ -113,7 +113,11 @@ the billing-blocked private CI decision (nowpa).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
-- [ ] Probe 2026-12-26 23:52 C-line found 3 new P1
+- [x] Probe 2026-12-26 23:52 C-line 3 P1 fixed
+  2026-12-27 night (linear CSV run scan; <col> styles
+  resolved once per column; merge overlap neighbour
+  sweep + out-of-grid merges excluded; 499 tests).
+  Original finding: C-line found 3 new P1
   (all perf, timeout 70 killed, no output; freeze stays
   reset): C1 CSV field-cap pre-scan regex quadratic —
   two 3.9M-char fields (7.8MB) hang past the 55s budget,

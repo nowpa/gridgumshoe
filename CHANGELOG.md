@@ -11,6 +11,13 @@
 
 ### Fixed
 
+- Three performance holes from the 23:52 probe no longer
+  hang past the 55s budget: the CSV field-cap pre-scan is
+  a linear run scan (two just-under-cap fields backtracked
+  the old regex), `<col>` styles resolve once into a
+  per-column array (300k segments x 16,384 columns), and
+  the merge-overlap sweep checks only column neighbours
+  with heap expiry (out-of-grid merges no longer join it).
 - Cash-flow outflows now deduct from activity and
   net-increase bottom lines (`Interest paid`, 支付利息,
   `Acquisition of subsidiary`, 購置不動產及設備,
@@ -195,7 +202,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-496 tests.
+499 tests.
 
 ## v0.1.0 — 2026-12-26
 

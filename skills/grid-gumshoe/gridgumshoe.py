@@ -25,6 +25,7 @@ import argparse
 import bisect
 import codecs
 import csv
+import heapq
 import io
 import json
 import math
@@ -4080,16 +4081,20 @@ def load_csv(path: Path) -> list[Sheet]:
         delimiter in (";", "\t", "|")
         and bool(_comma_dec or delimiter == ";")
         and not (_dot_dec and not _comma_dec))
-    if len(text) > MAX_FIELD_CHARS and re.search(
-            r"[^" + re.escape(delimiter)
-            + r'\r\n"]{' + str(MAX_FIELD_CHARS + 1) + r",}",
-            text):
+    if len(text) > MAX_FIELD_CHARS:
         # Pre-scan: refuse before the csv parser accumulates
         # copies of a huge field (RSS several x field size).
-        raise ValueError(
-            f"single CSV field over "
-            f"{MAX_FIELD_CHARS // (1024 * 1024)} MiB; "
-            "over the resource cap")
+        # Linear run scan, never a {cap,} quantifier: that
+        # backtracks at every start position inside a run just
+        # under the cap (two 3.9M-char fields hung past the
+        # budget, and the deadline cannot interrupt a regex).
+        for _run in re.finditer(
+                r"[^" + re.escape(delimiter) + r'\r\n"]+', text):
+            if _run.end() - _run.start() > MAX_FIELD_CHARS:
+                raise ValueError(
+                    f"single CSV field over "
+                    f"{MAX_FIELD_CHARS // (1024 * 1024)} MiB; "
+                    "over the resource cap")
     sheet = Sheet(path.stem, all_text=True,
                   decimal_comma=bool(decimal_comma))
     # A cell holding a JSON blob or long note easily exceeds the csv
@@ -7190,7 +7195,6 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     sheet.unread_parts.append(
                         "worksheet extension (extLst)")
         _col_style_segs: list = []
-        _col_style_cache: dict = {}
         _row_styles: dict[int, int] = {}
         for _elem in root.iter():
             _tag = _local(_elem.tag)
@@ -7313,6 +7317,25 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     lo = max(1, int(col.get("min", 1)))
                     hi = min(16384, int(col.get("max", 1)))
                     sheet.hidden_cols.add_range(lo, hi)
+        # Resolve column styles once into a per-column array
+        # (last matching <col> wins, as Excel applies them).
+        # Scanning every segment per distinct column is
+        # quadratic: 300k <col> segs x 16,384 columns in a
+        # 69KB file. Reverse fill touches each column once;
+        # the bytearray find skips already-resolved spans in C.
+        _col_style_by_col: list = [None] * 16385
+        if _col_style_segs:
+            _filled = bytearray(16385)
+            _remaining = 16384
+            for _lo, _hi, _st in reversed(_col_style_segs):
+                if not _remaining:
+                    break
+                _c = _filled.find(0, _lo, _hi + 1)
+                while _c != -1:
+                    _col_style_by_col[_c] = _st
+                    _filled[_c] = 1
+                    _remaining -= 1
+                    _c = _filled.find(0, _c + 1, _hi + 1)
         for elem in root.iter():
             if _local(elem.tag) in ("autoFilter", "sortState"):
                 _af_ref = elem.get("ref")
@@ -8060,26 +8083,47 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             sheet.unread_parts:
                         sheet.unread_parts.append(
                             "invalid/overlapping merge")
-                if bounds:
+                # Out-of-grid bounds are flagged above and
+                # never join the overlap sweep: 80k of them
+                # kept the active set huge and the scan
+                # quadratic in a 459KB file.
+                if bounds and 1 <= bounds[0] and \
+                        bounds[1] <= 1048576 and \
+                        1 <= bounds[2] and bounds[3] <= 16384:
                     area = (bounds[1] - bounds[0] + 1) * \
                         (bounds[3] - bounds[2] + 1)
-                    if area > MAX_CELLS or len(merges) > MAX_CELLS:
+                    if area > MAX_CELLS or \
+                            len(merges) >= MAX_CELLS:
                         raise ValueError(
                             "merged range area is over the "
                             f"{MAX_CELLS}-cell resource cap; "
                             "refusing a partial reading")
                     merges.append(bounds)
-        _active = []
-        for _b in sorted(merges):
-            _active = [m for m in _active if m[1] >= _b[0]]
-            if any(_b[2] <= m[3] and m[2] <= _b[3]
-                   for m in _active):
+        # Overlap sweep: active merges are column-disjoint,
+        # so keep them sorted by first column and check only
+        # the neighbours; expiry via a heap by last row.
+        # Scanning all active merges per merge is quadratic
+        # when ~16k full-height column merges stay active.
+        _active: list = []  # (first_col, last_col, last_row)
+        _expiry: list = []  # (last_row, first_col)
+        for _n, _b in enumerate(sorted(merges)):
+            if _n % 8192 == 8191:
+                _check_deadline()
+            while _expiry and _expiry[0][0] < _b[0]:
+                _, _fc = heapq.heappop(_expiry)
+                del _active[bisect.bisect_left(
+                    _active, (_fc,))]
+            _i = bisect.bisect_left(_active, (_b[2],))
+            if (_i < len(_active)
+                    and _active[_i][0] <= _b[3]) or \
+                    (_i > 0 and _active[_i - 1][1] >= _b[2]):
                 if "invalid/overlapping merge" not in \
                         sheet.unread_parts:
                     sheet.unread_parts.append(
                         "invalid/overlapping merge")
                 break
-            _active.append(_b)
+            bisect.insort(_active, (_b[2], _b[3], _b[1]))
+            heapq.heappush(_expiry, (_b[1], _b[2]))
         _seen_coords = set()
         shared_masters: dict[str, tuple[str, int, int]] = {}
         shared_followers: list[tuple[Cell, str]] = []
@@ -8273,16 +8317,9 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 if style_idx is None:
                     # cell > row (customFormat) > column style
                     style_idx = _row_styles.get(row)
-                    if style_idx is None:
-                        if col not in _col_style_cache:
-                            _found = None
-                            for _lo, _hi, _st in reversed(
-                                    _col_style_segs):
-                                if _lo <= col <= _hi:
-                                    _found = _st
-                                    break
-                            _col_style_cache[col] = _found
-                        style_idx = _col_style_cache[col]
+                    if style_idx is None and \
+                            1 <= col <= 16384:
+                        style_idx = _col_style_by_col[col]
                 f_type = formula_elem.get("t") \
                     if formula_elem is not None else None
                 if f_type in ("array", "dataTable") and formula_elem.get("ref"):
