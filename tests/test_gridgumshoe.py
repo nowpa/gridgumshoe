@@ -9467,6 +9467,67 @@ class FreezeRound20261226VocabText(unittest.TestCase):
             self.assertEqual([], cs._magic_numbers(formula),
                              formula)
 
+class FreezeRound20261226HrRetailLogic(unittest.TestCase):
+    """HR/retail/hotel vocabulary, composition scale,
+    logic short-circuit faults."""
+    run_csv = CsvChecks.run_csv
+    paired = FreezeRound20261226Kpi.paired
+
+    def test_hr_retail_bounded(self):
+        for label, a, b, clean, cheat in [
+                ("全職占比", 40, 60, 50, 100),
+                ("Full-time share", 40, 60, 50, 100),
+                ("Time-to-fill", 30, 50, 40, 80),
+                ("招聘天數", 30, 50, 40, 80),
+                ("員均成本", 80000, 100000, 90000, 180000),
+                ("Per-employee cost", 80000, 100000, 90000,
+                 180000),
+                ("人效", 5, 7, 6, 12),
+                ("單店營收", 100, 200, 150, 300),
+                ("GMROI", 2, 4, 3, 6),
+                ("Ticket", 50, 70, 60, 120),
+                ("Stock turn", 4, 6, 5, 10),
+                ("翻桌率", 2.5, 3.5, 3.0, 6.0)]:
+            self.paired(label, a, b, clean, cheat)
+
+    def test_additive_and_composition_scale(self):
+        for label, a, b, clean, cheat in [
+                ("Employee count", 100, 50, 150, 75),
+                ("平均每日來客數", 100, 200, 300, 150),
+                ("平均每日可售房間數", 100, 150, 250, 125),
+                ("占比", 60, 40, 100, 50),
+                ("占比", 0.6, 0.4, 1, 0.5),
+                ("會員銷售占比", 60, 40, 100, 50),
+                ("類別占比", 60, 40, 100, 90)]:
+            self.paired(label, a, b, clean, cheat)
+        self.assertEqual([], self.run_csv(
+            "Dept,Headcount\nEng,100\nSales,50\n"
+            "Total headcount,150\n"))
+        self.assertEqual([], self.run_csv(
+            "部門,員工數\nEng,100\nSales,50\n總人數,150\n"))
+        self.assertEqual([], self.run_csv(
+            "Store No,Sales\n0101,100\n0102,200\n"
+            "Total,300\n"))
+        self.assertEqual([], self.run_csv(
+            "店號,銷售\n0101,100\n0102,200\n總計,300\n"))
+
+    def test_logic_fault_scan(self):
+        import gridgumshoe as gg
+        for formula, live in [
+                ("IFNA(1/0,0)>0", True),
+                ("IFERROR(NA(),1/0)>0", True),
+                ("IFNA(NA(),1/0)>0", True),
+                ("IFS(TRUE,TRUE,TRUE,1/0>0)", False),
+                ("SWITCH(1,1,TRUE,1/0>0)", False),
+                ("IFERROR(1/0,0)>0", False),
+                ("IF(B1,A1,#DIV/0!)", False),
+                ("IFERROR(A1,#DIV/0!)", False),
+                ("IFNA(A1,#N/A)", False),
+                ("A1+#DIV/0!", True),
+                ("IF(#DIV/0!,A1,A2)", True)]:
+            self.assertEqual(
+                live, gg._unguarded_fault(formula), formula)
+
 
 if __name__ == "__main__":
     unittest.main()

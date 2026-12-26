@@ -67,7 +67,7 @@ _ERROR_TOKEN_RE = re.compile(
 TOTAL_LABEL = re.compile(
     r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final|blended|weighted)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|weight|hours|score|rating|points|days|volume|area|length|distance|to\s+pay|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -78,7 +78,7 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
-    r"|^(?:權重合計|權重總計|總權重|holdings?\s+total|weight\s+total)"
+    r"|^(?:全公司|公司平均|全體|全体|company\s+average|company\s+overall|權重合計|權重總計|總權重|holdings?\s+total|weight\s+total)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:(?:outstanding|remaining|total)\s+balance|(?:total|amount)\s+outstanding|net\s+amount\s+due|payable\s+amount|amount\s+to\s+pay|total\s+due|overall\s+score|outstanding|amount\s+total|line\s+total|share\s+total|(?:quantity|units|count|weight|hours)\s+total|extended\s+price|balance\s+payable|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
@@ -416,16 +416,16 @@ _ID_HEADER = re.compile(
     r"(?:booking|order|customer|member|user|hotel|flight|"
     r"account|employee|invoice|card)id(?![a-z])|_id(?![a-z])|"
     r"\bsku\b|code|phone|postal|zip|serial|barcode|"
-    r"isbn|issn|account|employee|rank|ranking|"
+    r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
     r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
-    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
-    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|bill\s+of\s+lading\s+no|"
+    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
     r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
@@ -1112,6 +1112,10 @@ def _expense_deducts(total_text, row_text) -> bool:
     under operating/pretax/net income (they add in an expense
     list totalling to plain Total); tax and interest expense
     deduct under net income (tax adds on an invoice)."""
+    if total_text and re.search(
+            r"total\s+headcount|總人數|总人数|total\s+employees",
+            total_text, re.IGNORECASE):
+        return False  # department headcounts add
     _override = _direction_override(total_text, row_text)
     if _override is not None:
         return _override
@@ -1451,12 +1455,30 @@ def _metric_kind(text):
         return None  # churned MRR/ARR is an additive amount
     if re.search(
             r"(?:average|avg|平均).{0,8}(?:daily\s+"
-            r"(?:census|patients?|inpatients?)|census)|"
+            r"(?:census|patients?|inpatients?|available\s+rooms?|"
+            r"rooms?\s+(?:available|sold)|room\s+nights?)|census)|"
             r"平均(?:每日|每天)?.{0,4}"
-            r"(?:住院人數|住院人数|門診人數|门诊人数|"
+            r"(?:可售房間|可售房间|入住房間|入住房间|房間數|房间数|"
+            r"間夜|间夜|住院人數|住院人数|門診人數|门诊人数|"
             r"佔用病床數|占用病床数|病床數|病床数|"
             r"住院人次)", t):
         return None  # average daily census sums across wards
+    if re.search(
+            r"(?:average|avg|平均).{0,6}(?:daily|day|每日|每天|日)"
+            r".{0,6}(?:footfall|transactions?|sales|revenue|"
+            r"來客|来客|客流|交易|營收|营收|銷售|销售)|"
+            r"平均(?:每日|每天|日).{0,4}"
+            r"(?:來客|来客|客流|交易|營收|营收)", t) \
+            and not re.search(
+                r"客單|客单|坪效|conversion|轉換|转换|ticket|"
+                r"per\b|每(?!日|天|月|年)", t):
+        return None  # average daily footfall sums across stores
+    if re.search(
+            r"(?:會員|会员|member).{0,8}"
+            r"(?:銷售|销售|毛利|促銷|促销|sales|margin|promo)"
+            r".{0,4}(?:占比|佔比|share)|"
+            r"(?:會員|会员)\s*(?:占比|佔比)|member\s+share", t):
+        return "composition"  # member mix shares sum to 100
     if re.search(r"住院總天數|住院总天数|總住院天數|总住院天数|"
                  r"inpatient\s+days|bed[- ]days", t):
         return None  # total bed-days sum
@@ -1733,7 +1755,21 @@ def _metric_kind(text):
             r"unit\s+(?:freight|shipping)\s+cost|"
             r"單位(?:運輸|运输|配送)?(?:運費|运费|成本)|"
             r"单位(?:运输|配送)?(?:运费|成本)|"
-            r"每(?!月|年|日|天|週|周|季).{0,4}(?:運費|运费)", t):
+            r"每(?!月|年|日|天|週|周|季).{0,4}(?:運費|运费)|"
+            r"per[- ]employee|(?:到職|到职|錄取|录取)天數|天数|"
+            r"(?:全職|全职|兼職|兼职|主管|管理職|管理职|遠端|远程|"
+            r"離職|离职|新進|新进|"
+            r"外包|派遣|本國|本国|外籍|女性|男性).{0,6}"
+            r"(?:占比|佔比|比例|share|%)|"
+            r"(?:full[- ]time|part[- ]time|remote|contractor|"
+            r"manager|female|male)\s+share|"
+            r"time[- ]to[- ](?:fill|hire)|"
+            r"days\s+to\s+(?:fill|hire)|"
+            r"(?:招募|招聘)(?:週期|周期|天數|天数|時程|时程)|"
+            r"(?:填補職缺|填补职缺|職缺填補|职缺填补|補員|补员)"
+            r"天數|天数|員均|员均|單人(?:成本|產值|产值|營收|营收)|"
+            r"人效|單店(?!數|数)|单店(?!数)|(?<![a-z])gmroi(?![a-z])|"
+            r"stock\s+turn|^\s*ticket\s*$|\$\s*/\s*sq", t):
         return "bounded"
     if re.search(
             r"length\s+of\s+stay|hospital\s+stay|"
@@ -2129,6 +2165,12 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
     Positive allowances and return-shipping costs add."""
     if not text:
         return False
+    if total_text and re.search(
+            r"total\s+headcount|總人數|总人数|total\s+employees",
+            total_text, re.IGNORECASE) and re.fullmatch(
+                r"\s*(?:sales|銷售|销售|業務|业务)\s*",
+                text, re.IGNORECASE):
+        return False  # Sales department headcount adds
     if _is_opening_label(text.strip()):
         return False  # the anchor itself never deducts
     if re.search(r"ق[یي]مت.*تخف[یي]ف|رعایت.*قیمت|"
@@ -3540,72 +3582,151 @@ def _find(elem, name: str):
 
 
 
-def _unguarded_fault(scrubbed):
-    """True when a CF/DV formula has an unguarded error
-    literal or literal division by zero. Guarded spans
-    (ISERROR/IFERROR/ISNA/... arguments) and the dead
-    branch of a literal IF cannot fault at runtime."""
-    scan = scrubbed
-    for match in list(re.finditer(
-            r"\b(?:ISERROR|ISERR|IFERROR|IFNA|ISNA|ISNUMBER|"
-            r"ISTEXT|ISBLANK|ISLOGICAL|ISREF|ISNONTEXT|"
-            r"ISFORMULA|ERROR\.TYPE|TYPE)\s*\(",
-            scan, re.IGNORECASE)):
-        depth, end = 0, None
-        for i in range(match.end() - 1, len(scan)):
-            if scan[i] == "(":
-                depth += 1
-            elif scan[i] == ")":
-                depth -= 1
-                if depth == 0:
-                    end = i
-                    break
-        if end is not None:
-            scan = scan[:match.start()] + " " * (
-                end - match.start() + 1) + scan[end + 1:]
-    for match in list(re.finditer(
-            r"\bIF\s*\(\s*(TRUE|FALSE|[+-]?\d+(?:\.\d*)?)"
-            r"\s*,", scan, re.IGNORECASE)):
-        depth, end = 0, None
-        open_at = scan.index("(", match.start())
-        for i in range(open_at, len(scan)):
-            if scan[i] == "(":
-                depth += 1
-            elif scan[i] == ")":
-                depth -= 1
-                if depth == 0:
-                    end = i
-                    break
-        if end is None:
-            continue
-        args = _split_args(scan[match.end():end])
-        if len(args) < 2:
-            continue
-        cond = match.group(1).upper()
-        truthy = cond == "TRUE" or (
-            cond not in ("TRUE", "FALSE")
-            and float(cond) != 0)
-        # args[0] is the remainder after "cond," split:
-        # rebuild full arg list from the opening paren.
-        full = _split_args(
-            scan[scan.index("(", match.start()) + 1:end])
-        dead = 2 if truthy else 1
-        if dead >= len(full):
-            continue
-        cursor = scan.index("(", match.start()) + 1
-        for j, arg in enumerate(full):
-            pos = scan.find(arg, cursor, end) if arg else -1
-            if pos < 0:
+def _call_arg_spans(scan, open_at):
+    depth, end = 0, None
+    for i in range(open_at, len(scan)):
+        if scan[i] == "(":
+            depth += 1
+        elif scan[i] == ")":
+            depth -= 1
+            if depth == 0:
+                end = i
+                break
+    if end is None:
+        return None, None
+    spans, depth, start = [], 0, open_at + 1
+    for i in range(open_at + 1, end):
+        ch = scan[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif ch in ",;" and depth == 0:
+            spans.append((start, i))
+            start = i + 1
+    spans.append((start, end))
+    return spans, end
+
+
+def _fault_scan(scrubbed):
+    """Blank spans that cannot fault live: IS* guards, the
+    guarded first argument of IFERROR, #N/A inside IFNA's
+    first argument, error literals in lazy branch values
+    (IF/IFS/SWITCH/IFERROR/IFNA fallback), and whole dead
+    branches of literal IF/IFS/SWITCH. #REF! stays live."""
+    scan = list(scrubbed)
+
+    def blank(a, b):
+        for i in range(max(0, a), min(len(scan), b)):
+            if scan[i] != "\n":
+                scan[i] = " "
+
+    def blank_errors(a, b, only=None):
+        seg = "".join(scan[a:b])
+        for m in _ERROR_TOKEN_RE.finditer(seg):
+            if only and m.group(0).upper() not in only:
                 continue
-            cursor = pos + len(arg)
-            if j == dead:
-                scan = scan[:pos] + " " * len(arg) + \
-                    scan[pos + len(arg):]
+            if m.group(0).upper() == "#REF!":
+                continue
+            blank(a + m.start(), a + m.end())
+
+    text = scrubbed
+    for match in list(re.finditer(
+            r"\b(?:ISERROR|ISERR|ISNA|ISNUMBER|ISTEXT|ISBLANK|"
+            r"ISLOGICAL|ISREF|ISNONTEXT|ISFORMULA|ERROR\.TYPE|"
+            r"TYPE)\s*\(", text, re.IGNORECASE)):
+        spans, end = _call_arg_spans(text, match.end() - 1)
+        if end is not None:
+            blank(match.start(), end + 1)
+    for match in list(re.finditer(
+            r"\b(IFERROR|IFNA|IF|IFS|SWITCH)\s*\(",
+            text, re.IGNORECASE)):
+        fn = match.group(1).upper()
+        spans, end = _call_arg_spans(text, match.end() - 1)
+        if not spans:
+            continue
+        args = [text[a:b].strip().upper() for a, b in spans]
+        if fn == "IFERROR":
+            blank(*spans[0])
+            if len(spans) > 1:
+                blank_errors(*spans[1])
+        elif fn == "IFNA":
+            blank_errors(*spans[0], only={"#N/A"})
+            # NA() inside IFNA arg1 is the guarded case
+            seg = "".join(scan[spans[0][0]:spans[0][1]])
+            for m in re.finditer(r"\bNA\s*\(\s*\)", seg,
+                                 re.IGNORECASE):
+                blank(spans[0][0] + m.start(),
+                      spans[0][0] + m.end())
+            if len(spans) > 1:
+                blank_errors(*spans[1])
+        elif fn == "IF":
+            cond = args[0]
+            lit = cond in ("TRUE", "FALSE") or bool(
+                re.fullmatch(r"[+-]?\d+(?:\.\d*)?", cond))
+            if lit and len(spans) > 1:
+                truthy = cond == "TRUE" or (
+                    cond != "FALSE" and float(cond) != 0)
+                dead = 2 if truthy else 1
+                if dead < len(spans):
+                    blank(*spans[dead])
+                live = 1 if truthy else 2
+                if live < len(spans):
+                    blank_errors(*spans[live])
+            else:
+                for sp in spans[1:]:
+                    blank_errors(*sp)
+        elif fn == "IFS":
+            dead_from = None
+            for i in range(0, len(spans) - 1, 2):
+                if dead_from is not None:
+                    blank(*spans[i]); blank(*spans[i + 1])
+                elif args[i] == "TRUE":
+                    blank_errors(*spans[i + 1])
+                    dead_from = i + 2
+                elif args[i] == "FALSE":
+                    blank(*spans[i + 1])
+                else:
+                    blank_errors(*spans[i + 1])
+            if len(spans) % 2 and dead_from is not None:
+                blank(*spans[-1])
+        elif fn == "SWITCH":
+            expr = args[0]
+            lit_expr = bool(re.fullmatch(
+                r"[+-]?\d+(?:\.\d*)?|TRUE|FALSE", expr))
+            matched = False
+            i = 1
+            while i + 1 < len(spans):
+                if matched:
+                    blank(*spans[i]); blank(*spans[i + 1])
+                elif lit_expr and args[i] == expr:
+                    blank_errors(*spans[i + 1])
+                    matched = True
+                elif lit_expr and re.fullmatch(
+                        r"[+-]?\d+(?:\.\d*)?|TRUE|FALSE",
+                        args[i]):
+                    blank(*spans[i + 1])
+                else:
+                    blank_errors(*spans[i + 1])
+                i += 2
+            if i < len(spans):
+                if matched:
+                    blank(*spans[i])
+                else:
+                    blank_errors(*spans[i])
+    return "".join(scan)
+
+
+def _unguarded_fault(scrubbed):
+    """True when a CF/DV formula has a live unguarded error
+    literal or literal division by zero."""
+    scan = _fault_scan(scrubbed)
     if any(tok in scan.upper() for tok in ERROR_TOKENS):
         return True
     scan = _ERROR_TOKEN_RE.sub(" ", scan)
     return bool(re.search(
         r"/\s*0(?:\.0+)?(?![\d.])", scan))
+
 
 def _scrub_strings(formula: str) -> str:
     """Blank out "..." string literals (with "" escapes).
@@ -7130,7 +7251,7 @@ def _close(a: float, b: float) -> bool:
 _STRUCTURAL_ARGS = {
     "ROUND": {1}, "ROUNDUP": {1}, "ROUNDDOWN": {1}, "TRUNC": {1},
     "LEFT": {1}, "RIGHT": {1}, "MID": {1, 2},
-    "INDEX": {1, 2}, "DATE": {0, 1, 2}, "TIME": {0, 1, 2},
+    "INDEX": {1, 2, 3}, "DATE": {0, 1, 2}, "TIME": {0, 1, 2},
     "VLOOKUP": {2}, "HLOOKUP": {2},
     "CHAR": {0}, "REPT": {1}, "WORKDAY": {1}, "NETWORKDAYS": set(),
     "XLOOKUP": {4, 5}, "MATCH": {2}, "SUBTOTAL": {0},
@@ -7190,7 +7311,9 @@ _STRUCTURAL_ARGS = {
     "SORT": {1, 2}, "SORTBY": set(), "UNIQUE": {1, 2},
 }
 _FUNC_CALL = re.compile(r"\b([A-Z][A-Z0-9.]*)\s*\(", re.IGNORECASE)
-_SHEET_QUALIFIER = re.compile(r"(?:'(?:[^']|'')+'|[^\s!]+)!")
+_SHEET_QUALIFIER = re.compile(
+    r"(?:'(?:[^']|'')+'|\[[^\]]*\][\w. ]*|"
+    r"[\w.:一-鿿]+)!")
 
 
 def _blank_structural(formula: str) -> str:
@@ -13059,7 +13182,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             add("error", "broken-reference", cell.ref,
                 f"formula references a deleted cell/range: ={formula}")
         for token in ERROR_TOKENS:
-            if token != "#REF!" and token in scrubbed.upper():
+            if token != "#REF!" and token in \
+                    _fault_scan(scrubbed).upper():
                 add("error", "formula-error", cell.ref,
                     f"formula contains error value {token}: ={formula}")
                 break
@@ -13142,6 +13266,15 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         f"formula uses defined name '{name}' "
                         f"which hides a volatile/indirect "
                         f"function: {link}")
+                if re.search(
+                        r"\b(?:WEBSERVICE|IMAGE|RTD|CALL|"
+                        r"REGISTER\.ID|EVALUATE|IMPORTXML|"
+                        r"IMPORTDATA|IMPORTRANGE)\s*\(|"
+                        r"[A-Za-z][A-Za-z0-9_.]*\|[^!]*!",
+                        link, re.IGNORECASE):
+                    add("warning", "external-link", cell.ref,
+                        f"formula uses defined name '{name}' "
+                        f"which hides an external call: {link}")
                 if re.search(r'\bHYPERLINK\s*\(\s*"(?:[a-z][a-z0-9+.-]*:|\\\\|//)',
                              link, re.IGNORECASE):
                     add("warning", "external-link", cell.ref,
@@ -15110,9 +15243,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
 
     def is_non_amount(col, text):
         if re.search(r"(?:average|avg|平均).{0,8}(?:daily\s+"
-                     r"(?:census|patients?)|census)|"
-                     r"平均(?:每日|每天)?.{0,4}(?:住院人數|"
-                     r"門診人數|佔用病床數|病床數)|"
+                     r"(?:census|patients?|available\s+rooms?|"
+                     r"rooms?\s+(?:available|sold)|"
+                     r"room\s+nights?|footfall|transactions?|"
+                     r"sales|revenue)|census)|"
+                     r"平均(?:每日|每天|日)?.{0,4}(?:住院人數|"
+                     r"門診人數|佔用病床數|病床數|可售房間|"
+                     r"入住房間|房間數|間夜|來客|客流|交易|"
+                     r"營收)|"
                      r"(?:churn|流失).{0,4}(?:mrr|arr)", text):
             return False  # census / churned amount sums
         if re.search(r"yield\s*\(\s*(?:kg|t|tonnes?|tons?|"
@@ -19531,7 +19669,7 @@ def _fail(path: Path, fmt: str, message: str) -> int:
     if fmt == "json":
         _emit(json.dumps(
             {"schema_version": 1,
-             "file": _sanitize_terminal(path),
+             "file": _sanitize_terminal(path.name),
              "error": message, "findings": [],
              "summary": {"sheets": 0, "cells": 0, "errors": 0,
                          "warnings": 0}},
@@ -19668,7 +19806,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.format == "json":
         _ok = _emit(json.dumps(
             {"schema_version": 1,
-             "file": _sanitize_terminal(args.file),
+             "file": _sanitize_terminal(args.file.name),
              "error": None,
              "findings": [f.as_dict() for f in findings],
              "summary": {
