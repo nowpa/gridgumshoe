@@ -9677,6 +9677,18 @@ class _Evaluator:
             return cell.value
         return 0.0
 
+    def exact_key_match(self, cell, criteria):
+        """Exact lookup against one key cell: an error key
+        is skipped, never propagated (MATCH/XMATCH/XLOOKUP
+        find a later exact hit past #DIV/0!)."""
+        if cell is not None and cell.is_error:
+            return False
+        resolved = self.cell_scalar(cell) if (
+            cell is not None and cell.formula
+            and cell.value is None) else _UNSET
+        return _exact_match(cell, criteria,
+                            self.sheet.all_text, resolved)
+
     def cell_number(self, cell, sheet=None):
         """Numeric value of a cell for aggregates, resolving
         uncached formulas; None for text/bool/blank."""
@@ -10662,7 +10674,8 @@ class _Evaluator:
         _vs = value_bounds[1] if value_bounds else None
         ikey = ("group", tuple(
             (b, id(s)) for b, _c, s in pairs),
-            tuple(c[0] for c in classified),
+            tuple((c[0], c[1] if c[0] == "op" else None)
+                  for c in classified),
             _vb, id(_vs), self.sheet.date1904,
             self.sheet.all_text)
         index = cache.get(ikey)
@@ -10708,7 +10721,11 @@ class _Evaluator:
                                     and not isinstance(
                                         cell.value, bool) \
                                     and (not cell.is_text
-                                         or self.sheet.all_text):
+                                         or self.sheet.all_text
+                                         or _rest[0] == "<>"):
+                                # "<>" is negated equality, so
+                                # text numbers coerce there
+                                # (comparison ops do not).
                                 op_values.append(cell.number)
                             else:
                                 # Blank/text/bool: only <>
@@ -10730,11 +10747,18 @@ class _Evaluator:
                             if cell.value == "" and cell.formula:
                                 skip = True
                                 break
-                            key_options.append([
+                            _opts = [
                                 ("t", cell.value.lower()
                                  .rstrip(" ")),
                                 ("x", cell.value.casefold()
-                                 .rstrip(" "))])
+                                 .rstrip(" "))]
+                            if cell.number is not None:
+                                # Numeric criteria match text
+                                # numbers ("5.0" under 5).
+                                _opts.append((
+                                    "n", float(
+                                        f"{cell.number:.15g}")))
+                            key_options.append(_opts)
                         else:
                             skip = True  # blank/bool: no match
                             break
@@ -11626,8 +11650,7 @@ class _Evaluator:
                     raise _KnownError("error in lookup table")
                 key = self.cell_scalar(key_cell)
                 if exact:
-                    if _exact_match(key_cell, lookup, self.sheet.all_text,
-                                 self.cell_scalar(key_cell)):
+                    if self.exact_key_match(key_cell, lookup):
                         chosen = row
                         break
                 elif _compare("<=", key, lookup):
@@ -11730,8 +11753,7 @@ class _Evaluator:
             chosen = None
             for i, cell in enumerate(cells, start=1):
                 if match_type == 0:
-                    if _exact_match(cell, lookup, self.sheet.all_text,
-                                 self.cell_scalar(cell)):
+                    if self.exact_key_match(cell, lookup):
                         return float(i)
                 elif match_type > 0:
                     key = self.cell_scalar(cell)
@@ -12037,8 +12059,8 @@ class _Evaluator:
                             "*", "~*").replace("?", "~?") \
                             if isinstance(lookup, str) \
                             else lookup
-                        matched = _exact_match(cell, criteria, self.sheet.all_text,
-                                     self.cell_scalar(cell))
+                        matched = self.exact_key_match(
+                            cell, criteria)
                     else:
                         matched = isinstance(lookup, str) and \
                             cell is not None and isinstance(
@@ -12155,8 +12177,8 @@ class _Evaluator:
                         # XLOOKUP exact mode has no wildcards:
                         # pass the escaped criteria so a literal
                         # * in the lookup stays literal.
-                        matched = _exact_match(key_cell, criteria, self.sheet.all_text,
-                                     self.cell_scalar(key_cell))
+                        matched = self.exact_key_match(
+                            key_cell, criteria)
                     else:
                         # Wildcard mode: the lookup is a text
                         # pattern, never a criteria operator
@@ -12214,8 +12236,36 @@ class _Evaluator:
             rate = num(0)
             if rate <= -1:
                 raise _KnownError("NPV rate domain")
-            values = self.aggregate_numbers(
-                args[1:], materialize=True)
+            # NPV ignores empty/text/logical/error entries
+            # in a range and direct logicals; each entry
+            # still occupies its period. Direct errors and
+            # text numbers keep aggregate semantics.
+            values = []
+            for arg in args[1:]:
+                if arg[0] == "empty":
+                    values.append(0.0)
+                    continue
+                value = self.eval(arg)
+                if isinstance(value, _Range):
+                    grid = self.range_grid(
+                        value.bounds, sheet=value.sheet)
+                    for row in grid:
+                        for cell in row:
+                            if cell is None or cell.is_error:
+                                values.append(0.0)
+                                continue
+                            try:
+                                number = self.cell_number(
+                                    cell, sheet=value.sheet)
+                            except _KnownError:
+                                number = None
+                            values.append(
+                                number if number is not None
+                                else 0.0)
+                elif isinstance(value, bool) or value is None:
+                    values.append(0.0)
+                else:
+                    values.append(self.number(value))
             return sum(v / (1 + rate) ** (i + 1)
                        for i, v in enumerate(values))
         if fn == "IRR":
@@ -13929,6 +13979,25 @@ def _criteria_match(cell, criteria, date1904=False,
                             numeric -= 1
                     except ValueError:
                         numeric = None
+        if numeric is not None and op in ("=", "<>") \
+                and isinstance(value, str):
+            # Equality criteria coerce text numbers
+            # (comparison criteria do not: ">=10" skips
+            # text "20"): COUNTIF
+            # over text "5" and number 5 with criteria 5
+            # (or "5") counts both in Excel.
+            _tm2 = re.fullmatch(
+                r"\s*([+-]?)([$€£¥]?)(\d[\d,]*(?:\.\d*)?|"
+                r"\.\d+)([eE][+-]?\d+)?(%)?\s*", value)
+            if _tm2:
+                _tn = float(_tm2.group(3).replace(",", ""))
+                if _tm2.group(4):
+                    _tn *= 10 ** int(_tm2.group(4)[1:])
+                if _tm2.group(1) == "-":
+                    _tn = -_tn
+                if _tm2.group(5):
+                    _tn /= 100.0
+                return _compare(op, _tn, numeric)
         if numeric is not None and op != "=" or \
                 (numeric is not None and isinstance(value, float)):
             if value is None:
@@ -13969,6 +14038,22 @@ def _criteria_match(cell, criteria, date1904=False,
         return value is criteria
     if isinstance(criteria, (int, float)) and isinstance(value, float):
         return float(f"{value:.15g}") == float(f"{float(criteria):.15g}")
+    if isinstance(criteria, (int, float)) \
+            and isinstance(value, str):
+        # Numeric criteria match text numbers ("5.0" = 5).
+        _tm2 = re.fullmatch(
+            r"\s*([+-]?)([$€£¥]?)(\d[\d,]*(?:\.\d*)?|"
+            r"\.\d+)([eE][+-]?\d+)?(%)?\s*", value)
+        if _tm2:
+            _tn = float(_tm2.group(3).replace(",", ""))
+            if _tm2.group(4):
+                _tn *= 10 ** int(_tm2.group(4)[1:])
+            if _tm2.group(1) == "-":
+                _tn = -_tn
+            if _tm2.group(5):
+                _tn /= 100.0
+            return float(f"{_tn:.15g}") == \
+                float(f"{float(criteria):.15g}")
     return str(value).rstrip(' ').casefold() == \
         str(criteria).rstrip(' ').casefold()
 

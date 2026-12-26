@@ -114,15 +114,12 @@ the billing-blocked private CI decision (nowpa).
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
 - [ ] Probe 2026-12-27 01:22 found 9 new P1 (freeze
-  stays reset; B 00:52 fixed 50b9b69, CI green). A
-  (mainline-verified): numeric criteria does not match
-  text numbers (COUNTIF over "5"/5 cached 2 recomputes 1;
-  *IF/*IFS family, grouped key "5.0"); exact MATCH/
-  XMATCH/XLOOKUP propagates an error key instead of
-  skipping it (MATCH("x",#DIV/0!/"x",0) cached 2);
-  NPV does not ignore errors/logicals in a range
-  (NPV(0,#DIV/0!/100) cached 100; NPV(0,TRUE,100)
-  recomputes 101).
+  stays reset; B 00:52 fixed 50b9b69, CI green). A-line
+  3 fixed 2026-12-27 night (numeric criteria match text
+  numbers incl. grouped "5.0" key; exact MATCH/XMATCH/
+  XLOOKUP/VLOOKUP skip error keys; NPV ignores range
+  errors/logicals/text and direct logicals, periods
+  kept; 508 tests). B/C tickets below remain.
   B: contra rows under "X, net" do not deduct (Current
   portion/maturities of long-term debt, Unamortized debt
   issuance costs, Inventory obsolescence reserve);

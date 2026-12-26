@@ -11,6 +11,12 @@
 
 ### Fixed
 
+- Numeric `*IF`/`*IFS` criteria now match text numbers
+  (COUNTIF over text `5.0` and number 5 with criteria 5
+  counts both), exact `MATCH`/`XMATCH`/`XLOOKUP`/
+  `VLOOKUP` skip error keys instead of propagating them,
+  and `NPV` ignores errors/logicals/text in a range and
+  direct logicals while keeping each period.
 - `Restructuring charges`/`Severance charges`/`Exit costs`/
   `Inventory write-down` now deduct from an income bottom
   line (they still add in a plain expense list),

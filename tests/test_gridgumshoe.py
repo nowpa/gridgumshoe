@@ -12506,3 +12506,51 @@ class ProbeRound20261227Night0052B(unittest.TestCase):
             "Proceeds from sale of equipment,20\n"
             "Purchases of property and equipment,150\n"
             "Net cash used in investing activities,170\n")
+
+
+class ProbeRound20261227Night0122A(unittest.TestCase):
+    """01:22 probe A-line P1s: numeric criteria match text
+    numbers, exact lookup skips error keys, NPV ignores
+    range errors/logicals and direct logicals."""
+
+    def run_xlsx(self, rows):
+        sheet = ('<worksheet xmlns="http://schemas.'
+                 'openxmlformats.org/spreadsheetml/2006/main">'
+                 f'<sheetData>{rows}</sheetData></worksheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet)
+            return cs.check(cs.load(p))
+
+    def assert_no_mismatch(self, rows):
+        bad = [f for f in self.run_xlsx(rows)
+               if f.code in ("formula-mismatch",
+                             "formula-error-mismatch")]
+        self.assertEqual(bad, [], rows)
+
+    def test_numeric_criteria_match_text_numbers(self):
+        self.assert_no_mismatch(
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>5.0'
+            '</t></is></c><c r="B1"><f>COUNTIF(A1:A2,5)</f>'
+            '<v>2</v></c><c r="C1"><f>COUNTIF(A1:A2,"5")</f>'
+            '<v>2</v></c><c r="D1"><f>COUNTIFS(A1:A2,5)</f>'
+            '<v>2</v></c></row>'
+            '<row r="2"><c r="A2"><v>5</v></c></row>')
+
+    def test_exact_lookup_skips_error_keys(self):
+        self.assert_no_mismatch(
+            '<row r="1"><c r="A1" t="e"><v>#DIV/0!</v></c>'
+            '<c r="B1"><f>MATCH("x",A1:A2,0)</f><v>2</v></c>'
+            '<c r="C1"><f>XMATCH("x",A1:A2)</f><v>2</v></c>'
+            '<c r="D1"><f>XLOOKUP("x",A1:A2,B1:B2)</f>'
+            '<v>2</v></c></row>'
+            '<row r="2"><c r="A2" t="inlineStr"><is><t>x</t>'
+            '</is></c><c r="B2"><v>2</v></c></row>')
+
+    def test_npv_ignores_errors_and_logicals(self):
+        self.assert_no_mismatch(
+            '<row r="1"><c r="A1" t="e"><v>#DIV/0!</v></c>'
+            '<c r="B1"><f>NPV(0,A1:A2)</f><v>100</v></c>'
+            '<c r="C1"><f>NPV(0,TRUE,100)</f><v>100</v></c>'
+            '</row>'
+            '<row r="2"><c r="A2"><v>100</v></c></row>')
