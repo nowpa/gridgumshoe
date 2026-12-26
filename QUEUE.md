@@ -112,6 +112,17 @@ the billing-blocked private CI decision (nowpa).
   `.ods` support and accepting `.tsv`/`.txt` suffixes
   directly (tab content already sniffs under a `.csv`
   name); `--include-structure` topology summary.
+- [ ] Friend feedback #14 (2026-12-26, ~80% overlap with
+  #13; CI/PyPI/Marketplace/Homebrew/benchmark already
+  queued, not repeated). Deduped new items, roadmap only,
+  none jump the release queue: invariant rules
+  (不變量規則; evaluate together with the #12 declarative
+  custom-rules ticket — data-only, no code execution, no
+  agent self-exemption, false-positive bar applies);
+  Pyodide offline browser version (Pyodide 離線瀏覽器版,
+  evaluate only: no-upload/privacy story, bundle size and
+  startup cost, and the one-file/zero-dependency promise
+  must be weighed before adopting; not approved).
 
 ## Publish-day checklist (2026-12-26)
 
