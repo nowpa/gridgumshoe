@@ -240,50 +240,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
-          VERSION="${TAG#v}" python - <<'PY'
-          import hashlib, os, subprocess, sys, zipfile
-          version = os.environ["VERSION"]
-          expected = [
-              "gridgumshoe.py", "gridgumshoe_precommit.py",
-              "action.yml", ".pre-commit-hooks.yaml",
-              "README.md", "README.zh-TW.md", "CHANGELOG.md",
-              "LICENSE", "CITATION.cff", "SECURITY.md",
-              "SUPPORT.md", "CODE_OF_CONDUCT.md",
-              "CONTRIBUTING.md", "ACCESSIBILITY.md",
-              "security.txt", "examples/clean.csv",
-              "examples/messy.csv",
-              "skills/grid-gumshoe/SKILL.md",
-              "skills/grid-gumshoe/LICENSE",
-              "skills/grid-gumshoe/gridgumshoe.py"]
-          prefix = f"gridgumshoe-{version}/"
-          with zipfile.ZipFile(f"dist/gridgumshoe-v{version}.zip") as z:
-              infos = [i for i in z.infolist()
-                       if not i.filename.endswith("/")]
-              names = [i.filename.removeprefix(prefix)
-                       for i in infos]
-              # Exact namelist: duplicates or extras fail,
-              # a set comparison would fold them away.
-              if sorted(names) != sorted(expected) or \
-                      len(names) != len(expected):
-                  sys.exit(f"zip namelist drift: {names}")
-              for info, name in zip(infos, names):
-                  mode = info.external_attr >> 16
-                  # git archive marks only executable files
-                  # with a unix mode; the rest carry 0.
-                  want_mode = 0o100755 if name in (
-                      "gridgumshoe.py",
-                      "gridgumshoe_precommit.py",
-                      "skills/grid-gumshoe/gridgumshoe.py") else 0
-                  if mode != want_mode:
-                      sys.exit(f"zip mode {name} "
-                               f"{oct(mode)} != {oct(want_mode)}")
-                  blob = subprocess.check_output(
-                      ["git", "show", f"HEAD:{name}"])
-                  if hashlib.sha256(z.read(info)).digest() != \
-                          hashlib.sha256(blob).digest():
-                      sys.exit(f"zip content drift: {name}")
-          print(f"zip allowlist OK: {len(names)} files")
-          PY
+          python .github/scripts/zip_allowlist.py "dist/gridgumshoe-v${TAG#v}.zip" "${TAG#v}" HEAD
       - name: Check for an existing published release
         id: existing
         env:
@@ -383,3 +340,40 @@ jobs:
               --verify-tag --draft
             gh release edit "${TAG}" --draft=false
           fi
+
+      - name: Verify first-published release exactly
+        if: steps.existing.outputs.published != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          # First publication gets the same exact checks as
+          # a re-run: not draft, not prerelease, exact asset
+          # set/title/notes, checksum and attestation.
+          gh release view "${TAG}" \
+            --json assets,name,isDraft,isPrerelease,body \
+            > dist/release.json
+          TAG="${TAG}" VERSION="${version}" python - <<'PY'
+          import json, os, pathlib, sys
+          rel = json.loads(pathlib.Path("dist/release.json").read_text())
+          version = os.environ["VERSION"]
+          want = {f"gridgumshoe-v{version}.zip",
+                  f"gridgumshoe-v{version}.zip.sha256"}
+          if {a["name"] for a in rel["assets"]} != want:
+              sys.exit("first-publish asset set drift")
+          if rel["isDraft"] or rel["isPrerelease"]:
+              sys.exit("first-publish draft/prerelease")
+          if rel["name"] != f"GridGumshoe {os.environ['TAG']}":
+              sys.exit("first-publish title drift")
+          want_notes = pathlib.Path("release-notes.md").read_text()
+          if want_notes.strip() != rel["body"].strip():
+              sys.exit("first-publish notes differ")
+          print("first-published release metadata OK")
+          PY
+          mkdir -p dist/published
+          gh release download "${TAG}" --dir dist/published --clobber
+          cd dist/published
+          sha256sum -c "gridgumshoe-v${version}.zip.sha256"
+          gh attestation verify "gridgumshoe-v${version}.zip" \
+            --repo "${GITHUB_REPOSITORY}"

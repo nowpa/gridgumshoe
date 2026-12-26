@@ -68,9 +68,22 @@ jobs:
                        f"dupes={len(codes) - len(set(codes))}")
           checker = pathlib.Path("gridgumshoe.py").read_text(
               encoding="utf-8")
-          emitted = set(re.findall(
-              r'(?:add|Finding)\(\s*"(?:error|warning)",\s*"([a-z-]+)"',
-              checker))
+          # AST, not regex: emitted codes are the second
+          # positional string of add()/Finding() calls whose
+          # first is a severity literal.
+          import ast
+          emitted = set()
+          for node in ast.walk(ast.parse(checker)):
+              if isinstance(node, ast.Call) and len(node.args) >= 2:
+                  fn = node.func
+                  name = fn.id if isinstance(fn, ast.Name) else None
+                  a0, a1 = node.args[0], node.args[1]
+                  if name in ("add", "Finding") and \
+                          isinstance(a0, ast.Constant) and \
+                          a0.value in ("error", "warning") and \
+                          isinstance(a1, ast.Constant) and \
+                          isinstance(a1.value, str):
+                      emitted.add(a1.value)
           if emitted != want:
               sys.exit(f"emitted codes drift: "
                        f"missing={sorted(want - emitted)} "
@@ -98,9 +111,15 @@ jobs:
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
         run: |
           claimed=$(grep -oE '# [0-9]+ tests' README.md | grep -oE '[0-9]+')
-          actual=$(grep -c 'def test_' tests/test_gridgumshoe.py)
+          actual=$(python -c "import unittest; print(unittest.TestLoader().discover('tests').countTestCases())")
           test "$claimed" = "$actual"
-          changelog=$(grep -oE '[0-9]+ tests' CHANGELOG.md | head -1 | grep -oE '[0-9]+')
+          changelog=$(python - <<'PY'
+          import pathlib, re
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          latest = re.split(r"^## ", text, flags=re.M)[1]
+          print(re.search(r"([0-9]+) tests", latest).group(1))
+          PY
+          )
           test "$changelog" = "$actual"
           queue=$(grep -oE '\([0-9]+ tests at the current freeze-round' QUEUE.md | grep -oE '[0-9]+')
           test "$queue" = "$actual"
@@ -344,50 +363,7 @@ jobs:
           VERSION: "0.1.0"
         run: |
           git archive --format=zip --prefix=gridgumshoe-0.1.0/ --output=/tmp/gg.zip HEAD
-          python - <<'PY'
-          import hashlib, os, subprocess, sys, zipfile
-          version = os.environ["VERSION"]
-          expected = [
-              "gridgumshoe.py", "gridgumshoe_precommit.py",
-              "action.yml", ".pre-commit-hooks.yaml",
-              "README.md", "README.zh-TW.md", "CHANGELOG.md",
-              "LICENSE", "CITATION.cff", "SECURITY.md",
-              "SUPPORT.md", "CODE_OF_CONDUCT.md",
-              "CONTRIBUTING.md", "ACCESSIBILITY.md",
-              "security.txt", "examples/clean.csv",
-              "examples/messy.csv",
-              "skills/grid-gumshoe/SKILL.md",
-              "skills/grid-gumshoe/LICENSE",
-              "skills/grid-gumshoe/gridgumshoe.py"]
-          prefix = f"gridgumshoe-{version}/"
-          with zipfile.ZipFile("/tmp/gg.zip") as z:
-              infos = [i for i in z.infolist()
-                       if not i.filename.endswith("/")]
-              names = [i.filename.removeprefix(prefix)
-                       for i in infos]
-              # Exact namelist: duplicates or extras fail,
-              # a set comparison would fold them away.
-              if sorted(names) != sorted(expected) or \
-                      len(names) != len(expected):
-                  sys.exit(f"zip namelist drift: {names}")
-              for info, name in zip(infos, names):
-                  mode = info.external_attr >> 16
-                  # git archive marks only executable files
-                  # with a unix mode; the rest carry 0.
-                  want_mode = 0o100755 if name in (
-                      "gridgumshoe.py",
-                      "gridgumshoe_precommit.py",
-                      "skills/grid-gumshoe/gridgumshoe.py") else 0
-                  if mode != want_mode:
-                      sys.exit(f"zip mode {name} "
-                               f"{oct(mode)} != {oct(want_mode)}")
-                  blob = subprocess.check_output(
-                      ["git", "show", f"HEAD:{name}"])
-                  if hashlib.sha256(z.read(info)).digest() != \
-                          hashlib.sha256(blob).digest():
-                      sys.exit(f"zip content drift: {name}")
-          print(f"zip allowlist OK: {len(names)} files")
-          PY
+          python .github/scripts/zip_allowlist.py /tmp/gg.zip "$VERSION" HEAD
   action-no-setup:
     # No setup-python: the action must probe past the
     # Windows Store / macOS CLT python3 stubs by itself.

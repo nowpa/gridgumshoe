@@ -65,7 +65,8 @@ recorded below with reasons, not silently skipped.
 - Date/timezone, number/currency formats, Unicode
   normalisation (labels), large-file behaviour (caps above).
 - Threat model (SECURITY.md), data classification (the tool
-  reads local files and stores nothing), package-name
+  reads local files and stores nothing except Python
+  __pycache__ bytecode), package-name
   namespace check (not on PyPI; README warns against
   unrelated installs), pronounceable/spellable name,
   screenshot alt text (docs/social-preview.md), CITATION.cff,
@@ -156,3 +157,19 @@ claiming them now would be fiction.
   penetration testing, SLA/on-call, disaster recovery):
   not applicable until there are paying/enterprise users;
   recorded here rather than faked.
+
+- Deferred, recorded here so the summary is complete
+  (ledger docs/rule-ledger.md is authoritative):
+  real screenshot/GIF (R041/Q05, trigger: publish-day
+  capture), backup restore drill (R090, trigger: first
+  backup), quarterly rule review (R091, trigger: first
+  quarter after release), incident severity/status page
+  (R139, trigger: first incident), false-positive
+  benchmark (Q12, trigger: CapOrClean-style corpus),
+  promotion baseline refresh (Q19, trigger: publish day).
+- Coordinator-owned items (R050/R051 publish cadence,
+  Q08-Q11 cross-project queue, Q20 header fix list) are
+  tracked by the coordinator, not this repo.
+- Applies-now items also covered by the ledger:
+  R030/R067, R053, R094/Q18, R103, R119, R120, R121, R124
+  (see ledger rows for evidence pointers).
