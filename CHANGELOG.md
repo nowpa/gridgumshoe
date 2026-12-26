@@ -11,6 +11,15 @@
 
 ### Fixed
 
+- `Restructuring charges`/`Severance charges`/`Exit costs`/
+  `Inventory write-down` now deduct from an income bottom
+  line (they still add in a plain expense list),
+  `Total sales`/`營業收入總額` anchors a `Net sales`/
+  `營業收入淨額` derivation instead of being checked
+  against the rows below / skipped as a segment boundary,
+  and plural `Purchases of property (plant) and equipment`
+  deducts from `Free cash flow` and investing-activity
+  bottom lines.
 - `Sales discounts`/`Purchase discounts` now deduct
   from `Net sales`/`Net purchases` (a purchase discount
   earned still adds to an income bottom line), simplified-
@@ -212,7 +221,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-502 tests.
+505 tests.
 
 ## v0.1.0 — 2026-12-26
 

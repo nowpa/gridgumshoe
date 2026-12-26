@@ -113,16 +113,13 @@ the billing-blocked private CI decision (nowpa).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
-- [ ] Probe 2026-12-27 00:52 found new P1 (freeze
-  stays reset). B (mainline-verified): charges/costs/
-  write-down expense vocab does not deduct (Restructuring
-  charges/Severance charges/Inventory write-down/Exit
-  costs under Operating income false-alarm, wrong value
-  passes); Total sales/營業收入總額 cannot anchor a
-  Net sales/營業收入淨額 derivation (returns deduct but
-  the gross total row is a boundary/top-total); plural
-  Purchases of property (plant) and equipment does not
-  deduct (Free cash flow / Net cash used in investing).
+- [x] Probe 2026-12-27 00:52 B-line 3 P1 fixed
+  2026-12-27 night (charges/costs/write-down deduct from
+  income; Total sales/營業收入總額 anchors Net sales/
+  營業收入淨額； plural Purchases of property deducts
+  from FCF/investing; 505 tests). A/C tickets below remain.
+- [ ] Probe 2026-12-27 00:52 A/C tickets (freeze
+  stays reset).
   A: *IF/*IFS "<>" criteria excludes error cells
   (COUNTIF "<>" over #DIV/0!/5/blank/x cached 3
   recomputes 2; SUMIF/AVERAGEIF/COUNTIFS/SUMIFS and
@@ -446,7 +443,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (502 tests at the current freeze-round
+  rounds since (505 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

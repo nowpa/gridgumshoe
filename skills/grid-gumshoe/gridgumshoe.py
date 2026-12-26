@@ -1042,7 +1042,7 @@ def _direction_override(total_text, row_text):
     # repayment and dividends paid are outflows that deduct;
     # asset-sale and borrowing proceeds add.
     if re.search(r"cash\s+flows?|cash\s+(?:provided|used|"
-                 r"generated)|net\s+cash|"
+                 r"generated)|net\s+cash|free\s+cash\s+flow|"
                  r"net\s+(?:increase|decrease)\s+in\s+cash|"
                  r"現金流量|現金流|淨現金|現金及約當現金淨|"
                  r"現金淨(?:增加|減少)", total) \
@@ -1052,7 +1052,7 @@ def _direction_override(total_text, row_text):
                 r"payments?\s+made|paid", row):
             return False
         if re.search(r"資本支出|capex|capital\s+expenditure|"
-                     r"(?:purchase|acquisition)\s+of\s+"
+                     r"(?:purchases?|acquisitions?)\s+of\s+"
                      r"(?:equipment|assets?|property|"
                      r"subsidiar(?:y|ies)|business|intangible|"
                      r"investments?)|購買設備|購置設備|"
@@ -1531,6 +1531,7 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"cost of (?:goods|sales|revenue)|營業費用|研發|折舊|"
             r"攤銷|銷貨成本|營業成本|財務成本|業外支出|直接成本|"
             r"損失|loss(?:es)?\b|impairment|減損|匯兌損失|"
+            r"charges?\b|costs?\b|write-?downs?\b|"
             r"費用|费用", row_text, re.IGNORECASE):
         return True
     if re.search(r"net\s+(?:income|profit|loss)|淨利|淨損|虧損|淨收入|淨利潤|"
@@ -1544,7 +1545,9 @@ def _expense_deducts(total_text, row_text) -> bool:
         return True  # 稅前淨利 is the base, not the tax row
     if re.search(r"free\s+cash\s+flow|\bfcf\b|自由現金流",
                  total_text, re.IGNORECASE) and re.search(
-            r"capital\s+expenditure|capex|資本支出",
+            r"capital\s+expenditure|capex|資本支出|"
+            r"(?:purchases?|acquisitions?)\s+of\s+"
+            r"(?:equipment|assets?|property|intangible)",
             row_text, re.IGNORECASE):
         return True
     if re.search(r"剩餘|remaining", total_text,
@@ -19006,7 +19009,20 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         continue
                     if is_subtotal and last_total is not None \
                             and other.row == last_total:
-                        continue  # this subtotal is its own segment
+                        # A gross/total anchor above a net
+                        # derivation (營業收入總額 - 退回 =
+                        # 營業收入淨額) composes; only a plain
+                        # subtotal is its own segment.
+                        _anchor_lab = label_of(last_total)
+                        _anchor_text = normalize_label(
+                            _anchor_lab.value).casefold() \
+                            if _anchor_lab else ""
+                        if not (re.search(
+                                r"net|淨|净", total_label_text)
+                                and re.search(
+                                    r"total|gross|總額|总额|毛",
+                                    _anchor_text)):
+                            continue
                     value = other.number
                     if value is None and other.formula:
                         value, _ = _eval_formula(
@@ -19831,7 +19847,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         _bl0 = label_of(o.row)
                         if below and o.row in total_rows \
                                 and _bl0 and re.fullmatch(
-                                    r"totals?|合計|總計|总计|合计",
+                                    r"totals?|合計|總計|总计|合计|"
+                                    r"net\s+(?:sales|revenue|"
+                                    r"purchases?)|"
+                                    r"(?:營業收入|銷售收入|銷貨|"
+                                    r"進貨)淨額",
                                     normalize_label(
                                         _bl0.value).casefold()):
                             # A bare grand total below a

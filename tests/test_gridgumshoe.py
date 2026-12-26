@@ -12446,3 +12446,63 @@ class ProbeRound20261227Night0022B(unittest.TestCase):
         self.assert_clean(
             "Operating profit,500\nImpairment loss,50\n"
             "Profit before tax,450\n")
+
+
+class ProbeRound20261227Night0052B(unittest.TestCase):
+    """00:52 probe B-line P1s: charges/costs/write-down
+    deduct from income, Total sales anchors Net sales,
+    plural Purchases of property deduct from cash flow."""
+
+    run_csv = ProbeRound20261227Night0022B.run_csv
+    assert_clean = ProbeRound20261227Night0022B.assert_clean
+    assert_flags = ProbeRound20261227Night0022B.assert_flags
+
+    def test_charges_costs_writedown_deduct(self):
+        base = ("Item,Amount\nRevenue,1000\n"
+                "Restructuring charges,100\n"
+                "Severance charges,50\n"
+                "Inventory write-down,30\n"
+                "Exit costs,20\n")
+        self.assert_clean(base + "Operating income,800\n")
+        self.assert_flags(base + "Operating income,1200\n")
+        # In a plain expense list they still add.
+        self.assert_clean(
+            "Item,Amount\nRestructuring charges,100\n"
+            "Exit costs,20\nTotal,120\n")
+        self.assert_clean(
+            "Revenue,Restructuring charges,Operating income\n"
+            "1000,100,900\n")
+
+    def test_total_sales_anchors_net_sales(self):
+        self.assert_clean(
+            "Item,Amount\nTotal sales,1000\n"
+            "Sales returns,50\nNet sales,950\n")
+        self.assert_flags(
+            "Item,Amount\nTotal sales,1000\n"
+            "Sales returns,50\nNet sales,1050\n")
+        self.assert_clean(
+            "項目,金額\n營業收入總額,1000\n"
+            "銷貨退回,50\n營業收入淨額,950\n")
+        self.assert_flags(
+            "項目,金額\n營業收入總額,1000\n"
+            "銷貨退回,50\n營業收入淨額,1050\n")
+
+    def test_plural_purchases_deduct(self):
+        self.assert_clean(
+            "Item,Amount\nOperating cash flow,1000\n"
+            "Purchases of property and equipment,300\n"
+            "Free cash flow,700\n")
+        self.assert_flags(
+            "Item,Amount\nOperating cash flow,1000\n"
+            "Purchases of property and equipment,300\n"
+            "Free cash flow,1300\n")
+        self.assert_clean(
+            "Item,Amount\n"
+            "Proceeds from sale of equipment,20\n"
+            '"Purchases of property, plant and equipment",150\n'
+            "Net cash used in investing activities,130\n")
+        self.assert_flags(
+            "Item,Amount\n"
+            "Proceeds from sale of equipment,20\n"
+            "Purchases of property and equipment,150\n"
+            "Net cash used in investing activities,170\n")
