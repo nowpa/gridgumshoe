@@ -273,6 +273,8 @@ jobs:
           with tempfile.TemporaryDirectory() as d:
               xlsx = pathlib.Path(d) / "book.xlsx"
               with zipfile.ZipFile(xlsx, "w") as z:
+                  z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>')
+                  z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
                   z.writestr(
                       "xl/workbook.xml",
                       '<workbook xmlns:r="http://schemas.'
@@ -327,6 +329,8 @@ jobs:
           with tempfile.TemporaryDirectory() as d:
               messy_xlsx = pathlib.Path(d) / "messy book.xlsx"
               with zipfile.ZipFile(messy_xlsx, "w") as z:
+                  z.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>')
+                  z.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
                   z.writestr(
                       "xl/workbook.xml",
                       '<workbook xmlns:r="http://schemas.'
