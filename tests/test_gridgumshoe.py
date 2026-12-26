@@ -4995,3 +4995,44 @@ class FreezeProbe13_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe14_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_ratio_perunit_index(self):
+        for good, bad in [
+                ("Item,Quick ratio\nA,1.2\nB,1.8\nTotal,1.5\n",
+                 "Item,Quick ratio\nA,1.2\nB,1.8\nTotal,3\n"),
+                ("Item,EPS\nA,2\nB,4\nTotal,3\n",
+                 "Item,EPS\nA,2\nB,4\nTotal,6\n"),
+                ("Item,AQI\nA,50\nB,80\nTotal,65\n",
+                 "Item,AQI\nA,50\nB,80\nTotal,130\n"),
+                ("項目,師生比\nA,10\nB,20\n總計,15\n",
+                 "項目,師生比\nA,10\nB,20\n總計,30\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe15_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_overtime_progress_max(self):
+        for good, bad in [
+                ("Regular,Overtime,Total\n40,5,45\n",
+                 "Regular,Overtime,Total\n40,5,35\n"),
+                ("Item,Count\nDone,3\nTotal,4\nProgress,75%\n",
+                 "Item,Count\nDone,3\nTotal,4\nProgress,99%\n"),
+                ("Item,Score,Max\nA,80,100\nB,90,100\n"
+                 "Total,170,200\n",
+                 "Item,Score,Max\nA,80,100\nB,90,100\n"
+                 "Total,170,100\n")]:
+            if "Progress" in good:
+                # Progress % itself is not verified here; the
+                # denominator must not flag as a sum.
+                self.assertEqual(self.run_csv(good), [], good)
+                continue
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)

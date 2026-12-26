@@ -1124,7 +1124,11 @@ def _metric_kind(text):
         r"score\s*%|"
         r"unitprice|unitcost|taxrate|"
         r"current\s+ratio|price\s+index|流動比率|價格指數|"
-        r"流失|成長|增長|評級")
+        r"流失|成長|增長|評級|"
+        r"(?<![a-z])(?:ratio|multiple|index|coefficient|aqi|gini|bmi|eps)(?![a-z])|"
+        r"倍數|指數|係數|每股盈餘|每小時|人均|日均|月均|"
+        r"(?:負債權益|師生|流動|速動|利息保障)比|"
+        r"保障倍數|相關係數")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
@@ -9505,6 +9509,16 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     r"期初存貨|進貨", o.value, re.IGNORECASE)
                 for r2 in by_row if r2 < row
                 for o in by_row[r2])
+        if re.fullmatch(r"(?i)total|總計|合計",
+                        normalize_label(cell.value)):
+            labels = [normalize_label(label_of(r2).value)
+                      for r2 in by_row if label_of(r2)]
+            if any(re.fullmatch(
+                    r"(?i)done|completed|完成|已完成", x)
+                    for x in labels) and any(re.fullmatch(
+                    r"(?i)progress|進度|完成率", x)
+                    for x in labels):
+                return False  # denominator, not a sum
         return is_total_label(cell.value)
 
     total_rows = {r for r in by_row if row_is_total(r)}
@@ -9891,6 +9905,10 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             _kpi = _metric_kind(
                 (label.value if label else "") + " "
                 + header_text.get(cell.col, ""))
+            if _kpi == "peak" and re.fullmatch(
+                    r"max|maximum|滿分|最高分",
+                    header_text.get(cell.col, "").strip()):
+                _kpi = None  # exam Max column sums to total max
             if _kpi:
                 _seg = max((row for row in header_rows
                             if row < r), default=0)
@@ -11771,12 +11789,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 r"每|factor|nightly|hourly|daily|weekly|"
                 r"rate_per|units_per|emission|時薪|房價|"
                 r"\bcpc\b|\baov\b|\barpu\b|wage|salary_per|"
-                r"width|height|寬|高|time|current|duration")
+                r"width|height|寬|高|(?<![a-z])time(?![a-z])|current|duration")
             _quantity_like = (
                 r"(?<![a-z])qty(?![a-z])|quantity|units?|"
                 r"(?<![a-z])count(?![a-z])|items?|seats?|數量|"
                 r"件數|length|width|height|長|寬|高|activity|"
-                r"shares|distance|area|boxes|speed|time|"
+                r"shares|distance|area|boxes|speed|(?<![a-z])time(?![a-z])|"
                 r"voltage|current|clicks|orders|subscribers|"
                 r"hours|nights|days|guests|rooms|students|"
                 r"employees|members|users|visits|sessions|"

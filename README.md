@@ -405,7 +405,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 218 tests (repo only;
+python3 -m unittest discover -s tests   # 220 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

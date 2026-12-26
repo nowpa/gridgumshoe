@@ -55,11 +55,9 @@ in `.gitattributes`, along with `tests/`, `.github/` and
   file `gridgumshoe` (one word), bundled skill
   `grid-gumshoe` (hyphenated skill-name convention).
   Both intentional; do not rename either.
-- [ ] GitHub Action Marketplace listing: `action.yml`
-      (composite, inputs file/format/fail-on/
-      python-executable, output exit-code, branding) is
-      prepared; listing publishes only with the public
-      release. OpenSSF Scorecard: run/badge only after
+- [x] GitHub Action Marketplace: not listed in v0.1.0
+      (decision 2026-12-26; reference by repo and tag).
+      Listing deferred to a later version. OpenSSF Scorecard: run/badge only after
       going public (private run would not publish a score);
       SHA-pinned actions, read-only token and branch
       protection plan already align.

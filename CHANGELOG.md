@@ -86,7 +86,8 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   `python` fallback) and pre-commit hook
   (`.pre-commit-hooks.yaml`, `language: script`, entry
   `gridgumshoe_precommit.py` checks every staged file);
-  Marketplace listing publishes with the public release.
+  Not listed on the Marketplace in v0.1.0 (reference by
+  repo and tag).
   Both interfaces are self-tested in CI (action on Linux,
   Windows and macOS; pre-commit entry executed directly with
   multiple files, its `files` regex and executable bit
