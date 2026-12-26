@@ -1491,7 +1491,8 @@ def _metric_kind(text):
             r"bmi|class\s+size|班級|mtbf|mttr|oee|mean|"
             r"unit\s+(?:cost|price)|單位成本|單價|"
             r"房價|坪效|severity|每(?:筆|單|客|件|戶|車|店|坪|房|晚)|"
-            r"[件單筆客車店戶]均|ticket", t):
+            r"[件單筆客車店戶]均|ticket|每(?:位|名|人)|"
+            r"人均|戶均|户均|(?<![a-z])per(?![a-z])", t):
         return None  # additive count/amount, not a rate
     if re.search(r"vo2\s*max|peak\s+flow|"
                  r"cumulative\s+layout\s+shift", t):
@@ -1512,6 +1513,35 @@ def _metric_kind(text):
         return "product"  # series reliability multiplies
     if re.search(r"(?<![a-z])db(?![a-z])|分貝|分贝", t):
         return "db"
+    if re.search(r"(?:女性|男性|男女|性別|性别|female|"
+                 r"women|men|gender).{0,6}"
+                 r"(?:占比|佔比|比例|share|%)|"
+                 r"%\s*(?:female|male|women|men)|"
+                 r"(?:female|male|women|men)\s*\(%\)", t):
+        return "bounded"  # population share is an average
+    if re.search(r"time\s+to\s+fill|hourly\s+(?:wage|pay)|"
+                 r"時薪|时薪|日薪|招募天數|招募天数", t):
+        return "bounded"
+    if re.search(r"單次.{0,4}成本|单次.{0,4}成本|"
+                 r"千次.{0,4}成本|"
+                 r"(?:點擊|点击|觀看|观看|轉換|转换|互動|互动|"
+                 r"獲客|获客|名單|名单|安裝|安装)成本|"
+                 r"客戶取得成本|客户取得成本|"
+                 r"customer\s+acquisition\s+cost|"
+                 r"(?<![a-z])(?:cpv|cpe)(?![a-z])|"
+                 r"(?<!總)(?<!总)(?:廣告)?頻次|(?<!总)频次|"
+                 r"品質分數|品质分数|"
+                 r"(?:reach|open|view)\s*%", t):
+        return "bounded"
+    if re.search(r"(?:單一|单一|最大|前\s*\d+\s*大|top\s*\d+)"
+                 r".{0,8}(?:占比|佔比|share)|集中度|"
+                 r"交期\s*[（(]天[）)]|交貨天數|交货天数|"
+                 r"安全(?:庫存|存量).{0,4}天|存量天數|"
+                 r"每張|每张|張均|张均|/張|/张|"
+                 r"價格\s*[（(]元/|价格\s*[（(]元/|"
+                 r"(?:on[- ]time\s+delivery|otd|cost\s+saving|"
+                 r"stockout|supplier\s+return)\s*%", t):
+        return "bounded"
     if re.search(
             r"市佔|佔有|占有|份額|market\s+share|佔比|占比", t):
         return None  # composition share: parts sum to total
@@ -1664,7 +1694,7 @@ def _metric_kind(text):
     if re.search(r"(?<![a-z])return(?![a-z])|報酬|年化", t) \
             and not re.search(
                 r"報酬金額|報酬貢獻|return\s+(?:amount|"
-                r"contribution)|contribution", t):
+                r"contribution|rate|%)|contribution", t):
         # Period returns compound; a summed total is the
         # cheat. 報酬金額/貢獻 are amounts and sum.
         return "change"
@@ -2823,32 +2853,30 @@ class _IntervalSet:
 
     def __init__(self):
         self._segs = []  # sorted disjoint [lo, hi]
+        self._pending = []
 
     def add_range(self, lo, hi):
-        if lo > hi:
-            return
-        segs = self._segs
-        out = []
-        placed = False
-        for a, b in segs:
-            if b < lo - 1:
-                out.append((a, b))
-            elif hi < a - 1:
-                if not placed:
-                    out.append((lo, hi))
-                    placed = True
-                out.append((a, b))
-            else:
-                lo = min(lo, a)
-                hi = max(hi, b)
-        if not placed:
-            out.append((lo, hi))
-        self._segs = out
+        if lo <= hi:
+            self._pending.append((lo, hi))
 
     def add(self, n):
         self.add_range(n, n)
 
+    def _flush(self):
+        if not self._pending:
+            return
+        merged = []
+        for lo, hi in sorted(self._segs + self._pending):
+            if merged and lo <= merged[-1][1] + 1:
+                if hi > merged[-1][1]:
+                    merged[-1] = (merged[-1][0], hi)
+            else:
+                merged.append((lo, hi))
+        self._segs = merged
+        self._pending = []
+
     def __contains__(self, n):
+        self._flush()
         import bisect
         i = bisect.bisect_right(
             self._segs, (n, float("inf"))) - 1
@@ -2856,7 +2884,7 @@ class _IntervalSet:
             self._segs[i][1]
 
     def __bool__(self):
-        return bool(self._segs)
+        return bool(self._segs or self._pending)
 
 
 @dataclass
@@ -2907,8 +2935,9 @@ class Finding:
 
     def as_dict(self) -> dict:
         return {"severity": self.severity, "code": self.code,
-                "sheet": self.sheet, "cell": self.cell,
-                "message": self.message}
+                "sheet": _sanitize_terminal(self.sheet),
+                "cell": self.cell,
+                "message": _sanitize_terminal(self.message)}
 
 
 # ---------------------------------------------------------------- loading
@@ -3376,7 +3405,7 @@ def _sheet_tables(zf, names, sheet_part):
                  + sheet_part.rsplit("/", 1)[1] + ".rels")
     targets = []
     if rels_part in names:
-        rel_root = _xml_fromstring(zf.read(rels_part))
+        rel_root = _xml_fromstring(_zip_read(zf, rels_part))
         for rel in rel_root:
             target = rel.get("Target", "")
             if rel.get("TargetMode") == "External":
@@ -3398,7 +3427,7 @@ def _sheet_tables(zf, names, sheet_part):
             raise ValueError(
                 f"table part {part} is referenced but missing "
                 "from the file; the workbook is corrupt")
-        root = _xml_fromstring(zf.read(part))
+        root = _xml_fromstring(_zip_read(zf, part))
         if any(_local(e.tag) == "extLst"
                for e in root.iter()):
             table_unread.append("table extension (extLst)")
@@ -3569,6 +3598,46 @@ _EXCEL_FUNCTIONS = {
     "CEILING.PRECISE", "FLOOR.PRECISE", "ISO.CEILING",
     "RTD", "CALL", "EVALUATE", "AGGREGATE", "CHOOSE",
     "LARGE", "SMALL", "ADDRESS", "TRUE", "FALSE",
+    "DSUM", "DAVERAGE", "DCOUNT", "DCOUNTA", "DMAX", "DMIN",
+    "DPRODUCT", "DSTDEV", "DSTDEVP", "DVAR", "DVARP", "DGET",
+    "GETPIVOTDATA", "SHEET", "SHEETS",
+    "MODE", "MODE.SNGL", "MODE.MULT", "VAR", "VAR.S", "VAR.P",
+    "VARA", "VARPA", "STDEVPA", "QUARTILE", "QUARTILE.INC",
+    "QUARTILE.EXC", "RANK", "RANK.EQ", "RANK.AVG",
+    "PERCENTRANK", "PERCENTRANK.INC", "PERCENTRANK.EXC",
+    "TRIMMEAN", "GEOMEAN", "HARMEAN", "CORREL", "COVARIANCE.P",
+    "COVARIANCE.S", "FREQUENCY", "FORECAST", "FORECAST.LINEAR",
+    "LINEST", "LOGEST", "TREND", "GROWTH", "SLOPE", "INTERCEPT",
+    "RSQ", "STEYX", "PEARSON", "AVEDEV", "DEVSQ", "SKEW",
+    "SKEW.P", "KURT", "NORM.DIST", "NORM.INV", "NORM.S.DIST",
+    "NORM.S.INV", "NORMSDIST", "NORMSINV", "NORMDIST",
+    "NORMINV", "BINOM.DIST", "BINOM.INV", "POISSON.DIST",
+    "EXPON.DIST", "GAMMA.DIST", "GAMMA.INV", "BETA.DIST",
+    "BETA.INV", "CHISQ.DIST", "CHISQ.INV", "T.DIST", "T.INV",
+    "F.DIST", "F.INV", "HYPGEOM.DIST", "LOGNORM.DIST",
+    "LOGNORM.INV", "NEGBINOM.DIST", "WEIBULL.DIST",
+    "CONFIDENCE.NORM", "CONFIDENCE.T", "Z.TEST", "T.TEST",
+    "CHISQ.TEST", "F.TEST", "PROB", "PERMUTATIONA",
+    "ERROR.TYPE", "ISREF", "XOR",
+    "ACCRINT", "ACCRINTM", "PRICE", "YIELD", "DURATION",
+    "MDURATION", "COUPNCD", "COUPPCD", "COUPDAYBS",
+    "COUPDAYS", "COUPDAYSNC", "COUPNUM", "DISC", "INTRATE",
+    "RECEIVED", "TBILLPRICE", "TBILLEQ", "TBILLYIELD",
+    "DOLLARDE", "DOLLARFR", "EFFECT", "NOMINAL", "ODDFPRICE",
+    "ODDFYIELD", "ODDLPRICE", "ODDLYIELD", "PRICEDISC",
+    "PRICEMAT", "YIELDDISC", "YIELDMAT", "FVSCHEDULE",
+    "PDURATION", "RRI", "WEBSERVICE",
+    "CONVERT", "BITAND", "BITOR", "BITXOR", "BITLSHIFT",
+    "BITRSHIFT", "ERF", "ERF.PRECISE", "ERFC", "ERFC.PRECISE",
+    "BESSELI", "BESSELJ", "BESSELK", "BESSELY", "COMPLEX",
+    "IMABS", "IMAGINARY", "IMARGUMENT", "IMCONJUGATE",
+    "IMCOS", "IMCOSH", "IMCOT", "IMCSC", "IMCSCH", "IMDIV",
+    "IMEXP", "IMLN", "IMLOG10", "IMLOG2", "IMPOWER",
+    "IMPRODUCT", "IMREAL", "IMSEC", "IMSECH", "IMSIN",
+    "IMSINH", "IMSQRT", "IMSUB", "IMSUM", "IMTAN",
+    "BIN2DEC", "BIN2HEX", "BIN2OCT", "DEC2BIN", "DEC2HEX",
+    "DEC2OCT", "HEX2BIN", "HEX2DEC", "HEX2OCT", "OCT2BIN",
+    "OCT2DEC", "OCT2HEX", "DELTA", "GESTEP",
 }
 
 
@@ -3609,6 +3678,8 @@ _REEVALUATED_FUNCTIONS = {
     "STDEV.P", "VAR", "VAR.S", "VAR.P", "LARGE", "SMALL",
     "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC",
     "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC",
+    "DSUM", "DAVERAGE", "DCOUNT", "DCOUNTA", "DMAX", "DMIN",
+    "DPRODUCT", "DSTDEV", "DSTDEVP", "DVAR", "DVARP", "DGET",
     "NOW", "TODAY", "RAND", "RANDBETWEEN", "RANDARRAY",
     "WEBSERVICE", "HYPERLINK", "CELL", "INFO",
 }
@@ -4132,6 +4203,30 @@ def _color_key(elem):
     return None
 
 
+def _zip_read(zf, name):
+    """Stream a zip part with a cumulative decompressed
+    budget; never trust the central-directory size."""
+    budget = getattr(zf, "_gg_budget", None)
+    if budget is None:
+        budget = MAX_UNCOMPRESSED_BYTES
+    chunks = []
+    total = 0
+    with zf.open(name) as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > budget:
+                raise ValueError(
+                    "workbook decompresses past the "
+                    f"{MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} "
+                    "MiB cap; refusing a possible zip bomb")
+            chunks.append(chunk)
+    zf._gg_budget = budget - total
+    return b"".join(chunks)
+
+
 def load_xlsx(path: Path) -> list[Sheet]:
     if path.stat().st_size > MAX_INPUT_BYTES:
         raise ValueError(
@@ -4272,7 +4367,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             continue
         _check_deadline()
         try:
-            _rel_root = _xml_fromstring(zf.read(_part))
+            _rel_root = _xml_fromstring(_zip_read(zf, _part))
         except Exception:
             if _low.endswith(".rels") or \
                     _low == "[content_types].xml":
@@ -4408,7 +4503,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         raise ValueError(
             f"workbook part {workbook_part!r} named by "
             "_rels/.rels is missing from the file")
-    _ct_root = _xml_fromstring(zf.read("[Content_Types].xml"))
+    _ct_root = _xml_fromstring(_zip_read(zf, "[Content_Types].xml"))
     _wb_ctype = None
     for _ov in _ct_root.iter():
         if _local(_ov.tag) == "Override" and \
@@ -4430,7 +4525,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
     rels = {}
     rel_types = {}
     if _wb_rels_part in names:
-        rel_root = _xml_fromstring(zf.read(_wb_rels_part))
+        rel_root = _xml_fromstring(_zip_read(zf, _wb_rels_part))
         for rel in rel_root:
             if rel.get("Id") in rels and \
                     rels[rel.get("Id")] != rel.get("Target", ""):
@@ -4464,7 +4559,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         "/sharedStrings", "xl/sharedStrings.xml")
     if _shared_part is not None:
         _check_deadline()
-        root = _xml_fromstring(zf.read(_shared_part))
+        root = _xml_fromstring(_zip_read(zf, _shared_part))
         for _si_i, si in enumerate(_children(root, "si")):
             if _si_i % 4096 == 0:
                 _check_deadline()
@@ -4475,7 +4570,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             shared.append(_rich_text(si))
 
     # sheet name -> worksheet part, via workbook + rels
-    wb = _xml_fromstring(zf.read(workbook_part))
+    wb = _xml_fromstring(_zip_read(zf, workbook_part))
     sheets_meta = []
     _sheet_ids, _sheet_rids = set(), set()
     for sh in wb.iter():
@@ -4601,7 +4696,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
     _dxf_count = 0
     _styles_part = _rel_part("/styles", "xl/styles.xml")
     if _styles_part is not None:
-        styles = _xml_fromstring(zf.read(_styles_part))
+        styles = _xml_fromstring(_zip_read(zf, _styles_part))
         if any(_local(e.tag) == "extLst"
                for e in styles.iter()) and \
                 "styles extension (extLst)" not in unread:
@@ -4897,18 +4992,18 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         rels_part = (part.rsplit("/", 1)[0] + "/_rels/"
                      + part.rsplit("/", 1)[1] + ".rels")
         if rels_part in names:
-            rel_root = _xml_fromstring(zf.read(rels_part))
+            rel_root = _xml_fromstring(_zip_read(zf, rels_part))
             if any("hyperlink" in (rel.get("Type") or "")
                    and rel.get("TargetMode") == "External"
                    for rel in rel_root):
                 sheet.unread_parts.append(
                     "external hyperlink relationship")
-        root = _xml_fromstring(zf.read(part))
+        root = _xml_fromstring(_zip_read(zf, part))
         _sheet_rel_ids = set()
         if rels_part in names:
             _sheet_rel_ids = {
                 rel.get("Id") for rel in
-                _xml_fromstring(zf.read(rels_part))}
+                _xml_fromstring(_zip_read(zf, rels_part))}
         _wb_names_hl = {n.casefold()
                         for n, _p, _st in sheets_meta}
         for elem in root.iter():
@@ -6161,17 +6256,38 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 _hi = _bisect.bisect_right(_cell_rows, _b[1])
                 for _r in _cell_rows[_lo:_hi]:
                     _merges_by_row.setdefault(_r, []).append(_b)
+            _cells_by_row_m = {}
             for _cell in sheet.cells.values():
-                for _b in _merges_by_row.get(_cell.row, ()):
-                    if _b[2] <= _cell.col <= _b[3]:
-                        _cell.merged_bounds = _b
-                        break
+                _cells_by_row_m.setdefault(
+                    _cell.row, []).append(_cell)
+            for _row, _row_cells in _cells_by_row_m.items():
+                _row_merges = sorted(
+                    _merges_by_row.get(_row, ()),
+                    key=lambda b: b[2])
+                if not _row_merges:
+                    continue
+                _mi = 0
+                for _cell in sorted(
+                        _row_cells, key=lambda c: c.col):
+                    while _mi < len(_row_merges) and \
+                            _row_merges[_mi][3] < _cell.col:
+                        _mi += 1
+                    if _mi < len(_row_merges) and \
+                            _row_merges[_mi][2] <= _cell.col \
+                            <= _row_merges[_mi][3]:
+                        _cell.merged_bounds = _row_merges[_mi]
         _cells_by_row = {}
         for _cell in sheet.cells.values():
             _cells_by_row.setdefault(_cell.row, []).append(_cell)
+        _sorted_cell_rows = sorted(_cells_by_row)
+        import bisect as _bisect2
         for _ab, _ar, _ac in array_ranges:
             _check_deadline()
-            for _r in range(_ab[0], _ab[1] + 1):
+            _lo_r = _bisect2.bisect_left(
+                _sorted_cell_rows, _ab[0])
+            _hi_r = _bisect2.bisect_right(
+                _sorted_cell_rows, _ab[1])
+            for _r in _sorted_cell_rows[_lo_r:_hi_r]:
                 for _cell in _cells_by_row.get(_r, ()):
                     if _ab[2] <= _cell.col <= _ab[3] and \
                             (_cell.row, _cell.col) != (_ar, _ac):
@@ -6282,16 +6398,17 @@ def _statistic(name: str, numbers, k=None):
     n = len(vals)
     if not n:
         return None
-    if name == "MEDIAN":
-        mid = n // 2
-        return vals[mid] if n % 2 else (vals[mid - 1] + vals[mid]) / 2
     if name == "MODE":
         from collections import Counter
-        counts = Counter(vals)
+        counts = Counter(numbers)
         best = max(counts.values())
         if best < 2:
             return None  # #N/A
-        return min(v for v, c in counts.items() if c == best)
+        # Tie: first occurring in the original order.
+        return next(v for v in numbers if counts[v] == best)
+    if name == "MEDIAN":
+        mid = n // 2
+        return vals[mid] if n % 2 else (vals[mid - 1] + vals[mid]) / 2
     if name in ("STDEV", "STDEVP", "VAR", "VARP"):
         if name in ("STDEV", "VAR") and n < 2:
             return None  # #DIV/0!
@@ -6300,7 +6417,7 @@ def _statistic(name: str, numbers, k=None):
         var = ss / (n - 1) if name in ("STDEV", "VAR") else ss / n
         return var ** 0.5 if name.startswith("STDEV") else var
     if name in ("LARGE", "SMALL"):
-        if k is None or k != int(k) or not 1 <= int(k) <= n:
+        if k is None or not 1 <= int(k) <= n:
             return None
         return vals[n - int(k)] if name == "LARGE" else vals[int(k) - 1]
     if name in ("PERCENTILE.INC", "PERCENTILE"):
@@ -6322,11 +6439,11 @@ def _statistic(name: str, numbers, k=None):
             return vals[-1]
         return vals[lo - 1] + frac * (vals[lo] - vals[lo - 1])
     if name in ("QUARTILE.INC", "QUARTILE"):
-        if k is None or int(k) != k or not 0 <= int(k) <= 4:
+        if k is None or not 0 <= int(k) <= 4:
             return None
         return _statistic("PERCENTILE.INC", vals, int(k) / 4)
     if name == "QUARTILE.EXC":
-        if k is None or int(k) != k or not 1 <= int(k) <= 3:
+        if k is None or not 1 <= int(k) <= 3:
             return None
         return _statistic("PERCENTILE.EXC", vals, int(k) / 4)
     return None
@@ -6367,7 +6484,28 @@ _STRUCTURAL_ARGS = {
     "AGGREGATE": {0, 1}, "CHOOSE": {0}, "LARGE": {1},
     "SMALL": {1}, "WEEKDAY": {1}, "ADDRESS": {0, 1, 2, 3},
     "OFFSET": {1, 2, 3, 4}, "RANK": {2}, "RANK.EQ": {2},
-    "PERCENTRANK": {2}, "TRIMMEAN": {1}, "COLUMN": set(),
+    "RANK.AVG": {2},
+    "PERCENTRANK": {2}, "PERCENTRANK.INC": {2},
+    "PERCENTRANK.EXC": {2},
+    "DSUM": {1}, "DAVERAGE": {1}, "DCOUNT": {1},
+    "DCOUNTA": {1}, "DMAX": {1}, "DMIN": {1},
+    "DPRODUCT": {1}, "DSTDEV": {1}, "DSTDEVP": {1},
+    "DVAR": {1}, "DVARP": {1}, "DGET": {1},
+    "PRICE": {5, 6}, "YIELD": {5, 6}, "DURATION": {3, 4},
+    "MDURATION": {3, 4}, "COUPNCD": {2, 3},
+    "COUPPCD": {2, 3}, "COUPDAYBS": {2, 3},
+    "COUPDAYS": {2, 3}, "COUPDAYSNC": {2, 3},
+    "COUPNUM": {2, 3}, "DISC": {4}, "INTRATE": {4},
+    "RECEIVED": {4}, "ACCRINT": {5, 6}, "ACCRINTM": {3},
+    "EFFECT": {1}, "NOMINAL": {1}, "DOLLARDE": {1},
+    "DOLLARFR": {1}, "CUMIPMT": {1, 3, 4, 5},
+    "CUMPRINC": {1, 3, 4, 5}, "ISPMT": {1, 2},
+    "DEC2BIN": {1}, "DEC2HEX": {1}, "DEC2OCT": {1},
+    "BIN2HEX": {1}, "BIN2OCT": {1}, "HEX2BIN": {1},
+    "HEX2OCT": {1}, "OCT2BIN": {1}, "OCT2HEX": {1},
+    "BITLSHIFT": {1}, "BITRSHIFT": {1},
+    "BESSELI": {1}, "BESSELJ": {1}, "BESSELK": {1},
+    "BESSELY": {1}, "IMPOWER": {1}, "GESTEP": {1}, "TRIMMEAN": {1}, "COLUMN": set(),
     "ROW": set(), "TAKE": {1, 2}, "DROP": {1, 2},
     "POWER": {1}, "EDATE": {1}, "EOMONTH": {1},
     "QUARTILE": {1}, "QUARTILE.INC": {1}, "QUARTILE.EXC": {1},
@@ -6381,6 +6519,28 @@ _SHEET_QUALIFIER = re.compile(r"(?:'(?:[^']|'')+'|[^\s!]+)!")
 
 
 def _blank_structural(formula: str) -> str:
+    # INDIRECT("A"&2) / ADDRESS(ROW()+10,3) / OFFSET(A1,2*30,0):
+    # row/column arithmetic inside reference builders is
+    # structure, not a magic business number.
+    for _m in re.finditer(
+            r"\b(?:INDIRECT|ADDRESS|OFFSET)\s*\(",
+            formula, re.IGNORECASE):
+        _depth, _end = 0, None
+        for _i in range(_m.end() - 1, len(formula)):
+            if formula[_i] == "(":
+                _depth += 1
+            elif formula[_i] == ")":
+                _depth -= 1
+                if _depth == 0:
+                    _end = _i
+                    break
+        if _end is not None:
+            _seg = formula[_m.end():_end]
+            _seg = re.sub(
+                r"(?<![\w.])(?:\d+(?:\.\d*)?|\.\d+)",
+                lambda m: " " * len(m.group(0)), _seg)
+            formula = (formula[:_m.end()] + _seg
+                       + formula[_end:])
     chars = list(formula)
     for match in _FUNC_CALL.finditer(formula):
         positions = _STRUCTURAL_ARGS.get(match.group(1).upper())
@@ -7196,6 +7356,12 @@ class _Evaluator:
         if isinstance(cell.value, bool):
             return cell.value
         if cell.is_text and isinstance(cell.value, str):
+            if self.sheet.all_text and cell.number is not None \
+                    and re.fullmatch(
+                        r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+                        r"(?:[eE][+-]?\d+)?%?",
+                        cell.value.strip()):
+                return cell.number  # CSV import: number
             return cell.value  # text "5" stays text
         if cell.number is not None:
             return cell.number
@@ -7756,7 +7922,10 @@ class _Evaluator:
                 if isinstance(value, float):
                     return _general_text(value)
                 return str(value)
-            return text_of(left_node) + text_of(right_node)
+            _l, _r = text_of(left_node), text_of(right_node)
+            if len(_l) + len(_r) > 32767:
+                raise _KnownError("text over 32767 chars")
+            return _l + _r
         if op in ("=", "<>", "<", ">", "<=", ">="):
             def operand(node):
                 value = self.eval(node)
@@ -8282,6 +8451,133 @@ class _Evaluator:
                     f"{fn} undefined for these inputs",
                     kind="na" if _name == "MODE" else "error")
             return result
+        if fn in ("DSUM", "DAVERAGE", "DCOUNT", "DCOUNTA",
+                  "DMAX", "DMIN", "DPRODUCT", "DSTDEV",
+                  "DSTDEVP", "DVAR", "DVARP", "DGET"):
+            if len(args) != 3:
+                raise _Unknown(f"{fn} arity")
+            db = self.eval(args[0])
+            crit = self.eval(args[2])
+            if not isinstance(db, _Range) or \
+                    not isinstance(crit, _Range):
+                raise _Unknown(f"{fn} range")
+            field = self.scalar(self.eval(args[1]))
+            grid = self.range_grid(db.bounds, sheet=db.sheet)
+            cgrid = self.range_grid(crit.bounds,
+                                    sheet=crit.sheet)
+            if not grid or not cgrid:
+                raise _Unknown(f"{fn} empty range")
+            def _hdr(cell):
+                if cell is None:
+                    return ""
+                v = self.cell_scalar(cell) if not (
+                    cell.formula and cell.value is None) \
+                    else None
+                return str(v).strip().casefold() \
+                    if v is not None else ""
+            headers = [_hdr(c) for c in grid[0]]
+            if isinstance(field, (int, float)) and \
+                    not isinstance(field, bool):
+                fidx = int(field) - 1
+                if not 0 <= fidx < len(headers):
+                    raise _KnownError(f"{fn} field index")
+            elif isinstance(field, str) and \
+                    field.strip().casefold() in headers:
+                fidx = headers.index(field.strip().casefold())
+            else:
+                raise _KnownError(f"{fn} field label")
+            crit_cols = []
+            for j, cell in enumerate(cgrid[0]):
+                label = _hdr(cell)
+                if not label:
+                    # Computed criteria (blank header +
+                    # formula) are disclosed, not guessed.
+                    if any(r[j] is not None and r[j].formula
+                           for r in cgrid[1:]):
+                        raise _Unknown(
+                            f"{fn} computed criteria")
+                    continue
+                if label not in headers:
+                    raise _KnownError(
+                        f"{fn} criteria label")
+                crit_cols.append((j, headers.index(label)))
+            matched = []
+            for row in grid[1:]:
+                for crow in cgrid[1:]:
+                    ok = True
+                    for j, di in crit_cols:
+                        ccell = crow[j] if j < len(crow) \
+                            else None
+                        if ccell is None or (
+                                ccell.value is None
+                                and not ccell.formula):
+                            continue  # blank criteria: any
+                        criteria = self.cell_scalar(ccell)
+                        dcell = row[di] if di < len(row) \
+                            else None
+                        try:
+                            hit = _criteria_match(
+                                dcell, criteria,
+                                self.sheet.date1904)
+                        except _Unknown:
+                            # Uncached formula input: resolve.
+                            if dcell is not None and \
+                                    dcell.formula:
+                                _v = self.resolved_value(dcell)
+                                hit = _criteria_match(
+                                    Cell(dcell.row, dcell.col,
+                                         _v), criteria,
+                                    self.sheet.date1904)
+                            else:
+                                raise
+                        if not hit:
+                            ok = False
+                            break
+                    if ok:
+                        matched.append(row)
+                        break
+            cells = [r[fidx] if fidx < len(r) else None
+                     for r in matched]
+            if fn == "DGET":
+                if not cells:
+                    raise _KnownError("DGET no match")
+                if len(cells) > 1:
+                    raise _KnownError("DGET multiple matches",
+                                      kind="num")
+                return self.cell_scalar(cells[0]) \
+                    if cells[0] is not None else None
+            if fn == "DCOUNTA":
+                return float(sum(
+                    1 for c in cells if c is not None and (
+                        c.value is not None or c.formula)))
+            numbers = []
+            for c in cells:
+                if c is None:
+                    continue
+                if c.is_error:
+                    raise _KnownError(f"{fn} error input")
+                n = self.cell_number(c)
+                if n is not None:
+                    numbers.append(n)
+            if fn == "DCOUNT":
+                return float(len(numbers))
+            if not numbers:
+                if fn in ("DSUM", "DPRODUCT"):
+                    return 0.0
+                raise _KnownError(f"{fn} of no numbers")
+            _map = {"DSUM": "SUM", "DAVERAGE": "AVERAGE",
+                    "DMAX": "MAX", "DMIN": "MIN",
+                    "DSTDEV": "STDEV", "DSTDEVP": "STDEVP",
+                    "DVAR": "VAR", "DVARP": "VARP"}
+            if fn == "DPRODUCT":
+                result = 1.0
+                for n in numbers:
+                    result *= n
+                return result
+            result = _aggregate(_map[fn], numbers)
+            if result is None:
+                raise _KnownError(f"{fn} undefined")
+            return result
         if fn == "SUMPRODUCT":
             grids = []
             for arg in args:
@@ -8425,7 +8721,7 @@ class _Evaluator:
                     raise _KnownError("error in lookup table")
                 key = self.cell_scalar(key_cell)
                 if exact:
-                    if _exact_match(key_cell, lookup):
+                    if _exact_match(key_cell, lookup, self.sheet.all_text):
                         chosen = row
                         break
                 elif _compare("<=", key, lookup):
@@ -8526,7 +8822,7 @@ class _Evaluator:
             chosen = None
             for i, cell in enumerate(cells, start=1):
                 if match_type == 0:
-                    if _exact_match(cell, lookup):
+                    if _exact_match(cell, lookup, self.sheet.all_text):
                         return float(i)
                 elif match_type > 0:
                     key = self.cell_scalar(cell)
@@ -8828,7 +9124,7 @@ class _Evaluator:
                             "*", "~*").replace("?", "~?") \
                             if isinstance(lookup, str) \
                             else lookup
-                        matched = _exact_match(cell, criteria)
+                        matched = _exact_match(cell, criteria, self.sheet.all_text)
                     else:
                         matched = isinstance(lookup, str) and \
                             cell is not None and isinstance(
@@ -8935,7 +9231,7 @@ class _Evaluator:
                         # XLOOKUP exact mode has no wildcards:
                         # pass the escaped criteria so a literal
                         # * in the lookup stays literal.
-                        matched = _exact_match(key_cell, criteria)
+                        matched = _exact_match(key_cell, criteria, self.sheet.all_text)
                     else:
                         # Wildcard mode: the lookup is a text
                         # pattern, never a criteria operator
@@ -8994,6 +9290,12 @@ class _Evaluator:
             values = self.aggregate_numbers(args[1:])
             return sum(v / (1 + rate) ** (i + 1)
                        for i, v in enumerate(values))
+        _arity = {"PMT": (3, 5), "PV": (3, 5), "FV": (3, 5),
+                  "NPER": (3, 5), "IPMT": (4, 6),
+                  "PPMT": (4, 6)}
+        if fn in _arity and not _arity[fn][0] <= len(args) \
+                <= _arity[fn][1]:
+            raise _KnownError(f"{fn} arity")
         rate, nper = num(0), num(1)
         if fn in ("IPMT", "PPMT"):
             per, pv = num(1), num(3)
@@ -9249,7 +9551,10 @@ class _Evaluator:
                 return result
 
             def checked(result):
-                if len(result.encode("utf-16-le")) // 2 > 32767:
+                if len(result) > 32767 or (
+                        len(result) > 16383 and
+                        len(result.encode("utf-16-le")) // 2
+                        > 32767):
                     raise _KnownError("text over 32767 chars")
                 return result
 
@@ -9303,6 +9608,11 @@ class _Evaluator:
                             else m.group(0)
                     return checked(re.sub(
                         re.escape(old_t), _sub, text))
+                _occ = text.count(old_t)
+                if len(text) + _occ * max(
+                        0, len(new_t) - len(old_t)) > 32767:
+                    raise _KnownError(
+                        "text over 32767 chars")
                 return checked(text.replace(old_t, new_t))
             if fn == "REPLACE":
                 text = arg_text(0)
@@ -9310,10 +9620,14 @@ class _Evaluator:
                 count = int(self.number(self.eval(args[2])))
                 if start < 1 or count < 0:
                     raise _KnownError("REPLACE domain")
+                _new = arg_text(3)
+                if len(text) - count + len(_new) > 32767:
+                    raise _KnownError(
+                        "text over 32767 chars")
                 parts = units(text)
                 return checked(from_units(
                     parts[:start - 1]
-                    + units(arg_text(3))
+                    + units(_new)
                     + parts[start - 1 + count:]))
             if fn in ("FIND", "SEARCH"):
                 needle, hay = arg_text(0), arg_text(1)
@@ -9386,6 +9700,11 @@ class _Evaluator:
                         values.append(text_of(value))
                 if ignore:
                     values = [v for v in values if v != ""]
+                if sum(len(v) for v in values) + \
+                        len(delim) * max(0, len(values) - 1) \
+                        > 32767:
+                    raise _KnownError(
+                        "text over 32767 chars")
                 return checked(delim.join(values))
             values = []
             for arg in args:
@@ -9403,6 +9722,8 @@ class _Evaluator:
                         "in older Excel; disclose")
                 else:
                     values.append(text_of(value))
+            if sum(len(v) for v in values) > 32767:
+                raise _KnownError("text over 32767 chars")
             return checked("".join(values))
         if fn == "LEN":
             value = self.scalar(self.eval(args[0]))
@@ -10052,7 +10373,7 @@ def _wildcard_match(pattern: str, value: str) -> bool:
     return p == len(tokens)
 
 
-def _exact_match(cell, criteria) -> bool:
+def _exact_match(cell, criteria, csv=False) -> bool:
     """Exact lookup (VLOOKUP/MATCH/XLOOKUP mode 0) does not
     coerce types: text "5" does not match number 5.
     COUNTIF criteria do coerce and keep _criteria_match."""
@@ -10064,6 +10385,12 @@ def _exact_match(cell, criteria) -> bool:
     if isinstance(criteria, bool) or isinstance(value, bool):
         return type(value) is type(criteria) and value == criteria
     if isinstance(criteria, (int, float)):
+        if csv and isinstance(value, str):
+            # CSV numeric cells are stored as text; Excel
+            # imports them as numbers, so exact lookup hits.
+            return cell.number is not None and \
+                float(f"{cell.number:.15g}") == \
+                float(f"{float(criteria):.15g}")
         return isinstance(value, (int, float)) and \
             not cell.is_text and \
             float(f"{float(value):.15g}") == \
@@ -12996,22 +13323,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         f"={formula} is text, but the stored "
                         f"value is {_fmt(cell.number)}")
             elif expected is None and not known_error:
-                known_fns = {
-                    "SUM", "AVERAGE", "COUNT", "COUNTA", "MIN", "MAX",
-                    "PRODUCT", "SUMPRODUCT", "SUMIF", "SUMIFS",
-                    "COUNTIF", "COUNTIFS", "AVERAGEIF", "AVERAGEIFS",
-                    "MINIFS", "MAXIFS", "IF", "IFERROR", "IFNA",
-                    "CHOOSE", "IFS", "SWITCH",
-                    "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH",
-                    "SUBTOTAL", "AND", "OR", "NOT", "ROUND", "ROUNDUP",
-                    "ROUNDDOWN", "TRUNC", "ABS", "INT", "SQRT", "SIGN",
-                    "POWER", "MOD", "LEN", "VALUE", "DATE", "TIME",
-                    "YEAR", "MONTH", "DAY", "WEEKDAY", "EDATE",
-                    "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY",
-                    "CHAR", "CODE", "TEXT", "NA", "INDIRECT", "OFFSET",
-                    "NOW", "TODAY", "RAND", "RANDBETWEEN",
-                    "RANDARRAY", "WEBSERVICE", "HYPERLINK",
-                    "AGGREGATE"}
+                known_fns = _REEVALUATED_FUNCTIONS
                 unknown_fns = sorted({
                     fn.upper().removeprefix("_XLFN.")
                     for fn in re.findall(
@@ -13131,7 +13443,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     # Spill/array followers repeat one cause per cell:
     # collapse identical unresolved/unread warnings to
     # the first, however many cells the array spans.
-    _seen_warn = set()
+    _seen_warn = {}
     _collapsed = []
     for _f in findings:
         if _f.code in ("unresolved-reference",
@@ -13139,9 +13451,15 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             _key = (_f.code, re.sub(
                 r"[A-Z]{1,3}\d+|\d+", "#", _f.message))
             if _key in _seen_warn:
+                _seen_warn[_key][1] += 1
                 continue
-            _seen_warn.add(_key)
+            _seen_warn[_key] = [_f, 0]
         _collapsed.append(_f)
+    for _first, _extra in _seen_warn.values():
+        if _extra:
+            _first.message += (
+                f" (and {_extra} more cell(s) with the "
+                "same warning)")
     return _collapsed
 
 
@@ -17778,9 +18096,9 @@ def _sanitize_terminal(text) -> str:
     text = str(text)
     text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text)
     text = re.sub(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)", "", text)
-    text = re.sub(r"[\x00-\x1f\x7f]", " ", text)
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f]", " ", text)
     text = re.sub(r"[\u200b-\u200f\u202a-\u202e"
-                  r"\u2066-\u2069\ufeff]", "", text)
+                  r"\u2066-\u2069\ufeff\u061c]", "", text)
     return text
 
 
@@ -17946,7 +18264,8 @@ def main(argv: list[str] | None = None) -> int:
     _DEADLINE = None
     if args.format == "json":
         print(json.dumps(
-            {"schema_version": 1, "file": str(args.file),
+            {"schema_version": 1,
+             "file": _sanitize_terminal(args.file),
              "error": None,
              "findings": [f.as_dict() for f in findings],
              "summary": {

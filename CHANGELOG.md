@@ -61,7 +61,11 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   per-subscriber/availability KPIs, and labelled-total
   rounding tolerance by places. Bank/securities KPIs,
   `XMATCH`/`LOOKUP`, rounding family and `XOR` included.
-  369 tests.
+  Database functions (`DSUM`…`DGET`), CSV numeric exact/
+  approximate lookups, HR/procurement/ads bounded KPIs,
+  string-amplification and zip-streaming caps, interval/
+  merge/array linearisation, and collapsed-warning counts.
+  372 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary

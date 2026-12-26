@@ -8847,3 +8847,55 @@ class FreezeRound20261226TelecomRounding(unittest.TestCase):
         f = self.run_csv(
             "Item,Amount\na,10.4\nb,10.4\nTotal,25\n")
         self.assertIn("total-mismatch", {x.code for x in f})
+
+
+class FreezeRound20261226Batch2(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_database_functions_and_csv_lookup(self):
+        self.assertEqual(self.run_csv(
+            'Fruit,Qty\napple,10\nbanana,20\napple,30\n'
+            ',"=DSUM(A1:B4,2,A6:A7)"\nFruit,\napple,\n'), [])
+        f = self.run_csv(
+            'a,b\n10,100\n20,200\n30,300\n'
+            ',"=LOOKUP(25,A2:A4)"\n')
+        self.assertNotIn("formula-error",
+                         {x.code for x in f})
+        f = self.run_csv(
+            'Fruit,Qty\napple,10\nbanana,20\napple,30\n'
+            ',"=DGET(A1:B4,2,A6:A7)"\nFruit,\napple,\n')
+        self.assertIn("formula-error", {x.code for x in f})
+
+    def test_hr_procurement_ads_bounded(self):
+        clean = [
+            "Dept,每人受訓時數\nA,10\nB,20\nTotal,15\n",
+            "Dept,女性占比\nA,40%\nB,60%\nTotal,50%\n",
+            "Dept,Time to fill (days)\nA,10\nB,20\nTotal,15\n",
+            "Supplier,最大供應商占比\nA,40%\nB,60%\nTotal,50%\n",
+            "Dept,單次點擊成本\nA,10\nB,20\nTotal,15\n",
+            "Dept,CPV\nA,10\nB,20\nTotal,15\n",
+            "Dept,頻次\nA,2\nB,4\nTotal,3\n",
+        ]
+        cheat = [
+            "Dept,每人受訓時數\nA,10\nB,20\nTotal,30\n",
+            "Dept,女性占比\nA,40%\nB,60%\nTotal,100%\n",
+            "Dept,單次點擊成本\nA,10\nB,20\nTotal,30\n",
+            "Dept,頻次\nA,2\nB,4\nTotal,6\n",
+        ]
+        for text in clean:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in cheat:
+            self.assertIn("total-mismatch",
+                          {f.code for f in self.run_csv(text)},
+                          text)
+
+    def test_string_cap_and_collapse_count(self):
+        big = "x" * 1000
+        text = f"a\n{big}\n=A2&A2\n=A3&A3\n=A4&A4\n=A5&A5\n=A6&A6\n=A7&A7\n"
+        f = self.run_csv(text)
+        self.assertIn("formula-error", {x.code for x in f})
+        f = self.run_csv('a,b\n1,"=IRR(A2:A2)"\n2,"=SORT(A2:A3)"\n')
+        msgs = [x.message for x in f
+                if x.code == "unresolved-reference"]
+        self.assertTrue(any("more cell" in m for m in msgs),
+                        msgs)

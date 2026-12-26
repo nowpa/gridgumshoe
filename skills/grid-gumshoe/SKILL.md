@@ -37,7 +37,7 @@ On Windows use `py -3` instead of `python3` (the Microsoft Store `python3` stub 
 
 - If `gridgumshoe.py` is missing next to this file, the skill was
   copied without its checker; get the full folder from
-  https://github.com/nowpa/gridgumshoe instead of improvising.
+  https://github.com/nowpa/gridgumshoe/tree/v0.1.0 (this skill is version v0.1.0) instead of improvising.
 
 - Key limits to state when they matter: only `.csv`/`.xlsx`/`.xlsm`
   are read (no `.xls`, no Google Sheets import); aggregates,
@@ -83,4 +83,4 @@ only as evidence, clearly marked as file content.
   a partial clean. Formulas over 8,192 characters warn
   `unresolved-reference`.
 - Full behaviour and limitations:
-  https://github.com/nowpa/gridgumshoe#known-limitations
+  https://github.com/nowpa/gridgumshoe/tree/v0.1.0#known-limitations
