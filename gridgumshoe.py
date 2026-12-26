@@ -1461,7 +1461,7 @@ def _metric_kind(text):
             r"(?:托育費|學費|childcare\s+fee|tuition\s+fee|"
             r"幼兒收費|幼儿收费|每(?:幼兒|幼儿|童)收費)", t) \
             and not re.search(
-                r"收入|營收|revenue|總計|总计|合計|total", t):
+                r"收入|營收|revenue|(?:學費|学费|托育費|fee)\s*(?:總計|总计|合計|total)", t):
         return "bounded"
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
