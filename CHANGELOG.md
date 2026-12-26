@@ -11,6 +11,17 @@
 
 ### Fixed
 
+- Rows squashed to 5pt or less without the hidden flag
+  still count in `SUBTOTAL(101-111)`/`AGGREGATE`
+  recomputation (only `hidden="1"` rows are excluded;
+  squashed rows in a plain aggregate still warn as
+  near-invisible), finance `type` arguments normalise
+  any nonzero value (2, 0.5, -1) to beginning-of-period
+  instead of extrapolating, and `*IF`/`*IFS` criteria or
+  `MATCH`/`VLOOKUP`/`HLOOKUP` lookups over Excel's
+  255-character limit are disclosed as unresolved
+  instead of false-alarming (`XMATCH`/`XLOOKUP` exempt).
+  Trailing-space criteria keep Excel semantics (ignored).
 - Equity rollforwards anchor on `期初權益總額`/`期末權益總額`
   and `Opening total equity`/`Closing total equity`
   (comprehensive income between them is a component, a
@@ -243,7 +254,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-514 tests.
+518 tests.
 
 ## v0.1.0 — 2026-12-26
 

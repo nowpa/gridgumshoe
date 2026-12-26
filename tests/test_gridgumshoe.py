@@ -12685,3 +12685,77 @@ class ProbeRound20261227Night0152A(unittest.TestCase):
                               "formula-error-mismatch",
                               "stale-or-wrong-total")]
             self.assertTrue(bad, formula)
+
+
+class ProbeRound20261227Night0322A(unittest.TestCase):
+    """02:22 A ht-hidden + 02:52 A finance type / 255-char
+    criteria. Trailing-space criteria stay Excel-style
+    (ignored); Calc differs, documented in QUEUE.md."""
+
+    run_xlsx = ProbeRound20261227Night0122A.run_xlsx
+
+    def mismatches(self, rows):
+        return [f for f in self.run_xlsx(rows)
+                if f.code in ("formula-mismatch",
+                              "formula-error-mismatch",
+                              "stale-or-wrong-total")]
+
+    def test_squashed_row_still_counts_in_subtotal(self):
+        rows = ('<row r="1"><c r="A1"><v>10</v></c></row>'
+                '<row r="2" ht="5" customHeight="1">'
+                '<c r="A2"><v>20</v></c></row>'
+                '<row r="3"><c r="A3"><v>30</v></c>'
+                '<c r="B3"><f>SUBTOTAL(109,A1:A3)</f>'
+                '<v>60</v></c>'
+                '<c r="C3"><f>AGGREGATE(9,5,A1:A3)</f>'
+                '<v>60</v></c></row>')
+        self.assertEqual(self.mismatches(rows), [])
+        # Cached 40 (squashed row excluded) is wrong.
+        self.assertTrue(self.mismatches(
+            rows.replace("<v>60</v>", "<v>40</v>", 1)))
+        # Truly hidden rows are still excluded.
+        hidden = rows.replace('ht="5" customHeight="1"',
+                              'hidden="1"')
+        self.assertEqual(self.mismatches(
+            hidden.replace("<v>60</v>", "<v>40</v>")), [])
+        # Near-invisible rows in a plain SUM still warn.
+        summed = rows.replace("SUBTOTAL(109,A1:A3)",
+                              "SUM(A1:A3)")
+        self.assertIn("hidden-in-aggregate",
+                      {f.code for f in self.run_xlsx(summed)})
+
+    def test_finance_type_nonzero_normalises_to_one(self):
+        rows = ('<row r="1">'
+                '<c r="A1"><f>PMT(0.01,12,-1200,0,2)</f>'
+                '<v>105.562917241594</v></c>'
+                '<c r="B1"><f>PMT(0.01,12,-1200,0,0.5)</f>'
+                '<v>105.562917241594</v></c>'
+                '<c r="C1"><f>PMT(0.01,12,-1200,0,-1)</f>'
+                '<v>105.562917241594</v></c>'
+                '<c r="D1"><f>IPMT(0.01,1,12,-1200,0,2)</f>'
+                '<v>0</v></c>'
+                '<c r="E1"><f>FV(0.01,12,-100,0,2)</f>'
+                '<v>1280.9328043329</v></c>'
+                '</row>')
+        self.assertEqual(self.mismatches(rows), [])
+
+    def test_criteria_over_255_chars_unresolved(self):
+        long = "a" * 256
+        rows = (f'<row r="1"><c r="A1" t="inlineStr"><is>'
+                f'<t>{long}</t></is></c>'
+                f'<c r="B1"><f>COUNTIF(A1:A1,"{long}")</f>'
+                '<v>0</v></c>'
+                f'<c r="C1"><f>MATCH("{long}",A1:A1,0)</f>'
+                '<v>1</v></c>'
+                f'<c r="D1"><f>XMATCH("{long}",A1:A1)</f>'
+                '<v>1</v></c></row>')
+        # Excel 255 limit vs Calc counting: neither cached
+        # value may false-alarm; XMATCH is exempt and exact.
+        self.assertEqual(self.mismatches(rows), [])
+
+    def test_trailing_space_criteria_follow_excel(self):
+        rows = ('<row r="1"><c r="A1" t="inlineStr"><is>'
+                '<t>apple </t></is></c>'
+                '<c r="B1"><f>COUNTIF(A1:A1,"apple")</f>'
+                '<v>1</v></c></row>')
+        self.assertEqual(self.mismatches(rows), [])

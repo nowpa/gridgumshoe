@@ -133,6 +133,36 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 03:22 found new P1 (freeze stays
+  reset; 02:22 A ht-hidden + 02:52 A finance-type/255
+  fixed this round, 518 tests; 02:52 A trailing-space
+  criteria are Excel semantics -- Excel ignores trailing
+  spaces, Calc does not -- kept, regression-guarded).
+  A x2: MIN/MAX/AGGREGATE prefix-segment recompute only
+  reads c.number, missing resolved uncached-formula
+  values and CSV imported date serials (MIN over
+  uncached 5 + 7 cached 5 false-alarms 7, cached 7
+  false-cleans; CSV MIN/MAX over dates error);
+  AVERAGEA/STDEVA/VARA range branch likewise skips
+  uncached formula upstreams (cached 6/1.41421/2
+  false-alarm).
+  B x3: rollforward deductions add (Unused amounts
+  reversed under Closing provision; 收現/收回应收账款
+  under 期末應收帳款/期末应收账款; 固定资产处置 under
+  期末固定资产）; standard bottom lines unchecked
+  (retained-earnings rollforward with Net loss/淨損/
+  净亏损 en+zh+简中； 简中 cash-flow 经营/投资/筹资活动
+  产生的现金流量净额 + 现金及现金等价物净增加额/期初/
+  期末余额； Gross margin/毛利润）; Beginning/Ending
+  cash balance not rollforward anchors (Net increase in
+  cash misread as a total of the opening row).
+  C x3 (perf/crash): plain numeric cell loop has no
+  deadline check (200k cells 1.5MB timeout 75 no exit 2;
+  check every N rows); sheet rels duplicate table
+  targets re-read/re-parse per rel (160k rels to one
+  table 474KB timeout 75; dedupe targets + deadline);
+  corrupt ZIP_LZMA entry crashes traceback exit 1
+  (LZMAError not caught in load_xlsx/main; must exit 2).
 - [ ] Probe 2026-12-27 02:52 found new P1 (freeze stays
   reset; 02:22 B-line fixed 9c08d9f, 514 tests; CI red
   only on QUEUE test-count claim, fixed with this entry).
@@ -520,7 +550,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (514 tests at the current freeze-round
+  rounds since (518 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

@@ -3824,6 +3824,11 @@ class Sheet:
     name: str
     cells: dict[tuple[int, int], Cell] = field(default_factory=dict)
     hidden_rows: set[int] = field(default_factory=set)
+    # Rows squashed to <=5pt without the hidden flag:
+    # near-invisible for warnings, but Excel SUBTOTAL/
+    # AGGREGATE still count them (only hidden="1" rows
+    # are excluded), so they never join hidden_rows.
+    squashed_rows: set[int] = field(default_factory=set)
     hidden_cols: object = field(default_factory=_IntervalSet)
     all_text: bool = False  # CSV: every cell is text by construction
     decimal_comma: bool = False
@@ -8202,7 +8207,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 ht = row_elem.get("ht")
                 try:
                     if ht is not None and float(ht) <= 5.0:
-                        sheet.hidden_rows.add(row_no)
+                        sheet.squashed_rows.add(row_no)
                 except ValueError:
                     pass
             next_col = 1
@@ -10552,6 +10557,12 @@ class _Evaluator:
         depend on LET/resolving context); total cached elements
         are capped so threshold criteria cannot OOM the cache.
         """
+        if any(isinstance(c, str) and len(c) > 255
+               for _b, c, _s in pairs):
+            # Excel *IF criteria over 255 chars return
+            # wrong/zero results (Calc counts them); the
+            # cached value cannot be verified either way.
+            raise _Unknown("criteria over 255 characters")
         def _tag(criteria):
             if isinstance(criteria, (str, int, float, bool)) \
                     or criteria is None:
@@ -11633,6 +11644,10 @@ class _Evaluator:
             if len(args) not in (3, 4):
                 raise _Unknown("VLOOKUP arity")
             lookup = self.scalar(self.eval(args[0]))
+            if isinstance(lookup, str) and len(lookup) > 255:
+                # Excel VLOOKUP/HLOOKUP lookup over 255
+                # chars is #VALUE! (Calc finds it).
+                raise _Unknown("lookup over 255 characters")
             table = self.eval(args[1])
             if not isinstance(table, _Range):
                 raise _Unknown("VLOOKUP table")
@@ -11751,6 +11766,8 @@ class _Evaluator:
             if len(args) not in (2, 3):
                 raise _Unknown("MATCH arity")
             lookup = self.scalar(self.eval(args[0]))
+            if isinstance(lookup, str) and len(lookup) > 255:
+                raise _Unknown("lookup over 255 characters")
             table = self.eval(args[1])
             if not isinstance(table, _Range):
                 raise _Unknown("MATCH range")
@@ -12256,6 +12273,11 @@ class _Evaluator:
             if i >= len(args) or args[i][0] == "empty":
                 return default
             return self.number(self.eval(args[i]))
+        def typ_at(i):
+            # Excel/Calc: any nonzero type (2, 0.5, -1) is
+            # beginning-of-period, i.e. type 1; only 0 is
+            # end-of-period. Never extrapolate (1+rate*2).
+            return 1.0 if num(i) != 0 else 0.0
         if fn == "NPV":
             if len(args) < 2:
                 raise _KnownError("NPV arity")
@@ -12338,7 +12360,7 @@ class _Evaluator:
             if not 3 <= len(args) <= 6:
                 raise _KnownError("RATE arity")
             nper, pmt, pv = num(0), num(1), num(2)
-            fv, typ = num(3), num(4)
+            fv, typ = num(3), typ_at(4)
             if nper <= 0:
                 raise _KnownError("RATE nper domain")
             def resid(r):
@@ -12369,7 +12391,7 @@ class _Evaluator:
         if fn in ("IPMT", "PPMT"):
             per, pv = num(1), num(3)
             nper = num(2)
-            fv, typ = num(4), num(5)
+            fv, typ = num(4), typ_at(5)
             if not 1 <= per <= nper:
                 raise _KnownError("IPMT period out of range")
             pmt = self._finance_pmt(rate, nper, pv, fv, typ)
@@ -12384,7 +12406,7 @@ class _Evaluator:
             return interest if fn == "IPMT" else pmt - interest
         if fn == "NPER":
             pmt, pv = num(1), num(2)
-            fv, typ = num(3), num(4)
+            fv, typ = num(3), typ_at(4)
             if rate == 0:
                 if pmt == 0:
                     raise _KnownError("NPER undefined")
@@ -12394,12 +12416,12 @@ class _Evaluator:
             if arg <= 0:
                 raise _KnownError("NPER undefined")
             return math.log(arg) / math.log(1 + rate)
-        pv, fv, typ = num(2), num(3), num(4)
+        pv, fv, typ = num(2), num(3), typ_at(4)
         if fn == "PMT":
             return self._finance_pmt(rate, nper, pv, fv, typ)
         if fn == "PV":
             pmt = num(2)
-            fv, typ = num(3), num(4)
+            fv, typ = num(3), typ_at(4)
             if rate == 0:
                 return -(fv + pmt * nper)
             return -(fv + pmt * (1 + rate * typ)
@@ -12407,7 +12429,7 @@ class _Evaluator:
                 / (1 + rate) ** nper
         # FV
         pmt = num(2)
-        pv, typ = num(3), num(4)
+        pv, typ = num(3), typ_at(4)
         if rate == 0:
             return -(pv + pmt * nper)
         return -(pv * (1 + rate) ** nper + pmt
@@ -15176,10 +15198,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                    normalize_label(c.value).casefold())}
     hidden_numeric = [c for c in ordered
                       if (c.row in sheet.hidden_rows
+                          or c.row in sheet.squashed_rows
                           or c.col in sheet.hidden_cols)
                       and (c.number is not None or c.formula)]
     hidden_any = [c for c in ordered
                   if (c.row in sheet.hidden_rows
+                      or c.row in sheet.squashed_rows
                       or c.col in sheet.hidden_cols)
                   and c.value is not None]
     if sheet.hidden and ordered:
