@@ -82,6 +82,11 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   Összesen/Végösszeg/Fizetendő/Részösszeg plus unaccented
   spellings) and discounts (Rabat/Upust/Zniżka, Sleva,
   Kedvezmény) compose in amount and percent shapes.
+  Finnish/Danish/Norwegian/Swedish totals and discounts
+  (Alennus/Yhteensä/Välisumma/Maksettavaa, Delsum/I alt/
+  At betale, Totalt/Å betale, Delsumma/Summa/Att betala)
+  compose, including tax-excluded totals (ilman ALV,
+  ekskl. moms/mva, exkl. moms).
 - Freeze probe rounds continued (A/B/C, 2026-12-26): rate +
   amount pairs (tax/discount/interest) no longer double-count,
   ID/coordinate columns (統編/緯度) are non-amount, Chinese

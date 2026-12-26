@@ -155,7 +155,11 @@ TOTAL_LABEL = re.compile(
     r"மொத்தம்|மொத்த\s+தொகை|துணை\s+மொத்தம்|"
     r"razem|do\s+zapłaty|celkem|k\s+úhradě|mezisoučet|"
     r"összesen|végösszeg|fizetendő|részösszeg|"
-    r"osszesen|vegosszeg|fizetendo|reszosszeg)"
+    r"osszesen|vegosszeg|fizetendo|reszosszeg|"
+    r"yhteensä|välisumma|maksettavaa|delsum|i\s+alt|totalt|"
+    r"å\s+betale|at\s+betale|summa|delsumma|att\s+betala)"
+    r"(?:\s+(?:ilman|ekskl\.?|exkl\.?|excl\.?|uten|uden)"
+    r"\s+\S+)?"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     # 應付金額/實領薪資/金額合計 are sums (net of the deduction
     # rows above them). 期末餘額/closing balance is handled by
@@ -241,7 +245,7 @@ _SUBTRACTIVE = re.compile(
     r"bonificación|devolución|remboursement|rückgabe|"
     r"desconto|sconto|korting|скидк|купон|ส่วนลด|คูปอง|"
     r"giảm\s+giá|chiết\s+khấu|diskon|diskaun|potongan|"
-    r"diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|"
+    r"diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|alennus|"
     r"erstattung|retour|gutschrift|"
     r"扣薪|勞退自提|自提|已執行|已使用|已支出|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|回扣|耗損|盤虧|"
@@ -268,11 +272,11 @@ _RATE_WORDS = re.compile(
     r"割引|値引き|クーポン|할인|쿠폰|"
     r"remise|rabatt|descuento|desconto|sconto|korting|"
     r"скидк|купон|ส่วนลด|คูปอง|giảm\s+giá|chiết\s+khấu|"
-    r"diskon|diskaun|potongan|diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|"
+    r"diskon|diskaun|potongan|diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|alennus|"
     r"réduction|nachlass|tva|mwst|iva|btw|"
     r"mehrwertsteuer", re.IGNORECASE)
 _TAX_LIKE = re.compile(
-    r"tax|vat|gst|pst|hst|qst|tva|mwst|iva|btw|稅|税", re.IGNORECASE)
+    r"tax|vat|gst|pst|hst|qst|tva|mwst|iva|btw|alv|moms|mva|稅|税", re.IGNORECASE)
 # One identifier-header vocabulary for every consumer (row
 # totals, number-as-text, missing-value): three drifting
 # copies each missed headers the others knew.
@@ -289,7 +293,7 @@ _ID_HEADER = re.compile(
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
     r"班級|病歷號|床號|航班|座位|區碼|條碼", re.IGNORECASE)
 _EXCL_TAX = re.compile(
-    r"excl\.?|exkl\.?|excluding|ex-tax|ex tax|hors\s|sans\s|"
+    r"excl\.?|exkl\.?|ekskl\.?|excluding|ex-tax|ex tax|hors\s|sans\s|ilman\s|uten\s|uden\s|"
     r"sin\s|ohne\s|exclusief\s|zonder\s|before\s+"
     r"(?:tax(?:es)?|vat|gst|shipping|discount|fees?)|未稅|不含稅|稅前|"
     r"未含|不含|不包括|未包括",
@@ -305,7 +309,7 @@ def _is_tax_component(component_text) -> bool:
         return False
     return bool(re.search(
         r"稅額|稅金|稅款|營業稅|所得稅|消費稅|增值稅|"
-        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw)"
+        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva)"
         r"(?![a-z])", component_text, re.IGNORECASE))
 
 
@@ -316,18 +320,18 @@ def _excluded_component(total_text, component_text):
     if re.search(r"ex-tax|ex tax", total_text, re.I):
         return bool(_is_tax_component(component_text))
     m = re.search(
-        r"(?:excl\.?|exkl\.?|excluding|hors|sans|sin|ohne|exclusief|zonder)\s+"
-        r"((?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|shipping|discount|payment|returns|allowance|fees?)"
+        r"(?:excl\.?|exkl\.?|ekskl\.?|excluding|hors|sans|sin|ohne|exclusief|zonder|ilman|uten|uden)\s+"
+        r"((?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|shipping|discount|payment|returns|allowance|fees?)"
         r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
         r"discount))*)",
         total_text, re.I)
     if m:
         words = re.findall(
-            r"tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|shipping|discount|payment|returns|allowance|fees?",
+            r"tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|shipping|discount|payment|returns|allowance|fees?",
             m.group(1).casefold())
         for word in (w.replace(" ", "") for w in words):
             if word in ("tax", "vat", "gst", "pst", "hst", "qst",
-                        "tva", "mwst", "iva", "btw"):
+                        "tva", "mwst", "iva", "btw", "alv", "moms", "mva"):
                 if _is_tax_component(component_text):
                     return True
             elif word in component_text.casefold():

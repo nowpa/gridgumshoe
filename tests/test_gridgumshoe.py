@@ -6256,3 +6256,54 @@ class FreezeProbe40_20261226(unittest.TestCase):
                        "password-protected",
                        "no config file and no suppression"):
             self.assertIn(needle, readme)
+
+
+class FreezeProbe41_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_nordic_vocab(self):
+        for good, bad in [
+                ("Tuote,summa\nTuote,100\nAlennus,10\nYhteensä,90\n",
+                 "Tuote,summa\nTuote,100\nAlennus,10\nYhteensä,999\n"),
+                ("Tuote,summa\nTuote,100\nAlennus,10\nMaksettavaa,90\n",
+                 "Tuote,summa\nTuote,100\nAlennus,10\nMaksettavaa,999\n"),
+                ("item,amt\nA,100\nB,50\nVälisumma,150\n",
+                 "item,amt\nA,100\nB,50\nVälisumma,999\n"),
+                ("Tuote,summa\nTuote,100\nALV,24\n"
+                 "Yhteensä ilman ALV,100\n",
+                 "Tuote,summa\nTuote,100\nALV,24\n"
+                 "Yhteensä ilman ALV,999\n"),
+                ("Vare,beløb\nVare,100\nDelsum,100\nRabat,10\n"
+                 "Total,90\n",
+                 "Vare,beløb\nVare,100\nDelsum,999\nRabat,10\n"
+                 "Total,90\n"),
+                ("Vare,beløb\nVare,100\nRabat,10\nI alt,90\n",
+                 "Vare,beløb\nVare,100\nRabat,10\nI alt,999\n"),
+                ("Vare,beløb\nVare,100\nRabat,10\nAt betale,90\n",
+                 "Vare,beløb\nVare,100\nRabat,10\nAt betale,999\n"),
+                ("Vare,beløp\nVare,100\nRabat,10\nTotalt,90\n",
+                 "Vare,beløp\nVare,100\nRabat,10\nTotalt,999\n"),
+                ("Vare,beløp\nVare,100\nRabat,10\nÅ betale,90\n",
+                 "Vare,beløp\nVare,100\nRabat,10\nÅ betale,999\n"),
+                ("Vare,beløb\nVare,100\nMoms,25\n"
+                 "I alt ekskl. moms,100\n",
+                 "Vare,beløb\nVare,100\nMoms,25\n"
+                 "I alt ekskl. moms,999\n"),
+                ("Vare,beløp\nVare,100\nMva,25\n"
+                 "Totalt ekskl. mva,100\n",
+                 "Vare,beløp\nVare,100\nMva,25\n"
+                 "Totalt ekskl. mva,999\n"),
+                ("Vara,belopp\nVara,100\nDelsumma,100\nRabatt,10\n"
+                 "Summa,90\n",
+                 "Vara,belopp\nVara,100\nDelsumma,999\nRabatt,10\n"
+                 "Summa,90\n"),
+                ("Vara,belopp\nVara,100\nRabatt,10\nAtt betala,90\n",
+                 "Vara,belopp\nVara,100\nRabatt,10\nAtt betala,999\n"),
+                ("Vara,belopp\nVara,100\nMoms,25\n"
+                 "Summa exkl. moms,100\n",
+                 "Vara,belopp\nVara,100\nMoms,25\n"
+                 "Summa exkl. moms,999\n"),
+                ("item,amt\nSubtotal,100\nAlennus,10%\nTotal,90\n",
+                 "item,amt\nSubtotal,100\nAlennus,10%\nTotal,999\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
