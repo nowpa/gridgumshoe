@@ -5339,3 +5339,20 @@ class FreezeProbe28_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe29_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_scale_unit_total_left(self):
+        for good, bad in [
+                ("項目,金額\nA,1000000\nB,2000000\n"
+                 "總計（百萬元）,3\n",
+                 "項目,金額\nA,1000000\nB,2000000\n"
+                 "總計（百萬元）,300\n"),
+                ("Item,Weight (kg)\nA,10kg\nB,1000g\nTotal,11\n",
+                 "Item,Weight (kg)\nA,10kg\nB,1000g\nTotal,1010\n"),
+                ("Total,30,10,20\n", "Total,99,10,20\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)

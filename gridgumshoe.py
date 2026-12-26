@@ -7693,7 +7693,7 @@ _UNIT_FAMILIES = [
 ]
 
 
-def _unit_expected(cells, total_cell):
+def _unit_expected(cells, total_cell, fallback_text=""):
     """Mixed-unit sum converted to the total's unit:
     10kg + 1000g = 11kg, not 1010."""
     def unit_of(cell):
@@ -7702,6 +7702,10 @@ def _unit_expected(cells, total_cell):
         m = _UNIT_SUFFIX.search(cell.value.strip())
         return m.group(0).strip().casefold() if m else None
     total_unit = unit_of(total_cell)
+    if not total_unit and fallback_text:
+        m = re.search(r"\((kg|g|mg|km|m|cm|mm|l|ml|lb|oz|ft|in)\)",
+                      fallback_text.casefold())
+        total_unit = m.group(1) if m else None
     if not total_unit:
         return None
     for family in _UNIT_FAMILIES:
@@ -7731,6 +7735,20 @@ def _nested_subtotal_name(cell, sheet):
     return bool(re.match(
         r"\s*\+?\(?\s*(?:_xlfn\.)?(?:SUBTOTAL|AGGREGATE)\s*\(",
         target, re.IGNORECASE))
+
+
+def _label_scale(text):
+    t = (text or "").casefold()
+    for pattern, scale in (
+            (r"億元|亿元|in\s+billions|\bbillions\b", 1e8),
+            (r"千萬元|千万元", 1e7),
+            (r"百萬元|百万元|in\s+millions|\bmillions\b|\$m\b", 1e6),
+            (r"十萬元|十万元", 1e5),
+            (r"萬元|万元|\$0000s", 1e4),
+            (r"千元|仟元|in\s+thousands|\bthousands\b|000s|\$000\b", 1e3)):
+        if re.search(pattern, t):
+            return scale
+    return 1.0
 
 
 def _semantic_expected(pairs, total_text):
@@ -9984,16 +10002,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         _check_deadline()
         label = label_of(r)
         label_col = label.col if label else None
-        label_multiplier = 1.0
-        if label:
-            if re.search(r"萬元|万元|\$0000s", label.value):
-                label_multiplier = 10000.0
-            elif re.search(r"000s|\$000\b|千元|仟元",
-                           label.value):
-                label_multiplier = 1000.0
-            elif re.search(r"\$m\b|百萬元|百万元",
-                           label.value, re.IGNORECASE):
-                label_multiplier = 1000000.0
+        label_multiplier = _label_scale(
+            label.value if label else "")
         is_subtotal = bool(label and re.search(
             r"sub[\s-]*total|小計|小计|소계|Q[1-4]\s*total|第[一二三四]季", label.value,
             re.IGNORECASE))
@@ -10084,11 +10094,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             # "Total (000s)" means the data is already in
             # thousands; scaling again manufactures a mismatch
             # whose message contradicts itself.
-            multiplier = label_multiplier
-            if multiplier != 1.0 and re.search(
-                    r"000s|千元|仟元",
-                    header_text.get(cell.col, "")):
-                multiplier = 1.0
+            multiplier = label_multiplier / _label_scale(
+                header_text.get(cell.col, ""))
             target = (cell_value - formula_offset) \
                 / formula_scale * multiplier
             _sem_pairs = []
@@ -10106,7 +10113,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             _unit_exp = _unit_expected(
                 [_o for _o in _column_cells(cell.col)
                  if _o.row < r and _o.row not in total_rows
-                 and _o.row not in header_rows], cell)
+                 and _o.row not in header_rows], cell,
+                (label.value if label else "") + " "
+                + header_text.get(cell.col, ""))
             if _unit_exp is not None:
                 if not _tol(target, _unit_exp, 3):
                     findings.append(Finding(
@@ -11426,13 +11435,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if cell_value is None:
                 continue
             _hdr = header_text.get(c, "")
-            if re.search(r"萬元|万元|\$0000s", _hdr):
-                cell_value *= 10000.0
-            elif re.search(r"000s|\$000\b|千元|仟元", _hdr):
-                cell_value *= 1000.0
+            cell_value *= _label_scale(_hdr)
             _unit_exp = _unit_expected(
                 [o for o in by_row.get(cell.row, ())
-                 if o.col < c], cell)
+                 if o.col < c], cell,
+                header_text.get(c, ""))
             if _unit_exp is not None:
                 if not _tol(cell_value, _unit_exp, 3):
                     findings.append(Finding(
@@ -12687,6 +12694,24 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 parts = [o.number for o in left]
                 _kpi_check(kind, value_cell.number, parts,
                            value_cell.ref, "to its left")
+    # Total-at-left mirror: Total,99,10,20 claims 99 is the
+    # sum of the numbers to its right.
+    for row in sorted(by_row):
+        cells = sorted(by_row[row], key=lambda o: o.col)
+        if not cells or not isinstance(cells[0].value, str) \
+                or not is_total_label(cells[0].value):
+            continue
+        nums = [o for o in cells[1:] if o.number is not None]
+        if len(nums) >= 3 and not _tol(
+                nums[0].number,
+                sum(o.number for o in nums[1:]), len(nums) - 1):
+            findings.append(Finding(
+                "error", "total-mismatch", sheet.name,
+                nums[0].ref,
+                f"labelled total is {_fmt(nums[0].number)} "
+                f"but the {len(nums) - 1} numbers to its "
+                f"right add up to "
+                f"{_fmt(sum(o.number for o in nums[1:]))}"))
     return findings
 
 
