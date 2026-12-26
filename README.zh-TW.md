@@ -38,7 +38,7 @@ Exit code：`0` 乾淨或低於 `--fail-on` 門檻、`1` 有達到
 放進 CI 或 pre-commit hook。乾淨僅代表 20 項檢查未觸發，
 不證明數字正確（clean is not an audit）。
 
-限制摘要：加密／密碼保護的活頁簿 exit `2`；無 config 或
+限制摘要：`FIELDVALUE` 與 entity 欄位存取（`A1.Price`、`A1.[52 Week High]`）讀取檔案外的連結實體資料，只揭露（`external-link`／`unresolved-reference`）不重算，死分支與 defined name 背後亦然；`#FIELD!`／`#CALC!` 等現代錯誤字面值照常重算。加密／密碼保護的活頁簿 exit `2`；無 config 或
 suppression 機制，誤報無法在檔內抑制；不讀 `.xls` 或
 Google Sheets。完整限制見英文版 [Known limitations](README.md#known-limitations)。
 

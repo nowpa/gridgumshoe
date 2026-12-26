@@ -89,7 +89,17 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   Game/streaming, travel, delivery, SaaS and medical
   bounded KPIs, composition-vs-weighted share totals,
   identifier-sum totals, and visible-only labelled totals
-  (warning, no crash). 406 tests.
+  (warning, no crash). Parking/cleaning/security bounded
+  rates, total labels and ID headers; FIELDVALUE and
+  entity field access (`A1.Price`) disclose as external/
+  unresolved instead of undefined-name false alarms;
+  modern error literals (`#FIELD!`/`#CALC!`) re-evaluate;
+  GROUPBY/PIVOTBY eta names, enum/arity validation and
+  structural arguments; trim references (`A1.:.B10`) and
+  TRIMRANGE validation; COPILOT/TRANSLATE/
+  DETECTLANGUAGE/STOCKHISTORY external disclosure,
+  including dead branches and labelled totals; PERCENTOF
+  arity and lambda-helper eta names. 414 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary

@@ -69,7 +69,7 @@ _ERROR_TOKEN_RE = re.compile(
 TOTAL_LABEL = re.compile(
     r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final|blended|weighted)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|to\s+pay|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|spaces|stalls|bays|spots|households|homes|visits|jobs|posts|sites|checkpoints|guard\s+posts|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -258,7 +258,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總數量|总数量|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
+    r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
     r"淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
@@ -420,7 +420,7 @@ _ID_HEADER = re.compile(
     r"\bsku\b|code|phone|postal|zip|serial|barcode|"
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
-    r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
+    r"license\s*plate|(?:post|checkpoint|site|guard)\s*(?:number|no\.?)|哨號|哨點號|哨点号|(?:appointment|job|visit|service|cleaner)\s*(?:number|no\.?)|預約號|清潔員號|预约号|清洁员号|(?:space|stall|bay|spot)\s*(?:number|no\.?)|車位號|停車位號|停车位号|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
     r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|case|couple|wedding|booking|table|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
@@ -1455,6 +1455,45 @@ def _metric_kind(text):
             r"(?:費|费|課堂|课堂|出席|消費|消费)", t) \
             and not re.search(r"收入|營收|营收|revenue", t):
         return "bounded"  # per-member fee, not fee revenue
+    if re.search(
+            r"(?:monthly|hourly)\s+parking\s+fee|"
+            r"月租費|每小時停車費|時租費|臨停費|"
+            r"月租费|每小时停车费|时租费|临停费", t) \
+            and not re.search(
+                r"收入|營收|营收|revenue|總計|总计|合計|total", t):
+        # A parking rate per space/hour is bounded by its
+        # parts; fee revenue sums, and monthly rent across
+        # units is an additive amount, not a rate.
+        return "bounded"
+    if re.search(
+            r"(?:每小時|小時|每小时|小时).{0,4}收費(?:金額|金额)?|"
+            r"坪均收費|hourly\s+(?:cleaning\s+)?"
+            r"(?:charge|fee|price)", t) \
+            and not re.search(
+                r"營收|营收|收入|revenue|總計|总计|合計|total", t):
+        # Hourly/per-ping cleaning charge is a rate; hourly
+        # revenue sums.
+        return "bounded"
+    if re.search(r"收費收入|fee\s+revenue", t):
+        return None  # fee revenue sums, not a per-post rate
+    if re.search(
+            r"(?:每哨|哨均|哨點).{0,4}(?:收費|收入)|"
+            r"(?:guard\s+|monthly\s+)?post\s+fee|"
+            r"fee\s+per\s+post|revenue\s+per\s+post", t) \
+            and not re.search(
+                r"收費收入|fee\s+revenue|保全收入|"
+                r"security\s+revenue|總計|total", t):
+        # Per-post security fee/revenue is a rate; total
+        # security / post-fee revenue sums.
+        return "bounded"
+    if re.search(
+            r"(?:巡邏達成|巡邏完成|巡邏|異常|事件|"
+            r"patrol(?:\s+completion)?|anomaly|incident|"
+            r"post\s+fill)\s*(?:%|率|rate\b)|"
+            r"事件發生率|出勤率|到勤率", t):
+        # Anchored patrol/anomaly/fill percents are bounded
+        # rates; patrol/anomaly counts still sum.
+        return "bounded"
     if re.search(
             r"師幼比|幼師比|教保員幼兒比|保育員幼兒比|"
             r"托育人員幼兒比|師生比|"
@@ -3836,9 +3875,12 @@ def _scrub_strings(formula: str) -> str:
 
 _REF_TOKEN = re.compile(
     r"(?<![A-Za-z0-9_!.\'])"
-    r"(?:\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?"
-    r"|\$?([A-Z]{1,3}):\$?([A-Z]{1,3})"
-    r"|\$?(\d+):\$?(\d+))(?![A-Za-z0-9_(])",
+    # Trim-reference operators (A1.:.B10, A.:B, 1:.2) are
+    # range operators, not entity fields or decimals.
+    r"(?:\$?([A-Z]{1,3})\$?(\d+)"
+    r"(?:\.?\:\.?\$?([A-Z]{1,3})\$?(\d+))?"
+    r"|\$?([A-Z]{1,3})\.?\:\.?\$?([A-Z]{1,3})"
+    r"|\$?(\d+)\.?\:\.?\$?(\d+))(?![A-Za-z0-9_(])",
     re.IGNORECASE)
 
 
@@ -3870,7 +3912,7 @@ def _translate_formula(formula: str, d_row: int, d_col: int) -> str:
                 return f"{dollar}{num_to_col(col)}" if col >= 1 else "#REF!"
             return re.sub(r"(\$?)([A-Z]{1,3})", col_shift, text,
                           flags=re.IGNORECASE)
-        if re.fullmatch(r"\$?\d+:\$?\d+", text):
+        if re.fullmatch(r"\$?\d+\.?\:\.?\$?\d+", text):
             def row_shift(m):
                 dollar, row = m.groups()
                 new = int(row) if dollar else int(row) + d_row
@@ -3904,7 +3946,7 @@ def _translate_formula(formula: str, d_row: int, d_col: int) -> str:
             part = re.sub(
                 r"((?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!)"
                 r"(\$?[A-Za-z]{1,3}\$?\d+"
-                r"(?::\$?[A-Za-z]{1,3}\$?\d+)?)",
+                r"(?:\.?\:\.?\$?[A-Za-z]{1,3}\$?\d+)?)",
                 _park, part)
             part = _REF_TOKEN.sub(shift, part)
             scrubbed_parts[i] = re.sub(
@@ -4114,6 +4156,8 @@ _EXCEL_FUNCTIONS = {
     "WRAPROWS", "WRAPCOLS", "TAKE", "DROP", "EXPAND",
     "CHOOSEROWS", "CHOOSECOLS", "SORTBY", "LET", "LAMBDA",
     "SUMSQ", "SUMX2MY2", "SUMX2PY2", "SUMXMY2", "IMAGE",
+    "FIELDVALUE", "PERCENTOF", "COPILOT", "TRANSLATE",
+    "DETECTLANGUAGE", "STOCKHISTORY",
     "EVEN", "ODD", "GCD", "LCM", "FACT", "FACTDOUBLE",
     "COMBIN", "COMBINA", "PERMUT", "PERMUTATIONA",
     "MULTINOMIAL", "SQRTPI", "SERIESSUM",
@@ -4478,6 +4522,237 @@ def _structured_bounds(inner, entry, row=None):
     return first, last, min(idx), max(idx)
 
 
+
+_ENTITY_FIELD_RE = re.compile(
+    r"(?P<operand>\$?[A-Za-z]{1,3}\$?\d+|\)|\]|"
+    r"[A-Za-z_][A-Za-z0-9_]*)"
+    r"(?P<field>\s*\.\s*(?:\[[^\]\n]+\]|"
+    r"[A-Za-z_][A-Za-z0-9_]*))(?![A-Za-z0-9_]|\s*\()")
+
+
+def _entity_field_spans(text, defined_names=()):
+    """(start, end, field) for entity field access postfixes:
+    A1.Price, Data!A1.[52 Week High], INDEX(...).Price,
+    Table1[Ticker].Price, LAMBDA(x,x.Price). The field is not
+    a defined name and its value lives in linked-entity data
+    this checker does not re-evaluate. Dotted function names
+    (CEILING.MATH(), _xlfn.FIELDVALUE(), _xlpm.x) and a dotted
+    defined name that actually exists are not entity access."""
+    spans = []
+    names = {str(n).casefold() for n in (defined_names or ())}
+    for m in _ENTITY_FIELD_RE.finditer(text or ""):
+        operand = m.group("operand")
+        if operand.casefold().startswith("_xl"):
+            continue
+        field = m.group("field").strip().lstrip(".").strip()
+        if field.startswith("["):
+            field = field[1:-1].strip()
+        if f"{operand}.{field}".casefold() in names:
+            continue
+        spans.append((m.start("field"), m.end("field"), field))
+    return spans
+
+
+def _blank_entity_fields(text, defined_names=()):
+    """Blank only the .Field postfix, keeping the operand so
+    an undefined operand name is still reported."""
+    chars = list(text or "")
+    for a, b, _f in _entity_field_spans(text, defined_names):
+        for i in range(a, b):
+            chars[i] = " "
+    return "".join(chars)
+
+
+
+def _groupby_pivotby_calls(text):
+    """(fn, arg_texts, arg_spans) for GROUPBY/PIVOTBY calls."""
+    out = []
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?(GROUPBY|PIVOTBY)\s*\(",
+            text or "", re.IGNORECASE):
+        spans, end = _call_arg_spans(text, m.end() - 1)
+        if spans is None:
+            continue
+        out.append((m.group(1).upper(),
+                    [text[a:b] for a, b in spans], spans))
+    return out
+
+
+def _blank_eta_names(text):
+    """Blank eta-reduced lambda names in the function
+    argument of GROUPBY (3rd) / PIVOTBY (4th), including
+    HSTACK/VSTACK vectors and the _xleta. prefix:
+    GROUPBY(...,SUM), GROUPBY(...,_xleta.PERCENTOF).
+    A bare name anywhere else, and an unknown aggregator
+    (NoSuchAgg), stays for the undefined-name scan."""
+    chars = list(text or "")
+    _eta_spans = []
+    for fn, _args, spans in _groupby_pivotby_calls(text):
+        idx = 2 if fn == "GROUPBY" else 3
+        if idx < len(spans):
+            _eta_spans.append((spans[idx], None))
+    # Lambda helpers take an eta-reduced function as the
+    # last argument: MAP(a,b,PERCENTOF), BYROW(r,SUM),
+    # REDUCE(init,arr,SUM). PERCENTOF is binary, so it is
+    # only legal eta when the helper supplies 2 params
+    # (MAP with 2 arrays, REDUCE/SCAN/MAKEARRAY); a bare
+    # eta name elsewhere still flags.
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?"
+            r"(MAP|BYROW|BYCOL|REDUCE|SCAN|MAKEARRAY)\s*\(",
+            text or "", re.IGNORECASE):
+        spans, _end = _call_arg_spans(text, m.end() - 1)
+        if not spans or len(spans) < 2:
+            continue
+        fn = m.group(1).upper()
+        params = (len(spans) - 1 if fn == "MAP" else
+                  1 if fn in ("BYROW", "BYCOL") else 2)
+        _eta_spans.append((spans[-1], params))
+    for (a, b), _params in _eta_spans:
+        seg = text[a:b]
+        for m in re.finditer(
+                r"(?<![\w.])(_xleta\.)?"
+                r"([A-Za-z][A-Za-z0-9_.]*)(?!\s*\()",
+                seg, re.IGNORECASE):
+            if m.group(2).upper() in _EXCEL_FUNCTIONS and \
+                    not (m.group(2).upper() == "PERCENTOF"
+                         and _params is not None
+                         and _params != 2):
+                for i in range(a + m.start(), a + m.end()):
+                    chars[i] = " "
+    return "".join(chars)
+
+
+def _groupby_pivotby_errors(text):
+    """Illegal GROUPBY/PIVOTBY arity/enum literals.
+    Non-literal arguments (refs, expressions) cannot be
+    verified statically and are not judged. total_depth
+    is checked as an integer only, not against the field
+    column count."""
+    errors = []
+    specs = {
+        # fn: (min, max, {arg_index: (lo, hi, label)})
+        "GROUPBY": (3, 8, {3: (0, 3, "field_headers"),
+                           7: (0, 1, "field_relationship")}),
+        "PIVOTBY": (4, 11, {4: (0, 3, "field_headers"),
+                            10: (0, 4, "relative_to")}),
+    }
+    depth_at = {"GROUPBY": (4,), "PIVOTBY": (5, 7)}
+    sort_at = {"GROUPBY": (5,), "PIVOTBY": (6, 8)}
+    for fn, args, _spans in _groupby_pivotby_calls(text):
+        lo, hi, enums = specs[fn]
+        if not lo <= len(args) <= hi:
+            errors.append(
+                f"{fn} takes {lo}-{hi} arguments, "
+                f"got {len(args)}")
+            continue
+        def literal(i):
+            if i >= len(args):
+                return None
+            t = args[i].strip()
+            return t or None
+        for i, (elo, ehi, label) in enums.items():
+            t = literal(i)
+            if t is None:
+                continue
+            if re.fullmatch(r"[+-]?\d+(?:\.\d*)?", t):
+                v = float(t)
+                if v != int(v) or not elo <= v <= ehi:
+                    errors.append(
+                        f"{fn} {label} must be an integer "
+                        f"{elo}-{ehi}, got {t}")
+        for i in depth_at[fn]:
+            t = literal(i)
+            if t is not None and re.fullmatch(
+                    r"[+-]?\d+(?:\.\d*)?", t) and \
+                    float(t) != int(float(t)):
+                errors.append(
+                    f"{fn} total_depth must be an integer, "
+                    f"got {t}")
+        for i in sort_at[fn]:
+            t = literal(i)
+            if t is None:
+                continue
+            parts = re.split(r"[,;]", t.strip("{}")) \
+                if t.startswith("{") else [t]
+            for part in parts:
+                part = part.strip()
+                if re.fullmatch(r"[+-]?\d+(?:\.\d*)?",
+                                part):
+                    v = float(part)
+                    if v == 0 or v != int(v):
+                        errors.append(
+                            f"{fn} sort_order must be a "
+                            f"nonzero integer, got {part}")
+    return errors
+
+
+
+def _trimrange_errors(text):
+    """Illegal TRIMRANGE arity/enum literals: 1-3 args,
+    range required, trim_rows/trim_cols each 0-3."""
+    errors = []
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?TRIMRANGE\s*\(",
+            text or "", re.IGNORECASE):
+        spans, _end = _call_arg_spans(text, m.end() - 1)
+        if spans is None:
+            continue
+        args = [text[a:b].strip() for a, b in spans]
+        if not 1 <= len(args) <= 3 or not args[0]:
+            errors.append(
+                "TRIMRANGE takes 1-3 arguments with a "
+                f"required range, got {len(args)}")
+            continue
+        for i, label in ((1, "trim_rows"), (2, "trim_cols")):
+            if i < len(args) and args[i] and re.fullmatch(
+                    r"[+-]?\d+(?:\.\d*)?", args[i]):
+                v = float(args[i])
+                if v != int(v) or not 0 <= v <= 3:
+                    errors.append(
+                        f"TRIMRANGE {label} must be an "
+                        f"integer 0-3, got {args[i]}")
+    return errors
+
+
+
+def _copilot_errors(text):
+    """COPILOT() with no prompt is illegal, not merely
+    unverified. Context arguments are optional pairs."""
+    errors = []
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?COPILOT\s*\(",
+            text or "", re.IGNORECASE):
+        spans, _end = _call_arg_spans(text, m.end() - 1)
+        if spans is None:
+            continue
+        args = [text[a:b].strip() for a, b in spans]
+        if not args or not args[0]:
+            errors.append(
+                "COPILOT takes a required prompt argument")
+    return errors
+
+
+
+def _percentof_errors(text):
+    """Standalone PERCENTOF takes exactly 2 non-empty
+    arguments; bare eta PERCENTOF (no call) is not judged
+    here."""
+    errors = []
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?PERCENTOF\s*\(",
+            text or "", re.IGNORECASE):
+        spans, _end = _call_arg_spans(text, m.end() - 1)
+        if spans is None:
+            continue
+        args = [text[a:b].strip() for a, b in spans]
+        if len(args) != 2 or not all(args):
+            errors.append(
+                "PERCENTOF takes exactly 2 arguments, "
+                f"got {len(args)}")
+    return errors
+
+
 def _blank_structured(text, tables, context_entry=None):
     """(blanked_text, rot): replace every structured
     reference with spaces; rot when one names a missing
@@ -4524,7 +4799,8 @@ def _formula_rot_parts(formula, defined_names, tables=(),
     [Book] reference in the formula text itself, plus the
     defined names it reads (whose own rot is the caller's
     graph problem, solved once with memoisation below)."""
-    scrub = _scrub_strings(formula or "")
+    scrub = _blank_eta_names(_blank_entity_fields(
+        _scrub_strings(formula or ""), defined_names))
     # Structured references validate against the real tables
     # (missing table/column/specifier is rot) and are then
     # blanked, so a correct nested form's column names are
@@ -4533,7 +4809,11 @@ def _formula_rot_parts(formula, defined_names, tables=(),
         scrub, tables if isinstance(tables, dict) else {},
         context_entry)
     refs = set()
-    local = _struct_rot
+    local = _struct_rot or bool(
+        _groupby_pivotby_errors(scrub)) or bool(
+        _trimrange_errors(scrub)) or bool(
+        _copilot_errors(scrub)) or bool(
+        _percentof_errors(scrub))
     # LET/LAMBDA scope: bound names are legal only inside
     # their own span; arity and binding shapes are checked
     # (LET odd >=3 with identifier bindings, LAMBDA >=1).
@@ -4787,7 +5067,8 @@ def _defined_name_rot(defined_names, tables=()):
 
 _VOLATILE_EXTERNAL = re.compile(
     r"\b(?:INDIRECT|OFFSET|NOW|TODAY|RAND|RANDBETWEEN|"
-    r"RANDARRAY|CELL|INFO|HYPERLINK|WEBSERVICE|"
+    r"RANDARRAY|CELL|INFO|HYPERLINK|WEBSERVICE|FIELDVALUE|"
+    r"COPILOT|TRANSLATE|DETECTLANGUAGE|STOCKHISTORY|"
     r"FILTERXML|ENCODEURL|CUBEVALUE|CUBEMEMBER|"
     r"CUBEMEMBERPROPERTY|CUBERANKEDMEMBER|CUBEKPIMEMBER|"
     r"CUBESET|CUBESETCOUNT|GETPIVOTDATA)\s*\(|"
@@ -4802,7 +5083,9 @@ def _volatile_via_names(formula, defined_names) -> bool:
     stack = [formula or ""]
     while stack:
         text = stack.pop()
-        if _VOLATILE_EXTERNAL.search(_scrub_strings(text)):
+        if _VOLATILE_EXTERNAL.search(_scrub_strings(text)) \
+                or _entity_field_spans(
+                    _scrub_strings(text), defined_names):
             return True
         for word in re.findall(
                 r"[A-Za-z_][A-Za-z0-9_.]*",
@@ -7437,6 +7720,10 @@ _STRUCTURAL_ARGS = {
     "XMATCH": {2, 3}, "EXPAND": {1, 2}, "TOCOL": {1, 2},
     "TOROW": {1, 2}, "WRAPROWS": {1}, "WRAPCOLS": {1},
     "SORT": {1, 2}, "SORTBY": set(), "UNIQUE": {1, 2},
+    # GROUPBY/PIVOTBY enum arguments are structure; the
+    # filter_array position (6 / 9) is data, not exempt.
+    "GROUPBY": {3, 4, 5, 7}, "TRIMRANGE": {1, 2}, "MAKEARRAY": {0, 1},
+    "PIVOTBY": {4, 5, 6, 7, 8, 10},
 }
 _FUNC_CALL = re.compile(r"\b([A-Z][A-Z0-9.]*)\s*\(", re.IGNORECASE)
 _SHEET_QUALIFIER = re.compile(
@@ -7558,9 +7845,10 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
     # Whole-row / whole-column references are references, not
     # literals: SUM(2:2) and INDEX(10:10,6) hard-code no
     # business number (SUM(B:B) was already clean).
-    scrubbed = re.sub(r"\$?\d+\s*:\s*\$?\d+", " ", scrubbed)
-    scrubbed = re.sub(r"\$?[A-Za-z]{1,3}\s*:\s*\$?[A-Za-z]{1,3}",
-                      " ", scrubbed)
+    scrubbed = re.sub(r"\$?\d+\s*\.?\:\.?\s*\$?\d+", " ", scrubbed)
+    scrubbed = re.sub(
+        r"\$?[A-Za-z]{1,3}\s*\.?\:\.?\s*\$?[A-Za-z]{1,3}",
+        " ", scrubbed)
     # Structured-reference column names and array
     # constants are structure: Table1[2024 Amount],
     # INDEX({10,20;30,40},2,1).
@@ -7665,8 +7953,10 @@ _AGG_CALL = re.compile(
     r"MIN|MAX|PRODUCT)\s*\(", re.IGNORECASE)
 _ARG_REF = re.compile(
     r"^(?:('(?:[^']|'')+'|[^\s!]+)!)?"
-    r"(\$?[A-Z]{1,3}\$?\d+(?:\s*:\s*\$?[A-Z]{1,3}\$?\d+)?"
-    r"|\$?[A-Z]{1,3}\s*:\s*\$?[A-Z]{1,3}|\$?\d+\s*:\s*\$?\d+)$",
+    r"(\$?[A-Z]{1,3}\$?\d+"
+    r"(?:\s*\.?\:\.?\s*\$?[A-Z]{1,3}\$?\d+)?"
+    r"|\$?[A-Z]{1,3}\s*\.?\:\.?\s*\$?[A-Z]{1,3}"
+    r"|\$?\d+\s*\.?\:\.?\s*\$?\d+)$",
     re.IGNORECASE)
 
 
@@ -7920,7 +8210,7 @@ class _KnownError(Exception):
 _TOKEN_RE = re.compile(r"""
     (?P<space>\s+)
   | (?P<string>"(?:[^"]|"")*")
-  | (?P<error>(?i:\#(?:N/A|REF!|VALUE!|DIV/0!|NUM!|NAME\?|NULL!)))
+  | (?P<error>(?i:\#(?:N/A|REF!|VALUE!|DIV/0!|NUM!|NAME\?|NULL!|FIELD!|CALC!|SPILL!|BLOCKED!|CONNECT!|BUSY!|PYTHON!|UNKNOWN!|GETTING_DATA)))
   | (?P<table>[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*\[(?:[^\[\]]|\[[^\]]*\])*\])
   | (?P<qualified>(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!
       \$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)
@@ -13296,7 +13586,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     "(overlong formula, not fully checked)")
             if sheet.all_text and re.search(
                     r"^\s*@?\s*(?:cmd|dde)\b|\b(?:HYPERLINK|CALL|"
-                    r"IMPORTXML|IMPORTDATA|WEBSERVICE|REGISTER.ID|RTD|EXEC|GOOGLEFINANCE)\s*\(",
+                    r"IMPORTXML|IMPORTDATA|WEBSERVICE|COPILOT|TRANSLATE|DETECTLANGUAGE|STOCKHISTORY|REGISTER.ID|RTD|EXEC|GOOGLEFINANCE)\s*\(",
                     formula, re.IGNORECASE):
                 add("warning", "formula-injection", cell.ref,
                     "overlong CSV formula reaches outside the "
@@ -13315,7 +13605,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 r"^\s*@?\s*(?:cmd|dde)\b|\|.*!|"
                 r"\b(?:HYPERLINK|CALL|IMPORTXML|IMPORTDATA|"
                 r"IMPORTFEED|IMPORTHTML|IMPORTRANGE|IMAGE|REGISTER.ID|RTD|EXEC|GOOGLEFINANCE)\s*\(|"
-                r"\bWEBSERVICE\s*\(",
+                r"\b(?:WEBSERVICE|COPILOT|TRANSLATE|DETECTLANGUAGE|STOCKHISTORY)\s*\(",
                 formula, re.IGNORECASE):
             add("warning", "formula-injection", cell.ref,
                 "CSV formula reaches outside the sheet (DDE / "
@@ -13388,6 +13678,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             add("error", "broken-reference", cell.ref,
                 f"formula references a deleted cell/range: ={formula}")
         for token in ERROR_TOKENS:
+            if cell.is_error and isinstance(cell.value, str) \
+                    and cell.value.strip().upper() == token:
+                continue  # cache already reports this error
             if token != "#REF!" and token in \
                     _fault_scan(scrubbed).upper():
                 add("error", "formula-error", cell.ref,
@@ -13398,7 +13691,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         # though the formula text looks innocent.
         used_names = {t.casefold() for t in re.findall(
             r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*",
-            scrubbed)} - _bound_names(formula)
+            _blank_entity_fields(
+                scrubbed, sheet.defined_names))} \
+            - _bound_names(formula)
         for name in sorted(used_names & sheet.defined_names.keys()):
             target = sheet.defined_names[name]
             # General name graph: A=B+1, B=C+1, C=A+1 and
@@ -13473,14 +13768,18 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         f"which hides a volatile/indirect "
                         f"function: {link}")
                 if re.search(
-                        r"\b(?:WEBSERVICE|IMAGE|RTD|CALL|"
+                        r"\b(?:WEBSERVICE|IMAGE|RTD|CALL|FIELDVALUE|COPILOT|"
+                        r"TRANSLATE|DETECTLANGUAGE|STOCKHISTORY|"
                         r"REGISTER\.ID|EVALUATE|IMPORTXML|"
                         r"IMPORTDATA|IMPORTRANGE|FILTERXML|ENCODEURL|"
                         r"CUBEVALUE|CUBEMEMBER|CUBEMEMBERPROPERTY|"
                         r"CUBERANKEDMEMBER|CUBEKPIMEMBER|CUBESET|"
                         r"CUBESETCOUNT)\s*\(|"
                         r"[A-Za-z][A-Za-z0-9_.]*\|[^!]*!",
-                        link, re.IGNORECASE):
+                        link, re.IGNORECASE) or \
+                        _entity_field_spans(
+                            _scrub_strings(link),
+                            sheet.defined_names):
                     add("warning", "external-link", cell.ref,
                         f"formula uses defined name '{name}' "
                         f"which hides an external call: {link}")
@@ -13753,7 +14052,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 f"formula hyperlink points at sheet "
                 f"'{_hl_missing}', which is not in this "
                 f"workbook: ={formula}")
-        if re.search(r"\b(?:WEBSERVICE|IMAGE|RTD|CALL|"
+        if re.search(r"\b(?:WEBSERVICE|IMAGE|RTD|CALL|FIELDVALUE|COPILOT|"
+                     r"TRANSLATE|DETECTLANGUAGE|STOCKHISTORY|"
                      r"REGISTER\.ID|EVALUATE|IMPORTXML|IMPORTDATA|"
                      r"FILTERXML|ENCODEURL|CUBEVALUE|CUBEMEMBER|"
                      r"CUBEMEMBERPROPERTY|CUBERANKEDMEMBER|"
@@ -13772,8 +14072,44 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     and not re.search(
                         r'\bHYPERLINK\s*\(\s*"(?:#|[^"]*!)',
                         formula, re.IGNORECASE)):
-            add("warning", "external-link", cell.ref,
-                f"formula reaches outside the workbook: ={formula}")
+            if re.search(r"\bCOPILOT\s*\(", scrubbed,
+                         re.IGNORECASE):
+                add("warning", "external-link", cell.ref,
+                    "formula calls COPILOT, an external AI "
+                    "service this checker cannot "
+                    "re-evaluate (only the cached value "
+                    f"remains): ={formula}")
+            else:
+                add("warning", "external-link", cell.ref,
+                    "formula reaches outside the workbook: "
+                    f"={formula}")
+        for _gb_err in _groupby_pivotby_errors(scrubbed) \
+                + _trimrange_errors(scrubbed) \
+                + _copilot_errors(scrubbed) \
+                + _percentof_errors(scrubbed):
+            add("error", "formula-error", cell.ref,
+                f"invalid {_gb_err}: ={formula}")
+        if re.search(
+                r"(?:\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}"
+                r"|\$?\d+)\s*\.(?:\:\.|\:)|"
+                r"(?:\$?[A-Za-z]{1,3}\$?\d+|\$?[A-Za-z]{1,3}"
+                r"|\$?\d+)\s*\:\.",
+                scrubbed):
+            add("warning", "unresolved-reference", cell.ref,
+                "formula uses a trim reference (.: / :. / "
+                ".:.), which this checker does not "
+                "re-evaluate, so its stored value was not "
+                f"verified: ={formula}")
+        _entity_fields = _entity_field_spans(
+            scrubbed, sheet.defined_names)
+        if _entity_fields:
+            add("warning", "unresolved-reference", cell.ref,
+                "formula uses entity field access ("
+                + ", ".join("." + f for _a, _b, f
+                            in _entity_fields[:4])
+                + "), which this checker does not "
+                "re-evaluate, so its stored value was not "
+                f"verified: ={formula}")
         if re.search(r"\b(INDIRECT|OFFSET)\s*\(", scrubbed,
                      re.IGNORECASE):
             add("warning", "unresolved-reference", cell.ref,
@@ -13821,9 +14157,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     not in _REEVALUATED_FUNCTIONS})
             bare_name = re.fullmatch(
                 r"[A-Za-z_][A-Za-z0-9_.]*", formula.strip())
-            if unknown_only or "{" in formula or "#" in scrubbed.replace(
-                    "#REF!", "").replace(
-                    "#DIV/0!", "").replace("#VALUE!", "") or (
+            if unknown_only or "{" in formula or "#" in \
+                    _ERROR_TOKEN_RE.sub("", scrubbed) or (
                     bare_name and not re.fullmatch(
                         r"\$?[A-Za-z]{1,3}\$?\d+",
                         bare_name.group(0))
@@ -13923,6 +14258,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             r"[A-Za-z0-9_.\u4e00-\u9fff]*(?:\[[^\]]*\])?",
             " ", _scan)
         _scan = _ERROR_TOKEN_RE.sub(" ", _scan)
+        _scan = _blank_eta_names(_blank_entity_fields(
+            _scan, sheet.defined_names))
         # Sheet-qualified defined name (Data!LocalRate): the
         # name is local to that sheet, not undefined here.
         def _qualified_name(_m):
@@ -15687,7 +16024,37 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 scale_info = _total_formula_scale(cell.formula)
                 if scale_info is None:
                     if bounds:
-                        continue
+                        _unknown_fn = any(
+                            fn.upper().removeprefix("_XLFN.")
+                            .removeprefix("_XLWS.")
+                            not in _REEVALUATED_FUNCTIONS
+                            for fn in re.findall(
+                                r"\b(_xlfn\.[A-Za-z]"
+                                r"[A-Za-z0-9_.]*|[A-Za-z]"
+                                r"[A-Za-z0-9_.]*)\s*\(",
+                                _scrub_strings(
+                                    cell.formula),
+                                re.IGNORECASE))
+                        _prompt_nonsum = re.search(
+                            r"average|mean|median|maximum|"
+                            r"minimum|count|平均|中位|最大|"
+                            r"最小|筆數|件數",
+                            cell.formula, re.IGNORECASE)
+                        if not (_unknown_fn
+                                and not _prompt_nonsum
+                                and cell.number is not None
+                                and all(
+                                    c_lo == cell.col
+                                    and c_hi == cell.col
+                                    and r_hi < r
+                                    for _r_lo, r_hi, c_lo,
+                                    c_hi in bounds)):
+                            continue
+                        # Total label + external/unknown
+                        # function over this column above:
+                        # the numeric cache still claims
+                        # this column's total.
+                        scale_info = (1.0, 0.0, 0.0)
                     # Constant/defined-name total: value is
                     # the claim, checked below at scale 1.
                     scale_info = (1.0, 0.0, 0.0)
@@ -19588,11 +19955,16 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                     r"(?<![\w\]])\[[^\]]+\]\s*'?(?:[^'!]*!|"
                     r"[A-Za-z_\u4e00-\u9fff])",
                     target, re.IGNORECASE) or re.search(
-                    r"\b(?:IMAGE|RTD|CALL|EVALUATE|WEBSERVICE|"
+                    r"\b(?:IMAGE|RTD|CALL|EVALUATE|WEBSERVICE|FIELDVALUE|"
+                    r"COPILOT|TRANSLATE|DETECTLANGUAGE|"
+                    r"STOCKHISTORY|"
                     r"IMPORTXML|IMPORTDATA|IMPORTRANGE|"
                     r"REGISTER\.ID)\s*\(|[A-Za-z][\w.]*\|[^!]*!|"
                     r"\bHYPERLINK\s*\(\s*(?!\"#)",
-                    target, re.IGNORECASE):
+                    target, re.IGNORECASE) or \
+                    _entity_field_spans(
+                        _scrub_strings(target),
+                        sheet.defined_names):
                 findings.append(Finding(
                     "warning", "external-link", sheet.name,
                     "(sheet)",

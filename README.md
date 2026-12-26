@@ -186,11 +186,11 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | `hardcoded-in-formula` | warning | Magic numbers inside a formula (`=B2*0.9+50`) instead of auditable cells |
 | `hidden-in-aggregate` | warning | An aggregate range (or an autoFilter with criteria but no hidden rows, or a labelled total matching only visible rows) includes hidden rows/columns or merged-cell non-anchor values — hidden values still count |
 | `hidden-sheet` | warning | A hidden/very-hidden worksheet still holds cells that can feed totals |
-| `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`), including `WEBSERVICE` and external `HYPERLINK` targets (any scheme — `https:`, `file:`, `mailto:`, UNC — not internal `#A1` anchors) |
+| `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`), including `WEBSERVICE`, `FIELDVALUE` (linked-entity data), `COPILOT`/`TRANSLATE`/`DETECTLANGUAGE`/`STOCKHISTORY` (external AI/data services; COPILOT is reported retired, unverified against a live tenant, so only its cached value remains) and external `HYPERLINK` targets (any scheme — `https:`, `file:`, `mailto:`, UNC — not internal `#A1` anchors) |
 | `number-as-text` | warning | A number stored as text (`"1,200"` in xlsx), which `SUM` silently skips; in CSV only leading-zero values warn, since Excel imports the rest as numbers |
 | `hidden-by-format` | warning | A number hidden from view by its format (`;;;`, white/font-coloured text) while it still feeds totals |
 | `mixed-currency` | warning | A sum mixes currencies (any `SUM` or total), so conversion cannot be verified |
-| `unresolved-reference` | warning | A defined name / table / spill / `INDIRECT` / `OFFSET` / array-formula reference that could not be resolved, so its stored value was not verified (never silently clean) |
+| `unresolved-reference` | warning | A defined name / table / spill / `INDIRECT` / `OFFSET` / array-formula / entity-field (`A1.Price`, `A1.[52 Week High]`) reference that could not be resolved, so its stored value was not verified (never silently clean) |
 | `formula-injection` | warning | A CSV cell a spreadsheet may execute on open: DDE/`HYPERLINK`/`WEBSERVICE` formulas, legacy `+`/`@` spellings, or text starting with `=`/`+`/`-`/`@`/`|` formula shapes |
 
 Real-world files are the point: money written as `$1,200`,
@@ -519,6 +519,14 @@ Honest list, not fine print:
   reported, because Excel never evaluates it; latent rot
   in a dead branch — an undefined name, `#REF!`, an
   external link, a volatile function — is still reported.
+  `FIELDVALUE` and entity field access (`A1.Price`,
+  `INDEX(...).Price`, `Table1[Ticker].Price`) read
+  linked-entity data outside the file: they are
+  disclosed (`external-link` / `unresolved-reference`)
+  and never re-evaluated or silently clean, in dead
+  branches and behind defined names too. Modern
+  error literals (`#FIELD!`, `#CALC!`, `#SPILL!`, …)
+  re-evaluate like classic errors.
   Wildcard criteria follow Excel (`~*`/`~?`/`~~` are
   literals, including in `XLOOKUP` exact mode); string
   criteria `"TRUE"` match boolean and text TRUE while a
@@ -553,7 +561,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 406 tests (repo only;
+python3 -m unittest discover -s tests   # 414 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

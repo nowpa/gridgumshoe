@@ -9731,5 +9731,485 @@ class FreezeRound20261226Wedding(unittest.TestCase):
                 "館,場次數\nA,100\nB,200\n總場次,999\n")})
 
 
+class FreezeRound20261226FieldValue(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    run_csv = CsvChecks.run_csv
+
+    def formula(self, formula, cache, defined=""):
+        t = ' t="e"' if isinstance(cache, str) and \
+            cache.startswith("#") else ""
+        v = f"<v>{cache}</v>" if cache is not None else ""
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1" t="inlineStr">'
+                 '<is><t>MSFT</t></is></c></row>'
+                 f'<row r="9"><c r="Z9"{t}><f>{formula}</f>'
+                 f'{v}</c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet, wb_extra=defined)
+
+    def test_fieldvalue_and_entity_fields(self):
+        # FIELDVALUE is known but external, even in a dead
+        # branch; paired cheat/legit caches both disclose.
+        for cache in (999, 100):
+            f = self.formula(
+                '_xlfn.FIELDVALUE(A1,"Price")', cache)
+            self.assertIn(("external-link", "Z9"), codes(f))
+            self.assertNotIn("undefined name",
+                             " ".join(x.message for x in f))
+        f = self.formula(
+            'IF(FALSE,FIELDVALUE(A1,"Price"),0)', 0)
+        self.assertIn(("external-link", "Z9"), codes(f))
+        # Entity field postfixes: explicit unresolved, never
+        # an undefined-name false alarm, paired caches.
+        for formula in ("A1.Price", "Data!A1.Price",
+                        "INDEX(A1:A1,1).Price",
+                        "Table1[Ticker].Price",
+                        "A1.[52 Week High]", "(A1).Price",
+                        "LAMBDA(x,x.Price)(A1)"):
+            for cache in (999, 100):
+                f = self.formula(formula, cache)
+                msgs = " ".join(x.message for x in f)
+                self.assertIn("entity field access", msgs,
+                              formula)
+                self.assertNotIn("undefined name", msgs,
+                                 formula)
+        # Defined names hiding FIELDVALUE / .Field disclose
+        # as external, not unknown-function rot.
+        for target in ('_xlfn.FIELDVALUE(Data!$A$1,"Price")',
+                       "Data!$A$1.Price"):
+            f = self.formula(
+                "MyPrice", 999,
+                "<definedNames><definedName "
+                f'name="MyPrice">{target}</definedName>'
+                "</definedNames>")
+            self.assertIn("external-link",
+                          {c for c, _ in codes(f)}, target)
+            self.assertNotIn("unknown function",
+                             " ".join(x.message for x in f))
+        # Modern error literals re-evaluate; cache dedup.
+        for tok in ("#FIELD!", "#CALC!"):
+            f = self.formula(f"IFERROR({tok},5)", 999)
+            self.assertIn("stale-or-wrong-total",
+                          {c for c, _ in codes(f)}, tok)
+            f = self.formula(f"IFERROR({tok},5)", 5)
+            self.assertNotIn("stale-or-wrong-total",
+                             {c for c, _ in codes(f)}, tok)
+            self.assertNotIn("unresolved-reference",
+                             {c for c, _ in codes(f)}, tok)
+        f = self.formula("#FIELD!", "#FIELD!")
+        self.assertEqual(
+            [x.code for x in f].count("formula-error"), 1)
+        # CSV shapes disclose the same way.
+        f = self.run_csv(
+            'a,b\nMSFT,"=FIELDVALUE(A2,""Price"")"\n')
+        self.assertIn("external-link", {c for c, _ in codes(f)})
+        f = self.run_csv("a,b\nMSFT,=A2.Price\n")
+        self.assertIn("entity field access",
+                      " ".join(x.message for x in f))
+
+
+
+class FreezeRound20261226Parking(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_parking_rates_totals_and_ids(self):
+        # Rate headers are bounded by their parts (paired:
+        # in-range clean, summed cheat flags); revenue and
+        # cross-unit rent stay additive (inverse pair).
+        for label in ("Monthly parking fee", "Hourly parking fee",
+                      "月租費", "每小時停車費", "時租費", "臨停費"):
+            self.assertEqual([], self.run_csv(
+                f"Lot,{label}\nA,100\nB,200\nTotal,150\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Lot,{label}\nA,100\nB,200\nTotal,300\n")},
+                label)
+        for label in ("月租費收入", "Parking fee revenue",
+                      "月租金"):
+            self.assertEqual([], self.run_csv(
+                f"Lot,{label}\nA,100\nB,200\nTotal,300\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Lot,{label}\nA,100\nB,200\nTotal,150\n")},
+                label)
+        # Anchored total labels; prose is not swallowed.
+        for label in ("總車位數", "車位總數", "總停車格數",
+                      "Total spaces", "Total stalls",
+                      "Total bays", "Total spots"):
+            self.assertEqual([], self.run_csv(
+                f"Lot,Count\nA,100\nB,200\n{label},300\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Lot,Count\nA,100\nB,200\n{label},999\n")},
+                label)
+        self.assertEqual([], self.run_csv(
+            "Lot,Count\nA,100\nB,200\n總車位數說明,999\n"))
+        # Space-number columns are IDs; space counts are not.
+        for label in ("車位號", "停車位號", "Space number",
+                      "Stall number", "Bay number",
+                      "Spot number"):
+            self.assertEqual([], self.run_csv(
+                f"{label},Amount\n001,100\n002,200\n"
+                "Total,300\n"), label)
+        for label in ("車位數", "Space count"):
+            self.assertIn("number-as-text", {f.code for f in
+                self.run_csv(
+                    f"{label},Amount\n001,100\n002,200\n"
+                    "Total,300\n")}, label)
+
+
+class FreezeRound20261226GroupBy(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def formula(self, formula, defined=""):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="2"><c r="A2" t="inlineStr">'
+                 '<is><t>x</t></is></c>'
+                 '<c r="B2"><v>1</v></c>'
+                 '<c r="C2"><v>2</v></c></row>'
+                 '<row r="3"><c r="A3" t="inlineStr">'
+                 '<is><t>y</t></is></c>'
+                 '<c r="B3"><v>3</v></c>'
+                 '<c r="C3"><v>4</v></c></row>'
+                 f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                 '<v>999</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet, wb_extra=defined)
+
+    def test_eta_enums_and_arity(self):
+        legal = [
+            "_xlfn.GROUPBY(A2:A3,B2:B3,_xleta.SUM)",
+            "GROUPBY(A2:A3,B2:B3,SUM)",
+            "GROUPBY(A2:A3,B2:B3,PERCENTOF)",
+            "GROUPBY(A2:A3,B2:B3,HSTACK(SUM,AVERAGE))",
+            "GROUPBY(A2:A3,B2:B3,VSTACK(SUM,PERCENTOF))",
+            "PIVOTBY(A2:A3,B2:B3,C2:C3,_xleta.PERCENTOF)",
+            "GROUPBY(A2:A3,B2:B3,SUM,3,2,1,,0)",
+            "PIVOTBY(A2:A3,B2:B3,C2:C3,SUM,3,2,1,2,-1,,4)",
+        ]
+        for formula in legal:
+            f = self.formula(formula)
+            msgs = " ".join(x.message for x in f)
+            self.assertNotIn("undefined name", msgs, formula)
+            self.assertNotIn("hardcoded-in-formula",
+                             {c for c, _ in codes(f)}, formula)
+            self.assertFalse(
+                [x for x in f if x.severity == "error"],
+                formula)
+            self.assertIn("unresolved-reference",
+                          {c for c, _ in codes(f)}, formula)
+        # Unknown aggregator and bare SUM outside the eta
+        # position still flag.
+        for formula in ("GROUPBY(A2:A3,B2:B3,NoSuchAgg)",
+                        "GROUPBY(A2:A3,B2:B3,"
+                        "HSTACK(SUM,NoSuchAgg))", "SUM"):
+            self.assertIn("undefined name", " ".join(
+                x.message for x in self.formula(formula)),
+                formula)
+        # filter_array is data: its literal stays magic.
+        f = self.formula(
+            "GROUPBY(A2:A3,B2:B3,SUM,0,0,1,999,0)")
+        self.assertIn("hardcoded-in-formula",
+                      {c for c, _ in codes(f)})
+        # Illegal arity/enum is an error, paired with legal.
+        illegal = [
+            "GROUPBY(A2:A3,B2:B3)",
+            "GROUPBY(A2:A3,B2:B3,SUM,0,0,1,,0,1)",
+            "PIVOTBY(A2:A3,B2:B3,C2:C3)",
+            "GROUPBY(A2:A3,B2:B3,SUM,9)",
+            "GROUPBY(A2:A3,B2:B3,SUM,1.5)",
+            "GROUPBY(A2:A3,B2:B3,SUM,,1.5)",
+            "GROUPBY(A2:A3,B2:B3,SUM,,,0)",
+            "GROUPBY(A2:A3,B2:B3,SUM,,,,,2)",
+            "PIVOTBY(A2:A3,B2:B3,C2:C3,SUM,,,,,,,9)",
+        ]
+        for formula in illegal:
+            f = self.formula(formula)
+            self.assertTrue(
+                [x for x in f if x.severity == "error"
+                 and x.code == "formula-error"], formula)
+        # Defined-name eta is not rot; illegal enum is.
+        for target, rot in (
+                ("GROUPBY(Data!A2:A3,Data!B2:B3,SUM)", False),
+                ("GROUPBY(Data!A2:A3,Data!B2:B3,SUM,9)",
+                 True)):
+            f = self.formula(
+                "MyGroup",
+                "<definedNames><definedName "
+                f'name="MyGroup">{target}</definedName>'
+                "</definedNames>")
+            self.assertEqual(
+                rot, "unknown function" in " ".join(
+                    x.message for x in f), target)
+
+
+class FreezeRound20261226TrimRange(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def formula(self, formula, cache=999):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="2"><c r="A2"><v>1</v></c>'
+                 '<c r="B2"><v>2</v></c></row>'
+                 f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                 f'<v>{cache}</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet)
+
+    def test_trim_refs_and_trimrange(self):
+        # Trim operators are legal ranges disclosed as not
+        # re-evaluated (OOXML spelling not verified against
+        # a real Excel file); no undefined/magic false alarm.
+        for formula in ("SUM(A1.:.B10)", "SUM(A.:.B)",
+                        "SUM(1.:.2)", "SUM(Data!A1.:.B10)",
+                        "SUM($A$1.:.$B$10)", "SUM(A1:.B10)",
+                        "SUM(A1.:B10)"):
+            f = self.formula(formula)
+            msgs = " ".join(x.message for x in f)
+            self.assertIn("trim reference", msgs, formula)
+            self.assertNotIn("undefined name", msgs, formula)
+            self.assertNotIn("hardcoded-in-formula",
+                             {c for c, _ in codes(f)}, formula)
+        # Self-including trim range is circular.
+        f = self.formula("SUM(A1.:.Z10)")
+        self.assertIn("circular-reference",
+                      {c for c, _ in codes(f)})
+        # TRIMRANGE enums are structure; illegal is error.
+        f = self.formula("TRIMRANGE(A1:B10,3,3)")
+        self.assertNotIn("hardcoded-in-formula",
+                         {c for c, _ in codes(f)})
+        self.assertFalse([x for x in f
+                          if x.severity == "error"])
+        for formula in ("TRIMRANGE(A1:B10,9)", "TRIMRANGE()",
+                        "TRIMRANGE(A1:B10,1,1,1)",
+                        "TRIMRANGE(,1)",
+                        "TRIMRANGE(A1:B10,1.5)"):
+            f = self.formula(formula)
+            self.assertTrue(
+                [x for x in f if x.severity == "error"
+                 and x.code == "formula-error"], formula)
+
+
+class FreezeRound20261226Cleaning(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_cleaning_rates_totals_and_ids(self):
+        for label in ("每小時收費", "每小時收費金額",
+                      "Hourly charge", "Hourly fee",
+                      "Hourly price", "坪均收費"):
+            self.assertEqual([], self.run_csv(
+                f"Team,{label}\nA,100\nB,200\nTotal,150\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Team,{label}\nA,100\nB,200\n"
+                    "Total,300\n")}, label)
+        for label in ("每小時營收", "Hourly revenue"):
+            self.assertEqual([], self.run_csv(
+                f"Team,{label}\nA,100\nB,200\nTotal,300\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Team,{label}\nA,100\nB,200\n"
+                    "Total,150\n")}, label)
+        for label in ("總戶數", "戶數總計", "總預約數",
+                      "Total households", "Total homes",
+                      "Total visits", "Total jobs"):
+            self.assertEqual([], self.run_csv(
+                f"Team,Count\nA,100\nB,200\n{label},300\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Team,Count\nA,100\nB,200\n"
+                    f"{label},999\n")}, label)
+        self.assertEqual([], self.run_csv(
+            "Team,Count\nA,100\nB,200\n總戶數說明,999\n"))
+        for label in ("預約號", "清潔員號",
+                      "Appointment number", "Job number",
+                      "Visit number", "Service number",
+                      "Cleaner number"):
+            self.assertEqual([], self.run_csv(
+                f"{label},Amount\n001,100\n002,200\n"
+                "Total,300\n"), label)
+        for label in ("預約數", "Appointments"):
+            self.assertIn("number-as-text", {f.code for f in
+                self.run_csv(
+                    f"{label},Amount\n001,100\n002,200\n"
+                    "Total,300\n")}, label)
+
+
+class FreezeRound20261226Copilot(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    run_csv = CsvChecks.run_csv
+
+    def formula(self, formula, cache=999, defined=""):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="B1"><v>200</v></c></row>'
+                 '<row r="2"><c r="B2"><v>200</v></c></row>'
+                 '<row r="3"><c r="A3" t="inlineStr">'
+                 '<is><t>Total</t></is></c>'
+                 f'<c r="B3"><f>{formula}</f>'
+                 f'<v>{cache}</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet, wb_extra=defined)
+
+    def test_copilot_external_and_total(self):
+        # Dead branch still discloses the external AI call;
+        # string literal mentioning COPILOT stays clean.
+        f = self.formula(
+            'IF(FALSE,COPILOT("sum",B1:B2),400)', 400)
+        self.assertIn("external-link", {c for c, _ in codes(f)})
+        self.assertIn("external AI", " ".join(
+            x.message for x in f))
+        # Labelled total over same-column context: paired.
+        f = self.formula('COPILOT("sum",B1:B2)', 999)
+        self.assertIn("total-mismatch",
+                      {c for c, _ in codes(f)})
+        f = self.formula('COPILOT("sum",B1:B2)', 400)
+        self.assertNotIn("total-mismatch",
+                         {c for c, _ in codes(f)})
+        self.assertIn("external-link", {c for c, _ in codes(f)})
+        # Prompt asking for an average is not sum-checked.
+        f = self.formula('COPILOT("average",B1:B2)', 200)
+        self.assertNotIn("total-mismatch",
+                         {c for c, _ in codes(f)})
+        # Arity: no prompt is an error.
+        f = self.formula("COPILOT()", 999)
+        self.assertTrue([x for x in f
+                         if x.severity == "error"])
+        # Defined name hiding COPILOT discloses external.
+        f = self.formula(
+            "AiTotal", 999,
+            "<definedNames><definedName "
+            'name="AiTotal">_xlfn.COPILOT("sum",'
+            "Data!$B$1:$B$2)</definedName></definedNames>")
+        self.assertIn("external-link", {c for c, _ in codes(f)})
+        # CSV reaches outside too.
+        f = self.run_csv(
+            'a,b\n200,"=COPILOT(""sum"",A2)"\n')
+        self.assertIn("external-link", {c for c, _ in codes(f)})
+
+
+class FreezeRound20261226Security(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_security_rates_totals_and_ids(self):
+        for label in ("每哨收費", "哨均收費", "哨點收費",
+                      "Post fee", "Guard post fee",
+                      "Monthly post fee", "每哨收入",
+                      "Revenue per post"):
+            self.assertEqual([], self.run_csv(
+                f"Site,{label}\nA,100\nB,200\nTotal,150\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Site,{label}\nA,100\nB,200\n"
+                    "Total,300\n")}, label)
+        for label in ("保全收入", "Post fee revenue",
+                      "每哨收費收入"):
+            self.assertEqual([], self.run_csv(
+                f"Site,{label}\nA,100\nB,200\nTotal,300\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Site,{label}\nA,100\nB,200\n"
+                    "Total,150\n")}, label)
+        for label in ("巡邏達成%", "巡邏完成%", "異常%",
+                      "Anomaly%", "Incident%", "Post fill%"):
+            self.assertEqual([], self.run_csv(
+                f"Site,{label}\nA,40%\nB,60%\nTotal,50%\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Site,{label}\nA,40%\nB,60%\n"
+                    "Total,100%\n")}, label)
+        for label in ("巡邏次數", "異常件數"):
+            self.assertEqual([], self.run_csv(
+                f"Site,{label}\nA,100\nB,200\nTotal,300\n"),
+                label)
+        for label in ("哨號", "哨點號", "Post number",
+                      "Checkpoint number", "Site number",
+                      "Guard number"):
+            self.assertEqual([], self.run_csv(
+                f"{label},Amount\n001,100\n002,200\n"
+                "Total,300\n"), label)
+        for label in ("哨點數", "Post count"):
+            self.assertIn("number-as-text", {f.code for f in
+                self.run_csv(
+                    f"{label},Amount\n001,100\n002,200\n"
+                    "Total,300\n")}, label)
+        for label in ("總哨點數", "哨點總數", "Total posts",
+                      "Total sites", "Total checkpoints",
+                      "Total guard posts", "總警衛人數"):
+            self.assertEqual([], self.run_csv(
+                f"Site,Count\nA,100\nB,200\n{label},300\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Site,Count\nA,100\nB,200\n"
+                    f"{label},999\n")}, label)
+        self.assertEqual([], self.run_csv(
+            "Site,Count\nA,100\nB,200\n總哨點數說明,999\n"))
+
+
+class FreezeRound20261226PercentOf(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def formula(self, formula, defined=""):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="2"><c r="B2"><v>1</v></c>'
+                 '<c r="C2"><v>2</v></c></row>'
+                 '<row r="3"><c r="B3"><v>3</v></c>'
+                 '<c r="C3"><v>4</v></c></row>'
+                 f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                 '<v>999</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet, wb_extra=defined)
+
+    def test_percentof_arity_and_eta_helpers(self):
+        f = self.formula("PERCENTOF(B2,B3)")
+        self.assertFalse([x for x in f
+                          if x.severity == "error"])
+        for formula in ("PERCENTOF()", "PERCENTOF(B2)",
+                        "PERCENTOF(B2,B3,B2)",
+                        "PERCENTOF(,B3)",
+                        "IF(FALSE,PERCENTOF(B2),400)"):
+            f = self.formula(formula)
+            self.assertTrue(
+                [x for x in f if x.severity == "error"
+                 and x.code == "formula-error"], formula)
+        # Eta in lambda helpers with matching params.
+        for formula in ("MAP(B2:B3,C2:C3,PERCENTOF)",
+                        "BYROW(B2:C3,SUM)",
+                        "BYCOL(B2:C3,SUM)",
+                        "REDUCE(0,B2:B3,SUM)",
+                        "SCAN(0,B2:B3,PERCENTOF)",
+                        "MAKEARRAY(2,2,PERCENTOF)"):
+            f = self.formula(formula)
+            self.assertNotIn("undefined name", " ".join(
+                x.message for x in f), formula)
+        # Param mismatch / bare eta still flags.
+        for formula in ("MAP(B2:B3,PERCENTOF)",
+                        "BYROW(B2:C3,PERCENTOF)",
+                        "SUM(PERCENTOF)", "PERCENTOF"):
+            f = self.formula(formula)
+            self.assertIn("undefined name", " ".join(
+                x.message for x in f), formula)
+        # Unused defined name with bad arity is rot.
+        f = self.formula(
+            "B2",
+            "<definedNames><definedName "
+            'name="BadPct">PERCENTOF(Data!B2)'
+            "</definedName></definedNames>")
+        self.assertTrue(f)
+
+
 if __name__ == "__main__":
     unittest.main()
