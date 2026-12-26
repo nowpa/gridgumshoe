@@ -5394,3 +5394,421 @@ class FreezeProbe31_20261226(unittest.TestCase):
                  "Total (000s),999\n")]:
             self.assertEqual(self.run_csv(good), [], good)
             self.assertTrue(self.run_csv(bad), bad)
+
+
+class FreezeProbe32_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_stub_part_scale_and_additive_suffix(self):
+        for good, bad in [
+                ("Item,Jan,Feb,Total (in thousands)\n"
+                 "Amount (in thousands),10,20,30\n",
+                 "Item,Jan,Feb,Total (in thousands)\n"
+                 "Amount (in thousands),10,20,99\n"),
+                ("Item,Jan,Feb,Total (in millions)\n"
+                 "Amount (in thousands),10,20,0.03\n",
+                 "Item,Jan,Feb,Total (in millions)\n"
+                 "Amount (in thousands),10,20,30\n"),
+                ("項目,一月,二月,總計（萬元）\n"
+                 "金額（萬元）,10,20,30\n",
+                 "項目,一月,二月,總計（萬元）\n"
+                 "金額（萬元）,10,20,99\n"),
+                ("項目,金額\n營收（萬元）,10\n其他（萬元）,20\n"
+                 "總計,300000\n",
+                 "項目,金額\n營收（萬元）,10\n其他（萬元）,20\n"
+                 "總計,30\n"),
+                ("項目,金額\n營收（萬元）,10\n其他,20\n"
+                 "總計,100020\n",
+                 "項目,金額\n營收（萬元）,10\n其他,20\n"
+                 "總計,300000\n"),
+                ("Item,Amount\nDiscount outlet revenue,100\n"
+                 "Other,200\nTotal,300\n",
+                 "Item,Amount\nDiscount outlet revenue,100\n"
+                 "Other,200\nTotal,100\n"),
+                ("Item,Amount\nReturns processing fees,100\n"
+                 "Other,200\nTotal,300\n",
+                 "Item,Amount\nReturns processing fees,100\n"
+                 "Other,200\nTotal,999\n"),
+                ("Item,Amount\nLessee payments,100\n"
+                 "Other,200\nTotal,300\n",
+                 "Item,Amount\nLessee payments,100\n"
+                 "Other,200\nTotal,999\n"),
+                ("Item,Amount\nChargeback fees,100\n"
+                 "Other,200\nTotal,300\n",
+                 "Item,Amount\nChargeback fees,100\n"
+                 "Other,200\nTotal,999\n"),
+                ("項目,金額\n折扣店營收,100\n其他,200\n總計,300\n",
+                 "項目,金額\n折扣店營收,100\n其他,200\n總計,999\n"),
+                ("項目,金額\n退貨處理費,100\n其他,200\n總計,300\n",
+                 "項目,金額\n退貨處理費,100\n其他,200\n總計,999\n"),
+                ("Item,Amount\nSubtotal,1000\nDiscount,100\n"
+                 "Total,900\n",
+                 "Item,Amount\nSubtotal,1000\nDiscount,100\n"
+                 "Total,1100\n"),
+                ("Item,Amount\nGross sales,1000\n"
+                 "Sales returns,100\nNet sales,900\n",
+                 "Item,Amount\nGross sales,1000\n"
+                 "Sales returns,100\nNet sales,1100\n"),
+                ("Item,Amount\nGross pay,1000\n"
+                 "Less withheld,100\nNet pay,900\n",
+                 "Item,Amount\nGross pay,1000\n"
+                 "Less withheld,100\nNet pay,1100\n"),
+                ("Item,Amount\nGross pay,1000\n"
+                 "Training deduction,100\nNet pay,900\n",
+                 "Item,Amount\nGross pay,1000\n"
+                 "Training deduction,100\nNet pay,1100\n"),
+                ("Discount outlet revenue,Other,Total\n"
+                 "100,200,300\n",
+                 "Discount outlet revenue,Other,Total\n"
+                 "100,200,100\n"),
+                ("Gross pay,Less withheld,Net pay\n"
+                 "1000,100,900\n",
+                 "Gross pay,Less withheld,Net pay\n"
+                 "1000,100,1100\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+    def test_scale_noun_guards_and_thousands_forms(self):
+        self.assertEqual(cs._label_scale("十兆"), 1e13)
+        self.assertEqual(cs._label_scale("百兆"), 1e14)
+        self.assertEqual(cs._label_scale("千兆"), 1e15)
+        self.assertEqual(cs._label_scale("Millions club"), 1.0)
+        self.assertEqual(cs._label_scale("千元鈔張數"), 1.0)
+        self.assertEqual(cs._label_scale("萬元戶數"), 1.0)
+        self.assertEqual(cs._label_scale("Total ('000s)"), 1e3)
+        self.assertEqual(
+            cs._label_scale("Total (NT$ thousands)"), 1e3)
+
+
+class FreezeProbe33_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def paired(self, pairs):
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+    def test_units_and_labels(self):
+        self.paired([
+            ("Item,Amount\nA,1h\nB,30min\nTotal,1.5h\n",
+             "Item,Amount\nA,1h\nB,30min\nTotal,999h\n"),
+            ("Item,Amount\nA,500KB\nB,500KB\nTotal,1MB\n",
+             "Item,Amount\nA,500KB\nB,500KB\nTotal,999MB\n"),
+            ("Item,Amount\nA,1dozen\nB,6pcs\nTotal,1.5dozen\n",
+             "Item,Amount\nA,1dozen\nB,6pcs\nTotal,999dozen\n"),
+            ("Item,Amount\nA,10\nB,20\nMean,15\n",
+             "Item,Amount\nA,10\nB,20\nMean,999\n"),
+            ("Item,Amount\nA,10\nB,20\nMin,10\n",
+             "Item,Amount\nA,10\nB,20\nMin,999\n"),
+            ("Item,Amount\nA,10\nB,20\nMax,20\n",
+             "Item,Amount\nA,10\nB,20\nMax,999\n"),
+            ("Item,Amount\nA,10\nB,20\nOverall,30\n",
+             "Item,Amount\nA,10\nB,20\nOverall,999\n"),
+            ("Item,Amount\nA,10\nB,20\nCombined,30\n",
+             "Item,Amount\nA,10\nB,20\nCombined,999\n"),
+            ("Item,Amount\nA,10\nB,20\nYear to date,20\n",
+             "Item,Amount\nA,10\nB,20\nYear to date,999\n"),
+            ("Item,Amount\nA,10\nB,20\nTotal payment,30\n",
+             "Item,Amount\nA,10\nB,20\nTotal payment,999\n"),
+            ("item,amount\nNorth,10%\nSouth,20%\nTotal,30%\n",
+             "item,amount\nNorth,10%\nSouth,20%\nTotal,12%\n"),
+        ])
+
+    def test_scale_guards_and_true_scales(self):
+        self.paired([
+            ("Jan (000s),Feb (000s),Total\n100,200,300\n",
+             "Jan (000s),Feb (000s),Total\n100,200,999\n"),
+            ("Jan (000s),Feb (000s),Total\n100,200,300000\n",
+             "Jan (000s),Feb (000s),Total\n100,200,999000\n"),
+            ("Item,Jan (in thousands),Feb (in thousands),"
+             "Total (in thousands)\n"
+             "Amount (in thousands),10,20,30\n",
+             "Item,Jan (in thousands),Feb (in thousands),"
+             "Total (in thousands)\n"
+             "Amount (in thousands),10,20,99\n"),
+            ("項目,金額\nA,100\nB,200\n"
+             "總計（千元級產品銷售額）,300\n",
+             "項目,金額\nA,100\nB,200\n"
+             "總計（千元級產品銷售額）,999\n"),
+            ("項目,金額\n千元門票收入,10000\n餐飲收入,20000\n"
+             "總計,30000\n",
+             "項目,金額\n千元門票收入,10000\n餐飲收入,20000\n"
+             "總計,999\n"),
+            ("千元門票收入,餐飲收入,總計\n10000,20000,30000\n",
+             "千元門票收入,餐飲收入,總計\n10000,20000,999\n"),
+            ("Item,Amount\nBillions club revenue,100\n"
+             "Other,200\nTotal,300\n",
+             "Item,Amount\nBillions club revenue,100\n"
+             "Other,200\nTotal,999\n"),
+            ("Billions-tier revenue,Other,Total\n100,200,300\n",
+             "Billions-tier revenue,Other,Total\n100,200,999\n"),
+            ("項目,金額\n兆元俱樂部會費收入,100\n其他,200\n"
+             "總計,300\n",
+             "項目,金額\n兆元俱樂部會費收入,100\n其他,200\n"
+             "總計,999\n"),
+            ("Item,Amount\nMillions of customers revenue,100\n"
+             "Other,200\nTotal,300\n",
+             "Item,Amount\nMillions of customers revenue,100\n"
+             "Other,200\nTotal,999\n"),
+            ("Millions of households,Other,Total\n100,200,300\n",
+             "Millions of households,Other,Total\n100,200,999\n"),
+            ("項目,金額\n億元俱樂部會員收入,100\n其他,200\n"
+             "總計,300\n",
+             "項目,金額\n億元俱樂部會員收入,100\n其他,200\n"
+             "總計,999\n"),
+            ("$M&A deal count,Other,Total\n2,3,5\n",
+             "$M&A deal count,Other,Total\n2,3,999\n"),
+            ("項目,金額\nA,100000\nB,200000\n總計（萬）,30\n",
+             "項目,金額\nA,100000\nB,200000\n總計（萬）,999\n"),
+            ("Item,Amount\nA,100000\nB,200000\n"
+             "Total (EUR thousands),300\n",
+             "Item,Amount\nA,100000\nB,200000\n"
+             "Total (EUR thousands),999\n"),
+            ("Item,Amount\nA,100000\nB,200000\n"
+             "Total (HK$'000),300\n",
+             "Item,Amount\nA,100000\nB,200000\n"
+             "Total (HK$'000),999\n"),
+            ("Item,Amount\nA,100000\nB,200000\n"
+             "Total (in tens of thousands),30\n",
+             "Item,Amount\nA,100000\nB,200000\n"
+             "Total (in tens of thousands),999\n"),
+            ("Item,Amount\nA,100\nB,200\n"
+             "Total (not stated in thousands),300\n",
+             "Item,Amount\nA,100\nB,200\n"
+             "Total (not stated in thousands),999\n"),
+            ("項目,金額\nA,100\nB,200\n總計（非以千元計）,300\n",
+             "項目,金額\nA,100\nB,200\n總計（非以千元計）,999\n"),
+            ("Item,Amount\nA,100000\nB,200000\n"
+             "\"Total (000s, not millions)\",300\n",
+             "Item,Amount\nA,100000\nB,200000\n"
+             "\"Total (000s, not millions)\",999\n"),
+            ("項目,金額\n逾千元訂單金額,100\n其他,200\n總計,300\n",
+             "項目,金額\n逾千元訂單金額,100\n其他,200\n總計,999\n"),
+        ])
+
+    def test_top_and_additive_suffix(self):
+        self.paired([
+            ("項目,金額\n總計,300000\n營收（萬元）,10\n"
+             "其他（萬元）,20\n",
+             "項目,金額\n總計,30\n營收（萬元）,10\n"
+             "其他（萬元）,20\n"),
+            ("Item,Amount\nTotal,900\nRevenue,1000\n"
+             "Discount,100\n",
+             "Item,Amount\nTotal,1100\nRevenue,1000\n"
+             "Discount,100\n"),
+            ("Item,Amount\nNet sales,900\nGross sales,1000\n"
+             "Discount,100\n",
+             "Item,Amount\nNet sales,1100\nGross sales,1000\n"
+             "Discount,100\n"),
+            ("Net sales,Gross sales,Discount\n900,1000,100\n",
+             "Net sales,Gross sales,Discount\n1100,1000,100\n"),
+            ("Item,Amount\nPromo revenue,100\nOther,200\n"
+             "Total,300\n",
+             "Item,Amount\nPromo revenue,100\nOther,200\n"
+             "Total,999\n"),
+            ("Item,Amount\nGift card revenue,100\nOther,200\n"
+             "Total,300\n",
+             "Item,Amount\nGift card revenue,100\nOther,200\n"
+             "Total,999\n"),
+            ("Item,Amount\nPayment processing fees,100\n"
+             "Other,200\nTotal,300\n",
+             "Item,Amount\nPayment processing fees,100\n"
+             "Other,200\nTotal,999\n"),
+            ("項目,金額\n所得稅退稅,100\n其他,200\n總計,300\n",
+             "項目,金額\n所得稅退稅,100\n其他,200\n總計,999\n"),
+        ])
+
+    def test_mixed_currency_aggregate_and_stale(self):
+        for formula in ("SUM(B2:B3)", "SUBTOTAL(9,B2:B3)",
+                        "AVERAGE(B2:B3)", "B2+B3"):
+            f = self.run_csv(
+                "item,amount\na,USD 10\nb,EUR 5\nc,\"="
+                + formula + "\"\n")
+            self.assertIn("mixed-currency",
+                          {c for c, _ in codes(f)}, formula)
+        f = self.run_csv(
+            "item,amount\na,USD 10\nb,USD 5\nc,=SUM(B2:B3)\n")
+        self.assertNotIn("mixed-currency",
+                         {c for c, _ in codes(f)})
+        # Double-qualified same-sheet range is not 3D.
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><v>10</v></c></row>'
+               '<row r="2"><c r="A2"><v>20</v></c></row>'
+               '<row r="3"><c r="B3">'
+               '<f>SUM(Data!A1:Data!A2)</f><v>30</v></c></row>'
+               '<row r="4"><c r="B4">'
+               '<f>SUM(Data!$A$1:Data!$A$2)</f><v>999</v></c>'
+               '</row></sheetData></worksheet>')
+        got = codes(self.run_xlsx(xml))
+        self.assertNotIn(("broken-reference", "B3"), got)
+        self.assertIn(("stale-or-wrong-total", "B4"), got)
+        # Stale tolerance is relative, not cent-absolute.
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1"><f>24/100</f>'
+               '<v>0.249</v></c></row>'
+               '<row r="2"><c r="A2"><f>24/100</f>'
+               '<v>0.24</v></c></row>'
+               '</sheetData></worksheet>')
+        got = codes(self.run_xlsx(xml))
+        self.assertIn(("stale-or-wrong-total", "A1"), got)
+        self.assertNotIn(("stale-or-wrong-total", "A2"), got)
+
+    def test_product_materialize_filters(self):
+        # Text "20" does not count in PRODUCT/AGGREGATE(6).
+        for formula, cached, want in (
+                ("PRODUCT(A1:A3)", 20, False),
+                ("PRODUCT(A1:A3)", 400, True),
+                ("AGGREGATE(6,4,A1:A3)", 20, False),
+                ("AGGREGATE(6,4,A1:A3)", 400, True)):
+            xml = ('<worksheet><sheetData>'
+                   '<row r="1"><c r="A1"><v>10</v></c></row>'
+                   '<row r="2"><c r="A2" t="str"><v>20</v></c>'
+                   '</row>'
+                   '<row r="3"><c r="A3"><v>2</v></c></row>'
+                   f'<row r="5"><c r="A5"><f>{formula}</f>'
+                   f'<v>{cached}</v></c></row>'
+                   '</sheetData></worksheet>')
+            got = codes(self.run_xlsx(xml))
+            self.assertEqual(
+                ("stale-or-wrong-total", "A5") in got, want,
+                (formula, cached, got))
+        # Hidden row ignored by AGGREGATE(6,5).
+        for cached, want in ((20, False), (400, True)):
+            xml = ('<worksheet><sheetData>'
+                   '<row r="1"><c r="A1"><v>10</v></c></row>'
+                   '<row r="2" hidden="1"><c r="A2"><v>20</v>'
+                   '</c></row>'
+                   '<row r="3"><c r="A3"><v>2</v></c></row>'
+                   '<row r="5"><c r="A5">'
+                   '<f>AGGREGATE(6,5,A1:A3)</f>'
+                   f'<v>{cached}</v></c></row>'
+                   '</sheetData></worksheet>')
+            got = codes(self.run_xlsx(xml))
+            self.assertEqual(
+                ("stale-or-wrong-total", "A5") in got, want,
+                (cached, got))
+
+    def test_repeated_subtotal_perf(self):
+        import time
+        rows = "Item,Amount\n" + "\n".join(
+            f"A{i},1\nSubtotal,{i + 1}" for i in range(400)) + "\n"
+        start = time.monotonic()
+        self.run_csv(rows)
+        self.assertLess(time.monotonic() - start, 20)
+
+
+class FreezeProbe34_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def test_non_amount_clock_share(self):
+        for good, bad in [
+                ("序號,姓名,國文,英文,總分\n1,甲,80,90,170\n",
+                 "序號,姓名,國文,英文,總分\n1,甲,80,90,999\n"),
+                ("排名,姓名,國文,英文,總分\n1,甲,80,90,170\n",
+                 "排名,姓名,國文,英文,總分\n1,甲,80,90,999\n"),
+                ("電話,姓名,國文,英文,總分\n912,甲,80,90,170\n",
+                 "電話,姓名,國文,英文,總分\n912,甲,80,90,999\n"),
+                ("項目,時間\n上班,9:00\n下班,17:00\n合計,8:00\n",
+                 "項目,時間\n上班,9:00\n下班,17:00\n合計,9:00\n"),
+                ("項目,時間\n上班,22:00\n下班,6:00\n合計,8:00\n",
+                 "項目,時間\n上班,22:00\n下班,6:00\n合計,9:00\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+        share = ("Item,Share\n" + "\n".join(
+            f"A{i},1.67%" for i in range(60)) + "\nTotal,100%\n")
+        self.assertEqual(self.run_csv(share), [])
+        self.assertTrue(self.run_csv(
+            share.replace("Total,100%", "Total,90%")))
+
+    def test_cf_show_value_and_dv_value(self):
+        for cf_type, inner in (
+                ("dataBar", '<dataBar showValue="0">'
+                 '<cfvo type="num" val="0"/>'
+                 '<cfvo type="num" val="100"/></dataBar>'),
+                ("iconSet", '<iconSet showValue="0">'
+                 '<cfvo type="percent" val="0"/>'
+                 '</iconSet>')):
+            xml = ('<worksheet><sheetData>'
+                   '<row r="1"><c r="A1"><v>10</v></c></row>'
+                   '<row r="2"><c r="A2"><v>20</v></c></row>'
+                   '<row r="3"><c r="A3"><f>SUM(A1:A2)</f>'
+                   '<v>30</v></c></row></sheetData>'
+                   f'<conditionalFormatting sqref="A1:A2">'
+                   f'<cfRule type="{cf_type}">{inner}</cfRule>'
+                   '</conditionalFormatting></worksheet>')
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(
+                              self.run_xlsx(xml))}, cf_type)
+            xml_ok = xml.replace('showValue="0"', 'showValue="1"')
+            self.assertNotIn("unread-content",
+                             {c for c, _ in codes(
+                                 self.run_xlsx(xml_ok))}, cf_type)
+        for dv, value, want in (
+                ('<dataValidation type="whole" '
+                 'operator="between" sqref="A1">'
+                 '<formula1>0</formula1>'
+                 '<formula2>100</formula2>'
+                 '</dataValidation>', 999, True),
+                ('<dataValidation type="whole" '
+                 'operator="between" sqref="A1">'
+                 '<formula1>0</formula1>'
+                 '<formula2>100</formula2>'
+                 '</dataValidation>', 50, False),
+                ('<dataValidation type="list" sqref="A1">'
+                 '<formula1>"10,20"</formula1>'
+                 '</dataValidation>', 999, True),
+                ('<dataValidation type="decimal" '
+                 'operator="greaterThan" sqref="A1">'
+                 '<formula1>10</formula1>'
+                 '</dataValidation>', 5, True)):
+            xml = ('<worksheet><sheetData>'
+                   f'<row r="1"><c r="A1"><v>{value}</v></c>'
+                   '</row></sheetData>'
+                   f'<dataValidations count="1">{dv}'
+                   '</dataValidations></worksheet>')
+            self.assertEqual(
+                "unread-content" in {
+                    c for c, _ in codes(self.run_xlsx(xml))},
+                want, (dv, value))
+
+    def test_local_defined_name_shadowing(self):
+        import tempfile as _tf
+        with _tf.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    'relationships"><sheets>'
+                    '<sheet name="Data" sheetId="1" r:id="rId1"/>'
+                    '<sheet name="Other" sheetId="2" '
+                    'r:id="rId2"/></sheets><definedNames>'
+                    '<definedName name="Rate" localSheetId="0">'
+                    '0.1</definedName>'
+                    '<definedName name="Rate" localSheetId="1">'
+                    '#REF!</definedName>'
+                    '</definedNames></workbook>')
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships">'
+                    '<Relationship Id="rId1" Target='
+                    '"worksheets/sheet1.xml"/>'
+                    '<Relationship Id="rId2" Target='
+                    '"worksheets/sheet2.xml"/></Relationships>')
+                for part in ("sheet1", "sheet2"):
+                    z.writestr(
+                        f"xl/worksheets/{part}.xml",
+                        '<worksheet><sheetData><row r="1">'
+                        '<c r="A1"><v>1</v></c></row>'
+                        '</sheetData></worksheet>')
+            findings = cs.check(cs.load(p))
+        hits = [f for f in findings
+                if f.code == "unresolved-reference"
+                and f.sheet == "Other"]
+        self.assertTrue(hits, findings)

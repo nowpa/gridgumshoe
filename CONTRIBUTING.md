@@ -49,11 +49,12 @@ anyone's data — synthetic examples only.
 
 - Keep one change per pull request and explain the spreadsheet
   shape that motivated it.
-- CI (tests on Linux/macOS/Windows, Python 3.9, 3.12, and 3.13,
-  plus dependency review) must pass. Dependency review is
-  not a required status check (it runs only on pull
-  requests); its first green post-public run is recorded
-  in QUEUE.md.
+- CI (tests on Linux/macOS/Windows, Python 3.9, 3.12, and
+  3.13) must pass. Dependency review will run on
+  post-public pull requests and will be expected to pass
+  there; it is not a required status check, and its first
+  green post-public run will be recorded in QUEUE.md (the
+  first release ships under the recorded exemption).
 - Dependabot: minor/patch action updates are grouped weekly.
   Major-version PRs are reviewed individually against the
   upstream changelog within 7 days (security updates within

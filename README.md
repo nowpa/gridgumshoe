@@ -3,6 +3,8 @@
 [![CI](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml/badge.svg)](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+[繁體中文](README.zh-TW.md)
+
 **A detective for your spreadsheets.** Point it at a `.csv`, `.xlsx`, or `.xlsm`
 file and it reports the quiet mistakes that make numbers lie: totals
 that don't add up, formula errors, circular and broken references,
@@ -147,7 +149,7 @@ the shape of each tool is what matters.
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
 | Stars (2026-12-26) | new | 15 | 0 |
-| Install | `git clone --branch v0.1.0`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
+| Install | `git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
@@ -399,13 +401,17 @@ Honest list, not fine print:
   percent points (`Margin %` 40%, `Total` 100) is a
   disclosed non-check: the scale alone cannot convict it. One external
   cause is reported once, not once per check code.
+- Stale-cache detection compares the stored value with the
+  re-evaluated formula at relative tolerance
+  (1e-9 absolute + 1e-6 relative), not a
+  cent-absolute slack: a cached 0.249 for `24/100` is stale.
 - A clean report means none of the 20 checks fired. It is not an
   audit certification and does not prove the numbers are right.
 
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 238 tests (repo only;
+python3 -m unittest discover -s tests   # 249 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

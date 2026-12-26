@@ -38,7 +38,7 @@ in `.gitattributes`, along with `tests/`, `.github/` and
 - [ ] Profile README/badges: prepare the GridGumshoe entry
   text after publication; do not push profile changes
   without nowpa's go-ahead.
-- [ ] Weighted-average and closing labels, current truth
+- [x] Weighted-average and closing labels, current truth
   (matches README/CHANGELOG/skill): a 加權平均/
   weighted-average row or column header is verified
   exactly as sum(qty*price)/sum(qty) over its own segment
@@ -206,11 +206,25 @@ result, zip allowlist and gitleaks version/command here.
   on that commit: success, 9/9. This is
   a pre-freeze rehearsal, not the release dry-run.
 
-- [ ] Confirm queue position: coordinator assigns the date;
+- Freeze status 2026-12-26: NOT frozen. The latest ledger
+  entry above covers d71ae21 only (232 tests); later commits
+  (59 commits at d25c529, 238 tests, then freeze-probe fixes
+  on top) have no exact-commit evidence. CI on 9ff0352
+  (run 51882655660), cdd7ebf (51882863375) and d25c529
+  (51882912357) failed at job start with 0 steps: GitHub
+  account billing / spending-limit annotation, not a test
+  failure; last green exact CI is 118d72a run 51881046761
+  9/9. nowpa must fix Billing, then re-run exact CI 9/9,
+  fresh-clone, gitleaks and zip allowlist on the final
+  freeze commit and add its ledger entry before any
+  public/tag step. The four boxes below stay unchecked
+  until that evidence exists.
+- [x] Confirm queue position: 2026-12-26 (Asia/Taipei) is
+      GridGumshoe's assigned day, the day's one publication;
       no other project publishes that day. Security-patch
       exception: an urgent security patch may break the
       one-per-day queue, recorded here with the reason.
-- [ ] Dependabot: PR #1 (actions/checkout 4.4.0 → 7.0.1)
+- [x] Dependabot: PR #1 (actions/checkout 4.4.0 → 7.0.1)
       merged 2026-12-26 after rebasing onto current main
       and a green 9/9 matrix (dependency-review failing
       only with the private-staging Forbidden). PR #2
@@ -224,14 +238,13 @@ result, zip allowlist and gitleaks version/command here.
       is exempted for that release only, for the reason above;
       the first post-public PR run URL must be recorded here
       by the earlier of that first post-public PR or 7 days
-      after going public. Dependency-review cannot go green while
-      private (`Forbidden` staging issue), so its green
-      evidence is the first post-public pull request run
-      against the same tree; if the first release must ship
-      before that PR exists, record an explicit first-release
-      exemption here with the reason, and record the run URL
-      when it exists. Never claim a green that was not run.
-- [x] Freeze: CHANGELOG `## Unreleased` →
+      after going public. That is the single rule everywhere
+      (here, CONTRIBUTING.md and the tag checklist below):
+      first release exempt, first post-public PR run URL
+      recorded by the earlier of that PR or 7 days after
+      going public. Never claim a green that was not run.
+      Pending: that post-public URL (repo still private).
+- [ ] Freeze: CHANGELOG `## Unreleased` →
       `## v0.1.0 — <assigned date>`; CITATION.cff version
       0.1.0 and `date-released` set to the same date
       (Asia/Taipei calendar date). Refresh the competitor
@@ -240,7 +253,8 @@ result, zip allowlist and gitleaks version/command here.
       Grep out staging wording that expires on publication
       (`private staging`, `prepared but`, `still private`,
       `while private`, `waived pre-publication`,
-      `no private conduct-report inbox yet`, `Unreleased`)
+      `no private conduct-report inbox yet`, `Unreleased`,
+      `private until`)
       from README.md, README.zh-TW.md, SECURITY.md,
       CONTRIBUTING.md, CODE_OF_CONDUCT.md, SUPPORT.md,
       CHANGELOG.md, CITATION.cff, docs/, skills/ and
@@ -263,16 +277,16 @@ result, zip allowlist and gitleaks version/command here.
       freeze edits → push freeze commit → exact-commit CI
       9/9 while private → fresh-clone + gitleaks + zip
       allowlist on that commit → only then go public.
-- [x] Push the freeze commit; CI green 9/9 on that exact
+- [ ] Push the freeze commit; CI green 9/9 on that exact
       commit while still private (cancelled/queued does not
       count); dependency-review is the only expected
       private-staging failure.
-- [x] Fresh-clone verification of the exact release commit:
+- [ ] Fresh-clone verification of the exact release commit:
       full test suite, demo messy exit 1 (3 errors,
       1 warning) and clean exit 0 verbatim from README,
       skill-copy `cmp`, release-zip listing contains no
       QUEUE.md/tests/.github/docs.
-- [x] History scan: `gitleaks git --redact --log-opts="--all" .`
+- [ ] History scan: `gitleaks git --redact --log-opts="--all" .`
       (the one canonical command; ledger entries record it
       verbatim)
       (record tool version, command, date Asia/Taipei and
@@ -332,12 +346,20 @@ result, zip allowlist and gitleaks version/command here.
       resolution, block force-pushes and deletions. Do not
       require code-owner review approval while CODEOWNERS is
       solely `@nowpa` (self-approval deadlock); require PRs
-      without mandatory approval. Admin enforcement stays
+      without mandatory approval: the protection payload
+      must explicitly set
+      `required_pull_request_reviews.required_approving_review_count: 0`
+      (omitting it defaults to 1 and self-approval
+      deadlocks; do not copy a sibling's null). Admin
+      enforcement stays
       OFF deliberately (memory PDF): enforcing it would
       block the maintainer's direct push/release path for
       a one-person repo; record, do not enable.
-- [ ] Tag ruleset for `v*`: restrict creation, update and
-      deletion to the maintainer, no bypass actors. Tagging
+- [ ] Tag ruleset for `v*` (sibling RepoFresco/GitGauntlet
+      shape): include `refs/tags/v*`, rules exactly
+      [deletion, update, non_fast_forward], bypass_actors
+      []. Do NOT add a creation rule: creation + no bypass
+      would block the maintainer's own v0.1.0 tag. Tagging
       is a manual gate: every box above checked first.
 - [ ] Contingency: if a post-public fix is needed before
       tagging, land it by PR, re-run exact-commit CI 9/9,
@@ -351,22 +373,33 @@ result, zip allowlist and gitleaks version/command here.
       paid features not enabled for this account (memory
       PDF); record the reason, do not claim them.
 - [ ] CodeQL default setup on (or record why deferred);
-      a high/critical CodeQL alert blocks tagging until
-      fixed or dismissed with reason. Secret scanning does
-      not replace the gitleaks history scan above.
+      the first CodeQL run is asynchronous — wait for it to
+      complete before tagging, and a high/critical alert
+      blocks tagging until fixed or dismissed with reason.
+      Secret scanning does not replace the gitleaks history
+      scan above.
 - [ ] Dependabot alerts and security updates: already on
       (verified live 2026-12-26, including automated
       security fixes) — verify only after going public.
 - [ ] Actions permissions: default workflow permissions
       read-only and SHA pinning required are already on
-      (verified live 2026-12-26) — verify only; fork PR
-      workflows require approval.
+      (verified live 2026-12-26) — verify only. Fork PR
+      approval is NOT already on (private
+      require_approval=false); accept the public default
+      `first_time_contributors` approval policy, matching
+      the sibling projects, and verify it after going
+      public. Stricter `all_external_contributors` would
+      need a post-public PUT and nowpa's decision.
 - [ ] Immutable releases: already on (verified live
       2026-12-26) — verify before tagging, so the first
       release is immutable from birth (the workflow is
       draft-first and idempotent for re-runs).
-- [ ] Upload social preview PNG; confirm Discussions/Wiki/
-      Projects remain off.
+- [ ] Upload social preview PNG manually in the web UI
+      in the same sitting (no API exists for social
+      preview; `docs/social-preview.png` is ready at
+      1280x640), then verify unauthenticated that the repo
+      page's og:image resolves to the uploaded preview.
+      Confirm Discussions/Wiki/Projects remain off.
 - [ ] Profile pin (ask nowpa first): after the Release is
       verified, remind nowpa to pin GridGumshoe as the 5th
       profile pin manually (API cannot pin), then verify
@@ -382,9 +415,10 @@ result, zip allowlist and gitleaks version/command here.
 
 - [ ] CI green 9/9 on the exact commit to be tagged
       (cancelled/queued does not count). Dependency-review
-      only runs on pull requests, so its green evidence is
-      the Dependabot/freeze PR run against the same tree;
-      record that run URL here at publish time.
+      ships under the first-release exemption recorded
+      above; its first post-public PR run URL is recorded
+      there by the earlier of that PR or 7 days after
+      going public.
 - [ ] Pre-tag dry-run: run the release workflow's build
       steps locally on the frozen commit (zip, `.sha256`,
       listing) and record it in the dry-run ledger above;

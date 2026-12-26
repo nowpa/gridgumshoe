@@ -12,6 +12,7 @@ Exit code is 1 when findings at or above --fail-on severity exist
 from __future__ import annotations
 
 import argparse
+import bisect
 import codecs
 import csv
 import io
@@ -48,7 +49,7 @@ ERROR_TOKENS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!",
 TOTAL_LABEL = re.compile(
     r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final|blended|weighted)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|weight|hours|score|rating|points|days|volume|area|length|distance|to\s+pay|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|weight|hours|score|rating|points|days|volume|area|length|distance|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -158,6 +159,11 @@ TOTAL_LABEL = re.compile(
     r"稅後損益|息稅前利益|息稅折舊攤銷前利益|"
     r"income\s+before\s+tax|營業利益|營業淨利|稅前淨利|稅前利益)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
+    r"|^(?:overall|combined|year[-\s]to[-\s]date)"
+    r"(?:\s+(?:amount|sum|value|sales|revenue|income))?"
+    r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
+    r"|^(?:combined|overall)[\s-]*(?:sub)?totals?"
+    r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:Q[1-4]|quarter\s*[1-4]|第[一二三四]季)\s*(?:sub)?total"
     r"|^(?:Gesamt(?:betrag|summe)?|Totale|Итого|รวม(?:ทั้งสิ้น)?)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
@@ -186,7 +192,7 @@ _RETURN_COST = re.compile(
     r"return(?:s|ed)?\s+(?:shipping|freight|postage|delivery|"
     r"handling|fee)|退貨運費|退回運費", re.IGNORECASE)
 _SUBTRACTIVE = re.compile(
-    r"discount(?!ed| price)|withholding|income tax|deductions?|"
+    r"discount(?!ed| price)|withholding|withheld|income tax|deductions?|"
     r"retention|holdback|payments?(?! method)|gift cards?|"
     r"gift cards? redeemed|store credit applied|"
     r"deduct(?:ion|ed)?|markdowns?|shrinkage|"
@@ -205,7 +211,7 @@ _SUBTRACTIVE = re.compile(
 # orientations: a word that signs a percent row signs a rate
 # column and an amount column identically.
 _RATE_WORDS = re.compile(
-    r"tax|vat|gst|pst|hst|qst|surcharge|discount|withholding|"
+    r"tax|vat|gst|pst|hst|qst|surcharge|discount|withholding|withheld|"
     r"coupon|voucher|promo(?!tional)|shipping|delivery|handling|"
     r"service|tip|gratuity|commission|rebate|refund|allowance|"
     r"cashback|savings|fee|returns?|credits?|deductions?|"
@@ -1231,7 +1237,7 @@ def _metric_kind(text):
         return "change"
     if re.search(_bounded, t) or _rate:
         return "bounded"
-    if re.search(r"minimum|trough|最小值|最低", t):
+    if re.search(r"minimum|(?<![a-z])min(?![a-z])|trough|最小值|最低", t):
         return "trough"
     if re.search(
             r"cumulative|累計|累计|(?<![a-z])ytd(?![a-z])|"
@@ -1433,6 +1439,21 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
             r"printing|processing|purchased|purchase|fee|"
             r"印刷|手續|購買|費用|成本", text, re.IGNORECASE):
         return False  # expense for the thing, not the deduction
+    if re.search(
+            r"\b(?:discount|returns?|chargebacks?|refunds?|"
+            r"coupons?|vouchers?|rebates?|cashback|deductions?|"
+            r"promo|gift\s+cards?|payments?)"
+            r"\b.*\b(?:revenue|income|fees?|sales)\s*$|"
+            r"退稅|退税|"
+            r"\b(?:lessee|lease|rental|tenant)\s+payments?\s*$|"
+            r"(?:折扣|退貨|退款|優惠|回扣).*(?:營收|收入|處理費|"
+            r"手續費|費用)\s*$",
+            text, re.IGNORECASE):
+        # Additive noun suffix: Discount outlet revenue,
+        # Returns processing fees, Lessee payments, 折扣店營收
+        # and 退貨處理費 are income/costs that add; the bare
+        # Discount/Returns row still deducts.
+        return False
     if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
                  text, re.IGNORECASE):
         return False  # adds to net income, unlike income tax
@@ -1598,7 +1619,7 @@ _CURRENCY_SUFFIX = re.compile(r"\s*" + _CURRENCY + r"$", re.IGNORECASE)
 
 
 _UNIT_SUFFIX = re.compile(
-    r"\s*(?:kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|kwh|gb|mb|tb|dozen|m²|m2|pcs?|units?|"
+    r"\s*(?:kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|kwh|gb|mb|tb|kb|bytes?|dozen|m²|m2|pcs?|units?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|"
     r"items?|boxes|個|个|件|箱|台|臺|人|次|份|本|張|张|小時|小时|"
     r"分鐘|分钟|天|元|圓|円|塊|块)$", re.IGNORECASE)
 
@@ -2091,6 +2112,7 @@ def normalize_currency(marker: str) -> str:
     return _CURRENCY_ALIASES.get(key, key)
 
 
+@lru_cache(maxsize=65536)
 def currency_of(value) -> str | None:
     """Currency marker in a money string, for mixed-currency checks."""
     if not isinstance(value, str):
@@ -3820,6 +3842,18 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                     not in sheet.unread_parts:
                                 sheet.unread_parts.append(
                                     "conditional-format range")
+                    if rule.get("type") in ("dataBar", "iconSet"):
+                        for _sub in rule.iter():
+                            if _local(_sub.tag) in (
+                                    "dataBar", "iconSet") and \
+                                    _sub.get("showValue") in (
+                                        "0", "false"):
+                                _lbl = ("conditional-format "
+                                        + str(rule.get("type"))
+                                        + " showValue=0 hides "
+                                        "the value")
+                                if _lbl not in sheet.unread_parts:
+                                    sheet.unread_parts.append(_lbl)
                     dxf_id = rule.get("dxfId", "")
                     if dxf_id and not (
                             dxf_id.isdigit()
@@ -3889,6 +3923,15 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             sheets_meta[i][0].casefold(): set(names_)
             for i, names_ in local_names.items()
             if i < len(sheets_meta)}
+        _xml_values = {}
+        for _ce in root.iter():
+            if _local(_ce.tag) == "c" and _ce.get("r"):
+                _cm = _REF_TOKEN.fullmatch(_ce.get("r"))
+                _cb = _ref_bounds(_cm) if _cm else None
+                _ve = next((e for e in _ce
+                            if _local(e.tag) == "v"), None)
+                if _cb and _ve is not None and _ve.text:
+                    _xml_values[(_cb[0], _cb[2])] = _ve.text
         for elem in root.iter():
             if _local(elem.tag) == "dataValidation":
                 # Structure: sqref (attr or x14 xm:sqref
@@ -3931,6 +3974,89 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         not in sheet.unread_parts:
                     sheet.unread_parts.append(
                         "data-validation structure")
+                # Current values violating a literal DV rule.
+                _dv_f1 = (_f1[0].text or "").strip() if _f1 else ""
+                _dv_f2 = (_f2[0].text or "").strip() if _f2 else ""
+                _dv_lo = parse_number(_dv_f1)
+                _dv_hi = parse_number(_dv_f2)
+                _dv_list = None
+                if _dv_type == "list" and len(_dv_f1) >= 2 \
+                        and _dv_f1[0] == '"' \
+                        and _dv_f1[-1] == '"':
+                    _dv_list = [x.strip() for x in
+                                _dv_f1[1:-1].split(",")]
+                if _dv_type in ("whole", "decimal", "list",
+                                "textLength") and (
+                        _dv_list is not None
+                        or _dv_lo is not None):
+                    _dv_bad_value = False
+                    for _ref in _dv_sqref.split():
+                        _b = _range_bounds(_ref)
+                        if _b is None:
+                            _m = _REF_TOKEN.fullmatch(_ref)
+                            _b = _ref_bounds(_m) if _m else None
+                        if _b is None:
+                            continue
+                        for _r in range(_b[0], min(_b[1],
+                                                   _b[0] + 999) + 1):
+                            for _c in range(_b[2], _b[3] + 1):
+                                _cell = sheet.get(_r, _c)
+                                _raw = (_cell.value if _cell
+                                        is not None else
+                                        _xml_values.get((_r, _c)))
+                                if _raw is None:
+                                    continue
+                                if _dv_list is not None:
+                                    _v = str(_raw).strip()
+                                    if parse_number(_raw) \
+                                            is not None \
+                                            and _v.endswith(".0"):
+                                        _v = _v[:-2]
+                                    if _v not in _dv_list:
+                                        _dv_bad_value = True
+                                    continue
+                                _v = parse_number(_raw)
+                                if _dv_type == "textLength":
+                                    _v = len(str(_raw))
+                                if _v is None:
+                                    continue
+                                _op = _dv_op or "between"
+                                if _op == "between" and _dv_hi \
+                                        is not None and not \
+                                        _dv_lo <= _v <= _dv_hi:
+                                    _dv_bad_value = True
+                                elif _op == "notBetween" and \
+                                        _dv_hi is not None and \
+                                        _dv_lo <= _v <= _dv_hi:
+                                    _dv_bad_value = True
+                                elif _op == "equal" and _v != _dv_lo:
+                                    _dv_bad_value = True
+                                elif _op == "notEqual" and \
+                                        _v == _dv_lo:
+                                    _dv_bad_value = True
+                                elif _op == "lessThan" and \
+                                        not _v < _dv_lo:
+                                    _dv_bad_value = True
+                                elif _op == "lessThanOrEqual" \
+                                        and not _v <= _dv_lo:
+                                    _dv_bad_value = True
+                                elif _op == "greaterThan" and \
+                                        not _v > _dv_lo:
+                                    _dv_bad_value = True
+                                elif _op == "greaterThanOrEqual" \
+                                        and not _v >= _dv_lo:
+                                    _dv_bad_value = True
+                                if _dv_type == "whole" and \
+                                        parse_number(_raw) \
+                                        is not None \
+                                        and parse_number(_raw) != int(
+                                            parse_number(_raw)):
+                                    _dv_bad_value = True
+                    if _dv_bad_value and \
+                            "data-validation value" \
+                            not in sheet.unread_parts:
+                        sheet.unread_parts.append(
+                            "data-validation value")
                 for f_elem in (_children(elem, "formula1")
                                + _children(elem, "formula2")
                                + [ _e for _e in elem.iter()
@@ -4485,7 +4611,10 @@ def _aggregate(fn: str, numbers: list[float]) -> float | None:
 
 
 def _close(a: float, b: float) -> bool:
-    return abs(a - b) <= max(0.01, 1e-12 * max(abs(a), abs(b)))
+    # Cached formula values are stored at full precision, so
+    # stale detection is relative, not cent-absolute: 0.249
+    # cached for 24/100 (0.24) is stale, not rounding.
+    return abs(a - b) <= 1e-9 + 1e-6 * max(abs(a), abs(b))
 
 
 # Argument positions (0-based) whose numeric literal is structure,
@@ -5086,12 +5215,23 @@ class _Parser:
         raise _Unknown(text)
 
 
+def _normalize_double_qualified(formula: str) -> str:
+    # SUM(Data!A1:Data!A2) is a same-sheet range with both
+    # ends qualified, not a 3D reference.
+    return re.sub(
+        r"('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!"
+        r"(\$?[A-Za-z]{1,3}\$?\d+):\1!"
+        r"(\$?[A-Za-z]{1,3}\$?\d+)",
+        r"\1!\2:\3", formula, flags=re.IGNORECASE)
+
+
 def _parse_formula(formula: str):
     # Excel allows 64 nested function levels; a formula
     # nested hundreds deep (IFNA(IFNA(...)), (((...)))) must
     # warn unresolved, not crash the whole check with a
     # RecursionError (exit 2 for one cell, or a traceback
     # for library callers).
+    formula = _normalize_double_qualified(formula)
     depth = peak = 0
     in_string = False
     i = 0
@@ -5815,11 +5955,12 @@ class _Evaluator:
                         and not materialize:
                     prefixes.append(got)
                 elif isinstance(got, _PrefixNumbers):
-                    numbers.extend(
-                        c.number for c in self.range_cells(
-                            value.bounds)
-                        if c.number is not None
-                        and not isinstance(c.value, bool))
+                    # Materialise with the same filters as the
+                    # prefix path: text numbers and (when
+                    # requested) hidden rows do not count.
+                    numbers.extend(self._range_numbers_uncached(
+                        value.bounds, skip_hidden, skip_subtotal,
+                        ignore_errors, filtered_unknown))
                 else:
                     numbers.extend(got)
             elif value is not None:
@@ -7888,9 +8029,18 @@ _UNIT_FAMILIES = [
     {"kg": 1000.0, "g": 1.0, "mg": 0.001},
     {"km": 1000.0, "m": 1.0, "cm": 0.01, "mm": 0.001},
     {"l": 1000.0, "ml": 1.0},
-    {"小時": 60.0, "小时": 60.0, "分鐘": 1.0, "分钟": 1.0},
+    {"小時": 60.0, "小时": 60.0, "分鐘": 1.0, "分钟": 1.0,
+     "h": 60.0, "hr": 60.0, "hrs": 60.0, "hour": 60.0,
+     "hours": 60.0, "min": 1.0, "mins": 1.0, "minute": 1.0,
+     "minutes": 1.0, "sec": 1.0 / 60, "secs": 1.0 / 60,
+     "second": 1.0 / 60, "seconds": 1.0 / 60},
     {"lb": 16.0, "oz": 1.0},
     {"ft": 12.0, "in": 1.0},
+    {"tb": 1e12, "gb": 1e9, "mb": 1e6, "kb": 1e3,
+     "byte": 1.0, "bytes": 1.0},
+    {"dozen": 12.0, "pc": 1.0, "pcs": 1.0, "unit": 1.0,
+     "units": 1.0, "item": 1.0, "items": 1.0,
+     "個": 1.0, "个": 1.0, "件": 1.0},
 ]
 
 
@@ -7904,7 +8054,7 @@ def _unit_expected(cells, total_cell, fallback_text=""):
         return m.group(0).strip().casefold() if m else None
     total_unit = unit_of(total_cell)
     if not total_unit and fallback_text:
-        m = re.search(r"\((kg|g|mg|km|m|cm|mm|l|ml|lb|oz|ft|in)\)",
+        m = re.search(r"\((kg|g|mg|km|m|cm|mm|l|ml|lb|oz|ft|in|h|hr|hrs|hours?|min|mins|minutes?|kb|mb|gb|tb|dozen|pcs?)\)",
                       fallback_text.casefold())
         total_unit = m.group(1) if m else None
     if not total_unit:
@@ -7936,18 +8086,58 @@ def _nested_subtotal_name(cell, sheet):
         target, re.IGNORECASE))
 
 
+@lru_cache(maxsize=65536)
 def _label_scale(text):
     t = (text or "").casefold()
-    if re.search(r"thousands\s+separator|千元券|萬元戶|万元户|"
-                 r"not\s+in\s+(?:thousands|millions|billions)|"
-                 r"non-?(?:thousands|millions)|"
-                 r"(?:千元|萬元|百萬元|億元)(?:以下|以上|未滿|超過)|"
-                 r"(?:千元|百元|萬元|億元)(?:鈔|券|戶|獎|店)|"
-                 r"(?:千元|百元|萬元|億元).{0,3}(?:張數|戶數)|"
-                 r"\b(?:millions|thousands)\s+"
-                 r"(?:club|members?|fans?|followers?)\b",
-                 t):
-        return 1.0
+    # Denomination/tier phrases are not scales: 千元級產品,
+    # 千元禮券張數, millions-club, $M-tier, $M&A, 000s SKU.
+    # Strip only the guarded phrase so a true scale elsewhere
+    # in the same label still applies.
+    t = re.sub(r"thousands\s+separator|千元券|萬元戶|万元户|"
+               r"not\s+in\s+(?:thousands|millions|billions)|"
+               r"non-?(?:thousands|millions)|"
+               r"(?:千元|萬元|百萬元|億元)(?:以下|以上|未滿|超過)|"
+               r"(?:千元|百元|萬元|百萬元|億元)"
+               r"(?:級|禮券|鈔|券|戶|獎|店|俱樂部|會員|紅包|"
+               r"折價券|套餐|課程|豪宅|大樓)|"
+               r"\b(?:millions|billions|thousands)\s+of\s+"
+               r"(?:downloads|views|users|fans|followers|"
+               r"members|subscribers|visits|impressions)\b|"
+               r"(?:千元|百元|萬元|億元).{0,6}(?:張數|戶數)|"
+               r"\b(?:millions|thousands)[-\s]+"
+               r"(?:club|members?|fans?|followers?|tier)\b|"
+               r"\$m\s*(?:&|-\s*tier\b)|(?<!\d)000s\s+sku\b|"
+               r"not\s+(?:stated\s+)?in\s+"
+               r"(?:thousands|millions|billions)|"
+               r"not\s+(?:thousands|millions|billions)\b|"
+               r"(?:formerly|previously|no\s+longer|originally|"
+               r"was|were)\s+(?:stated\s+)?(?:in\s+)?"
+               r"(?:thousands|millions|billions)|"
+               r"非(?:以)?(?:千元|萬元|百萬元|億元)(?:計|計算)?|"
+               r"不是(?:以)?(?:千元|萬元|百萬元|億元)(?:計)?|"
+               r"未以(?:千元|萬元|百萬元|億元)計|"
+               r"(?:原|舊|旧)(?:百萬元|千萬元|萬元|千元|億元)|"
+               r"(?:逾|超過|超过|高於|高于|大於|大于)"
+               r"(?:千元|萬元|百萬元|億元|千|萬)|"
+               r"(?:千元|萬元|百萬元|億元)(?:門檻|门槛)|"
+               r"(?:over|above|exceeding|more\s+than)\s+"
+               r"(?:\$m|millions|thousands|billions)\b",
+               " ", t)
+    # Generic denomination-modifier structure: a scale word
+    # directly modifying a following noun (千元門票收入,
+    # Billions club revenue, Millions of customers) names a
+    # denomination/audience, not the unit of the amount.
+    # Declarations survive: 營收（萬元）, 金額千元 (at end),
+    # in millions, (millions), millions of dollars/units.
+    t = re.sub(r"(?:兆元|億元|百萬元|千萬元|十萬元|萬元|"
+               r"千元|百元)(?=[一-鿿])(?!計)",
+               " ", t)
+    t = re.sub(r"(?<!in )(?<!\()\b(?:millions|billions|"
+               r"thousands)(?:-|\s+)"
+               r"(?:of\s+(?!dollars\b|units\b)[a-z][a-z-]*|"
+               r"(?!(?:of|dollars|units|usd|eur|rmb|cny|gbp|"
+               r"jpy|twd|hkd)\b)[a-z][a-z-]*)",
+               " ", t)
     for pattern, scale in (
             (r"千兆|千萬億|千万亿", 1e15),
             (r"百兆|百萬億|百万亿", 1e14),
@@ -7958,17 +8148,24 @@ def _label_scale(text):
             (r"十億|十亿", 1e9),
             (r"萬萬元|万万元", 1e8),
             (r"in\s+billions|\bbillions\b", 1e9),
-            (r"億元|亿元", 1e8),
+            (r"億元|亿元|[（(]\s*億\s*[）)]", 1e8),
             (r"仟萬元|仟万元|千萬元|千万元", 1e7),
-            (r"百萬元|百万元|in\s+millions|\bmillions\b|\$m\b", 1e6),
-            (r"十萬元|十万元", 1e5),
-            (r"萬元|万元|\$0000s", 1e4),
+            (r"百萬元|百万元|in\s+millions|\bmillions\b|\$m\b|"
+            r"[（(]\s*百萬\s*[）)]", 1e6),
+            (r"十萬元|十万元|[（(]\s*十萬\s*[）)]", 1e5),
+            (r"萬元|万元|\$0000s|in\s+tens\s+of\s+thousands|"
+            r"[（(]\s*萬\s*[）)]", 1e4),
             (r"千元|仟元|in\s+thousands|(?<!\d)000s|\$000\b|"
             r"\(thousands(?:\s+of\s+dollars)?\)|"
             r"\b(?:usd|dollars)\s+thousands\b|"
             r"\bthousands\s+of\s+dollars\b|"
             r"\(\s*(?:in\s+)?['’]?000'?s?\s*\)|"
-            r"\(\s*(?:nt\$|hk\$|us\$|\$)\s*thousands\s*\)", 1e3)):
+            r"\(\s*(?:nt\$|hk\$|us\$|\$)\s*thousands\s*\)|"
+            r"\b(?:eur|rmb|cny|usd|gbp|jpy|twd|hkd)\s+thousands\b|"
+            r"\bthousands\s+(?:eur|rmb|cny|usd|gbp|jpy|twd|hkd)\b|"
+            r"(?:hk\$|nt\$|us\$|\$)\s*['’]000\b|"
+            r"\bthousands\s+of\s+units\b|"
+            r"[（(]\s*千\s*[）)]", 1e3)):
         if re.search(pattern, t):
             return scale
     return 1.0
@@ -7979,6 +8176,25 @@ def _semantic_expected(pairs, total_text):
     (3W+D or 2W+D), chargeable weight max(actual,
     volumetric), calories 4/4/9/7."""
     t = (total_text or "").casefold()
+    if not re.search(
+            r"points?|積分|總分|weight|重量|total|總計|合計|金額|"
+            r"market\s+cap|市值|reorder|訂購點|再訂購點|"
+            r"resistance|電阻|电阻|energy|耗電|用電量|電量|"
+            r"power|功率|area|面積|面积|kcal|calories|大卡|"
+            r"熱量|卡路里|千卡", t):
+        return None
+    if not any(re.search(
+            r"wins?|draws?|actual|volumetric|dimensional|"
+            r"unit\s*price|qty|quantity|share\s+price|"
+            r"stock\s+price|shares?\s+outstanding|"
+            r"daily\s+demand|lead\s+time|resistor|"
+            r"^power$|^hours?$|voltage|^current$|^length$|"
+            r"^width$|protein|carb|\bfat\b|"
+            r"勝場|和局|平局|實際重量|材積|單價|數量|股價|"
+            r"流通股|每日需求|前置時間|電阻|功率|電壓|電流|"
+            r"長度|寬度|蛋白|碳水|脂肪", label or "",
+            re.IGNORECASE) for label, *_ in pairs):
+        return None  # no domain component: do not scan 22 ways
     def find(pattern):
         return [pair[1] for pair in pairs
                 if re.search(pattern, pair[0] or "", re.IGNORECASE)]
@@ -8347,7 +8563,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             add("warning", "formula-injection", cell.ref,
                 "CSV formula reaches outside the sheet (DDE / "
                 f"hyperlink / web service): ={formula[:80]}")
-        scrubbed = _blank_iferror(_scrub_strings(formula))
+        scrubbed = _blank_iferror(_scrub_strings(
+            _normalize_double_qualified(formula)))
         for _ref in _REF_TOKEN.finditer(scrubbed):
             _b = _ref_bounds(_ref)
             if _b and not (1 <= _b[0] and _b[1] <= 1048576
@@ -9737,7 +9954,53 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     f"may have been edited without recalculation"
                     f"{note}")
 
+    # Mixed currency inside an aggregate formula, not only
+    # under a Total label: SUM/SUBTOTAL/AVERAGE/SUMPRODUCT
+    # or B1+B2 over USD+EUR cells mixes currencies silently.
+    for cell in ordered:
+        if not cell.formula:
+            continue
+        _f = _normalize_double_qualified(cell.formula)
+        if not re.search(
+                r"\b(?:SUM|SUBTOTAL|AGGREGATE|AVERAGE|PRODUCT|"
+                r"SUMPRODUCT|MIN|MAX)\s*\(|[A-Za-z]{1,3}\d+\s*"
+                r"[+\-]\s*\$?[A-Za-z]{1,3}\d+",
+                _scrub_strings(_f), re.IGNORECASE):
+            continue
+        _bounds = _formula_ref_bounds(_f, sheet)
+        if not _bounds:
+            continue
+        _currencies = set()
+        _seen_cells = 0
+        for _r_lo, _r_hi, _c_lo, _c_hi in _bounds:
+            for _col in range(_c_lo, _c_hi + 1):
+                for _o in by_col.get(_col, ()):
+                    if not _r_lo <= _o.row <= _r_hi:
+                        continue
+                    _seen_cells += 1
+                    if _seen_cells > 10000:
+                        break
+                    _cur = currency_of(_o.value) or \
+                        _o.format_currency
+                    if _cur:
+                        _currencies.add(_cur)
+        if "¥" in _currencies and _currencies & {"JPY", "CNY"}:
+            _currencies.discard("¥")
+        if len(_currencies) > 1:
+            add("warning", "mixed-currency", cell.ref,
+                "aggregate mixes currencies ("
+                + ", ".join(sorted(_currencies))
+                + "); conversion cannot be verified")
     findings.extend(_check_labelled_totals(sheet))
+    _seen_mixed = set()
+    _deduped = []
+    for _f in findings:
+        if _f.code == "mixed-currency":
+            if _f.cell in _seen_mixed:
+                continue
+            _seen_mixed.add(_f.cell)
+        _deduped.append(_f)
+    findings = _deduped
     # One cause, one report: a volatile/external warning on
     # a cell already explains why it was not verified, so a
     # second unresolved-reference for the same cell is noise.
@@ -10058,6 +10321,18 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             cells.sort(key=lambda o: o.row)
             _column_cache[col] = cells
         return _column_cache[col]
+
+    _column_rows_cache = {}
+
+    def _col_slice(col, lo, hi):
+        """Column cells with lo < row < hi, via bisect instead
+        of rescanning the whole column for every total."""
+        cells = _column_cells(col)
+        if col not in _column_rows_cache:
+            _column_rows_cache[col] = [o.row for o in cells]
+        rows = _column_rows_cache[col]
+        return cells[bisect.bisect_right(rows, lo):
+                     bisect.bisect_left(rows, hi)]
     ordered = sorted(sheet.cells.values(),
                      key=lambda c: (c.row, c.col))
     # Header text per column: the text cell directly above the
@@ -10093,7 +10368,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                  r"毛利率|成長率|增長率|轉換率|收益率|"
                  r"使用率|流失率")
 
+    _share_cache = {}
+
     def is_share_col(col, text):
+        _key = (col, text)
+        if _key in _share_cache:
+            return _share_cache[_key]
+        _result = _is_share_col(col, text)
+        _share_cache[_key] = _result
+        return _result
+
+    def _is_share_col(col, text):
         if re.search(r"shares|share[_\s]price", text) \
                 and "%" not in text:
             return False  # equity shares, not composition share
@@ -10160,6 +10445,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             r"(?<![a-z])date(?![a-z])|(?<![a-z])year(?![a-z])|"
             r"(?<![a-z])zip(?![a-z])|(?<![a-z])code(?![a-z])|"
             r"when|日期|年月日|\bid\b|postal|phone|編號|郵遞|年份|"
+            r"序號|排名|名次|電話|手機|學號|座號|rank|ranking|"
+            r"serial|sequence|"
             r"avg|average|unit price|%|\brate\b|費率|平均|稅率|率|"
             r"利率|毛利率|折扣率|匯率|discount_rate|tax_rate|"
             r"margin|growth|conversion|yield|utili[sz]ation|"
@@ -10202,14 +10489,19 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             # differ entirely: Item,Amount -> Product,Price).
             header_rows.add(row)
 
+    _sorted_header_rows = sorted(header_rows)
+
+    def _prev_in(sorted_rows, lo, hi):
+        i = bisect.bisect_left(sorted_rows, hi) - 1
+        return sorted_rows[i] if i >= 0 and sorted_rows[i] > lo else None
+
     for r in list(total_rows):
         _close_cells = [o for o in by_row.get(r, ())
                         if _is_closing_label(o.value)
                         and not is_total_label(o.value)]
         if not _close_cells:
             continue
-        _segment_start = max(
-            (row for row in header_rows if row < r), default=0)
+        _segment_start = _prev_in(_sorted_header_rows, 0, r) or 0
         _anchored = False
         for _close in _close_cells:
             for o in _opening_rows:
@@ -10233,8 +10525,70 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         if not _anchored:
             total_rows.discard(r)
 
+    # Prefix flag rows: contextual/salary/inventory context is
+    # "any label above", computed once instead of rescanning
+    # every row for every total (repeated subtotals were O(n^2)).
+    _ctx_flag_rows, _salary_flag_rows, _inv_flag_rows = [], [], []
+    for _row in sorted(by_row):
+        _lab = label_of(_row)
+        _txt = normalize_label(_lab.value).casefold() if _lab else ""
+        if re.search(r"gross|opening|beginning|balance|debit|"
+                     r"期初|應發|薪資|庫存|stock|inventory", _txt) \
+                and not re.search(r"shrinkage|盤虧", _txt):
+            _ctx_flag_rows.append(_row)
+        if _SALARY_CONTEXT.search(_txt):
+            _salary_flag_rows.append(_row)
+        if re.search(r"opening\s+(?:inventory|stock)|purchases|"
+                     r"期初庫存|庫存|進貨", _txt):
+            _inv_flag_rows.append(_row)
+    _neighbour_cur_cache = {}
+    # Total-at-top: Net sales / Total first, components below
+    # (Gross sales, Discount). The Gross row is a component of
+    # the top total, not a total of what is above it.
+    _component_total_rows = set()
+    _sorted_rows_all = sorted(by_row)
+    for _tr in sorted(total_rows):
+        _top_lab = label_of(_tr)
+        if not _top_lab or not re.search(
+                r"net|overall|combined|total|總計|合計|淨",
+                normalize_label(_top_lab.value),
+                re.IGNORECASE) or re.search(
+                r"subtotal|小計|gross",
+                normalize_label(_top_lab.value),
+                re.IGNORECASE):
+            continue
+        _seg_top = max((h for h in header_rows if h < _tr), default=0)
+        _above_num = any(
+            o.number is not None
+            for _r2 in _sorted_rows_all
+            if _seg_top < _r2 < _tr
+            for o in by_row[_r2])
+        if _above_num:
+            continue
+        _next_hdr = next(
+            (h for h in sorted(header_rows) if h > _tr), 10 ** 9)
+        _below_totals = [row for row in sorted(total_rows)
+                         if _tr < row < _next_hdr]
+        _below_num = any(
+            o.number is not None
+            for _r2 in _sorted_rows_all
+            if _tr < _r2 < _next_hdr
+            for o in by_row[_r2])
+        if _below_totals and _below_num:
+            for _bt in _below_totals:
+                if any(o.number is not None
+                       for _r2 in _sorted_rows_all
+                       if _bt < _r2 < _next_hdr
+                       for o in by_row[_r2]):
+                    _component_total_rows.add(_bt)
+    _sorted_total_rows = sorted(total_rows)
+
+    _many_totals = len(total_rows) > 20
+
     for r in sorted(total_rows):
         _check_deadline()
+        if r in _component_total_rows:
+            continue
         label = label_of(r)
         label_col = label.col if label else None
         label_multiplier = _label_scale(
@@ -10337,8 +10691,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 multiplier = 1.0
             target = (cell_value - formula_offset) \
                 / formula_scale * multiplier
+            _seg_lo = max(
+                _prev_in(_sorted_total_rows, 0, r) or 0,
+                _prev_in(_sorted_header_rows, 0, r) or 0) \
+                if _many_totals else 0
             _sem_pairs = []
-            for _o in _column_cells(cell.col):
+            for _o in _col_slice(cell.col, _seg_lo, r):
                 if _o.row >= r or _o.row in total_rows \
                         or _o.row in header_rows \
                         or _o.number is None:
@@ -10350,8 +10708,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         isinstance(_o.value, str)
                         and _o.value.strip().endswith("%"))))
             _unit_exp = _unit_expected(
-                [_o for _o in _column_cells(cell.col)
-                 if _o.row < r and _o.row not in total_rows
+                [_o for _o in _col_slice(cell.col, _seg_lo, r)
+                 if _o.row not in total_rows
                  and _o.row not in header_rows], cell,
                 (label.value if label else "") + " "
                 + header_text.get(cell.col, ""))
@@ -10391,11 +10749,10 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     header_text.get(cell.col, "").strip()):
                 _kpi = None  # exam Max column sums to total max
             if _kpi:
-                _seg = max((row for row in header_rows
-                            if row < r), default=0)
+                _seg = _prev_in(_sorted_header_rows, 0, r) or 0
                 _parts = [
-                    o.number for o in _column_cells(cell.col)
-                    if _seg < o.row < r
+                    o.number for o in _col_slice(cell.col, _seg, r)
+                    if True
                     and o.row not in total_rows
                     and o.row not in header_rows
                     and o.number is not None]
@@ -10478,8 +10835,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             # Stacked table segment: rows at/above the last
             # repeated header before this total belong to the
             # previous table.
-            segment_start = max(
-                (row for row in header_rows if row < r), default=0)
+            segment_start = _prev_in(_sorted_header_rows, 0, r) or 0
             # Total value shifted one column right: inputs in
             # B, Total row empty in B, value sitting in C over
             # no inputs of its own. Checking only C (and the
@@ -10496,12 +10852,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         o.number is not None
                         and segment_start < o.row < r
                         and o.row not in header_rows
-                        for o in _column_cells(cell.col)) \
+                        for o in _col_slice(
+                            cell.col, segment_start, r)) \
                     and any(
                         o.number is not None
-                        and segment_start < o.row < r
                         and o.row not in header_rows
-                        for o in _column_cells(_left_col)) \
+                        for o in _col_slice(
+                            _left_col, segment_start, r)) \
                     and not any(
                         o.col == _left_col
                         and (o.number is not None or o.formula)
@@ -10513,11 +10870,15 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 above, above_no_year, visible, non_text = [], [], [], []
                 currencies, unknown = set(), False
                 column_cells = _column_cells(col)
+                _above_lo = segment_start
+                if _many_totals and is_subtotal:
+                    _lt = _prev_in(_sorted_total_rows,
+                                   segment_start, r)
+                    if _lt:
+                        _above_lo = _lt
                 _share_col = is_share_col(
                     col, header_text.get(col, ""))
-                for other in column_cells:
-                    if other.row >= r:
-                        break
+                for other in _col_slice(col, _above_lo, r):
                     if other.row <= segment_start:
                         continue
                     if other.row in total_rows or \
@@ -10616,8 +10977,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     # see, but the total must at least cover
                     # the same-currency rows.
                     same = sum(
-                        o.number for o in column_cells
-                        if segment_start < o.row < r
+                        o.number for o in _col_slice(
+                            col, segment_start, r)
+                        if True
                         and o.row not in total_rows
                         and o.number is not None
                         and (currency_of(o.value)
@@ -10636,41 +10998,23 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # the bare sum must not make a wrong total clean.
                 signed = []
                 percent_row = False
-                last_total = max(
-                    (row for row in total_rows
-                     if segment_start < row < r),
-                    default=None)
+                last_total = _prev_in(
+                    _sorted_total_rows, segment_start, r)
                 total_label_text = normalize_label(
                     label.value).casefold() if label else ""
                 contextual_ok = bool(
                     _NET_LABEL.search(total_label_text)
                     or last_total is not None
-                    or any(re.search(
-                        r"gross|opening|beginning|balance|debit|期初|應發|薪資|庫存|stock|inventory",
-                        normalize_label(
-                            label_of(row).value).casefold()
-                        if label_of(row) else "")
-                        for row in by_row if row < r
-                        and not re.search(
-                            r"shrinkage|盤虧",
-                            normalize_label(
-                                label_of(row).value).casefold()
-                            if label_of(row) else "")))
+                    or bisect.bisect_left(_ctx_flag_rows, r) > 0)
+                _sal_lo = bisect.bisect_left(
+                    _salary_flag_rows, last_total or 0)
                 salary_ok = bool(_SALARY_CONTEXT.search(
-                    total_label_text)) or any(
-                    _SALARY_CONTEXT.search(normalize_label(
-                        label_of(row).value).casefold())
-                    if label_of(row) else ""
-                    for row in by_row
-                    if (last_total or 0) <= row < r)
+                    total_label_text)) or (
+                    _sal_lo < len(_salary_flag_rows)
+                    and _salary_flag_rows[_sal_lo] < r)
                 inventory_ctx = bool(re.search(
-                    r"庫存|stock|inventory", total_label_text)) or any(
-                    re.search(
-                        r"opening\s+(?:inventory|stock)|purchases|期初庫存|庫存|進貨",
-                        normalize_label(
-                            label_of(row).value).casefold()
-                        if label_of(row) else "")
-                    for row in by_row if row < r)
+                    r"庫存|stock|inventory", total_label_text)) or \
+                    bisect.bisect_left(_inv_flag_rows, r) > 0
                 tax_pct_base = None
                 excl_tax = bool(_EXCL_TAX.search(total_label_text))
                 excl_seen = False
@@ -10678,6 +11022,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 _tax_rate_after_ship = 0.0
                 _unknown_pct_delta = 0.0
                 _pending_pct = []
+                _part_scaled = False
                 cumulative = False
                 _prev_total_value = None
                 _segment_signed = []
@@ -10685,9 +11030,16 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # that the signed builder below skips (they are
                 # already inside their subtotal).
                 _pre_prev, _pre_seg = None, []
-                for _o in column_cells:
-                    if _o.row >= r or _o.row <= segment_start \
-                            or _o.row in header_rows:
+                _tb_i = bisect.bisect_left(_sorted_total_rows, r)
+                _pre_start = (_sorted_total_rows[_tb_i - 2]
+                              if _tb_i >= 2
+                              and _sorted_total_rows[_tb_i - 2]
+                              > segment_start
+                              else segment_start)
+                for _o in _col_slice(col, _pre_start - 1
+                                     if _pre_start > segment_start
+                                     else segment_start, r):
+                    if _o.row in header_rows:
                         continue
                     _v = _o.number
                     if _v is None:
@@ -10715,8 +11067,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         _ll = normalize_label(_lc.value).casefold() \
                             if _lc else ""
                         _pre_seg.append((_v, _ll))
-                for other in column_cells:
-                    if other.row >= r or other.row in header_rows:
+                for other in _col_slice(
+                        col,
+                        last_total - 1 if (_many_totals
+                                           and last_total)
+                        else segment_start, r):
+                    if other.row in header_rows:
                         continue
                     if other.row <= segment_start:
                         continue
@@ -10811,6 +11167,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                      other.value.strip())) and \
                             abs(value) > 1:
                         pct_value = value / 100.0
+                    _ps = _label_scale(row_label)
+                    if _ps > 1 and not is_pct:
+                        # Part-label scale (營收（萬元）,10):
+                        # the part is stated in 萬元 while the
+                        # total is plain; scale it (relative to
+                        # any column-header scale) or the sum
+                        # contradicts itself. Row orientation
+                        # already scales via the header.
+                        value = value * _ps / _label_scale(
+                            header_text.get(col, ""))
+                        _part_scaled = True
                     subtractive_row = _is_subtractive(
                         row_label, contextual_ok, salary_ok,
                         total_label_text) or (
@@ -10869,11 +11236,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         continue
                     if is_pct and other.row not in total_rows \
                             and (_RATE_WORDS.search(row_label)
-                                 or (isinstance(other.value, str)
-                                     and re.search(
-                                         r"%[)）]?$",
-                                         other.value.strip()))
-                                 or other.is_percent_format) \
+                                 or not row_label) \
                             and signed \
                             and not is_share_col(
                                 col, header_text.get(col, "")):
@@ -10971,7 +11334,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     # Unsigned outflow components already sum
                     # to the magnitude and stay as they are.
                     signed = [-v for v in signed]
-                signed_authoritative = (
+                signed_authoritative = _part_scaled or (
                     (len(signed) >= 2 and (
                         any(v < 0 for v in signed)
                         or percent_row))
@@ -11011,10 +11374,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             _tsec = _section_name(
                                 _tlab.value) if _tlab else None
                             if _tsec in _parts:
-                                _vals = [
-                                    o.number for o in column_cells
-                                    if o.row == _trow
-                                    and o.number is not None]
+                                _tc = sheet.get(_trow, col)
+                                _vals = ([_tc.number]
+                                         if _tc is not None
+                                         and _tc.number is not None
+                                         else [])
                                 if _vals:
                                     _named.append(_vals[0])
                         if len(_named) >= 2:
@@ -11022,10 +11386,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     _act = _cashflow_activity(total_label_text)
                     _prev_act = _cashflow_activity(_lt_text)
                     _seg_has = any(
-                        last_total < o.row < r
-                        and o.row not in total_rows
+                        o.row not in total_rows
                         and o.number is not None
-                        for o in column_cells)
+                        for o in _col_slice(col, last_total, r))
                     if _combined is None and _act and _prev_act \
                             and _act != _prev_act and (
                                 _seg_has or not re.search(
@@ -11061,9 +11424,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                 label_of(o.row).value).casefold()
                             if label_of(o.row) else "")
                         else o.number
-                        for o in column_cells
-                        if last_total < o.row < r
-                        and o.row not in total_rows
+                        for o in _col_slice(col, last_total, r)
+                        if o.row not in total_rows
                         and o.row not in header_rows
                         and o.number is not None]
                     if not _segment:
@@ -11091,10 +11453,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                              - 2 * _unknown_pct_delta, 0.0])
                 # Summary block: Subtotal/Tax rows above compose
                 # the Total even when each is itself a total row.
-                parts = [c.number for row in sorted(total_rows)
-                         if segment_start < row < r
-                         for c in by_col.get(col, ())
-                         if c.row == row and c.number is not None]
+                parts = []
+                if not (_many_totals and is_subtotal):
+                    for row in _sorted_total_rows[
+                            bisect.bisect_right(
+                                _sorted_total_rows, segment_start):
+                            bisect.bisect_left(
+                                _sorted_total_rows, r)]:
+                        _pc = sheet.get(row, col)
+                        if _pc is not None \
+                                and _pc.number is not None:
+                            parts.append(_pc.number)
                 if cumulative and parts:
                     parts = parts[-1:]
                 if len(parts) >= 2 and not signed_authoritative:
@@ -11103,17 +11472,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # rows, then Total. The total composes the last
                 # subtotal plus the rows after it, not the raw
                 # inputs and not the tax row alone.
-                prev_total = max(
-                    (row for row in total_rows
-                     if segment_start < row < r),
-                    default=None)
+                prev_total = last_total
                 if prev_total is not None and not is_subtotal:
-                    block = [c.number for c in by_col.get(col, ())
-                             if c.row == prev_total
-                             and c.number is not None]
-                    block += [c.number for c in by_col.get(col, ())
-                              if prev_total < c.row < r
-                              and c.number is not None
+                    block = [c.number for c in _col_slice(
+                                 col, prev_total - 1, prev_total + 1)
+                             if c.number is not None]
+                    block += [c.number for c in _col_slice(
+                                  col, prev_total, r)
+                              if c.number is not None
                               and c.row not in header_rows
                               and not (excl_tax
                                        and _excluded_component(
@@ -11136,14 +11502,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if is_subtotal or re.fullmatch(
                         r"totals?|合計|總計|总计|合计",
                         total_label_text):
-                    prev = max((row for row in total_rows
-                                if segment_start < row < r),
-                               default=None)
+                    prev = last_total
                     if prev is not None:
                         segment = []
-                        for o in by_col.get(col, ()):
-                            if prev < o.row < r \
-                                    and o.number is not None \
+                        for o in _col_slice(col, prev, r):
+                            if o.number is not None \
                                     and o.row not in header_rows:
                                 seg_label = label_of(o.row)
                                 seg_text = normalize_label(
@@ -11155,7 +11518,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                         seg_text, True, salary_ok,
                                         total_label_text)
                                     else o.number)
-                        if segment and not (
+                        if segment and not _part_scaled and not (
                                 signed_authoritative and any(
                                     v < 0 for v in segment)
                                 and segment != signed):
@@ -11173,7 +11536,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                     is None
                                     and not is_total_label(o.value)
                                     for o in by_row.get(hrow, ()))
-                                for hrow in by_row)
+                                for hrow in range(prev + 1, r))
                             if _heading and not is_subtotal:
                                 candidates = [segment]
                             else:
@@ -11182,23 +11545,44 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if len(above_no_year) < 1 \
                         and not signed_authoritative \
                         and re.fullmatch(
-                            r"(?:(?:grand|net|gross)\s*)?"
-                            r"(?:sub[\s-]*)?totals?"
-                            r"(?:\s+(?:amount|sum|value))?"
+                            r"(?:(?:grand|net|gross|overall|"
+                            r"combined)\s*)?"
+                            r"totals?"
+                            r"(?:\s+(?:amount|sum|value|sales|"
+                            r"revenue|income|payment))?"
                             r"(?:\s*\([^)]*\))?\s*[:：]?"
-                            r"|合計|總計|小計|总计|合计|小计",
+                            r"|合計|總計|总计|合计"
+                            r"|(?:overall|combined|net\s+sales)",
                             total_label_text):
-                    # Total-at-the-top only for a plain
-                    # Total/Subtotal: an intermediate
-                    # Operating income / EBITDA at the top
-                    # of its segment is not the sum of
-                    # what follows it.
-                    below = [o.number for o in by_col.get(col, ())
-                             if o.row > r and o.number is not None
-                             and o.row not in total_rows]
+                    _next_hdr_b = next(
+                        (h for h in _sorted_header_rows
+                         if h > r), 10 ** 9)
+                    below, _below_signed, _below_semantic = \
+                        [], [], False
+                    for o in _col_slice(col, r, _next_hdr_b):
+                        if o.number is None:
+                            continue
+                        below.append(o.number)
+                        _bl = label_of(o.row)
+                        _bt = normalize_label(
+                            _bl.value).casefold() if _bl else ""
+                        _bs = _label_scale(_bt)
+                        _bv = o.number * (_bs / _label_scale(
+                            header_text.get(col, ""))
+                            if _bs > 1 else 1)
+                        if _bs > 1 or _is_subtractive(
+                                _bt, True, salary_ok,
+                                total_label_text):
+                            _below_semantic = True
+                        _below_signed.append(
+                            -abs(_bv) if _is_subtractive(
+                                _bt, True, salary_ok,
+                                total_label_text) else _bv)
                     if len(below) >= 2:
-                        candidates.append(below)
-                if not signed_authoritative and above_no_year \
+                        candidates.append(
+                            _below_signed if _below_semantic
+                            else below)
+                if not _part_scaled and not signed_authoritative and above_no_year \
                         and not cell.is_percent_format \
                         and is_share_col(
                             col, header_text.get(col, "")) \
@@ -11217,23 +11601,23 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # running total: a plain Total below it equals
                 # that value, never the sum double-counting it.
                 _cum_rows = [
-                    o for o in column_cells
-                    if segment_start < o.row < r
+                    o for o in _col_slice(col, segment_start, r)
+                    if True
                     and o.row not in total_rows
                     and o.row not in header_rows
                     and o.number is not None
                     and label_of(o.row) is not None
                     and _metric_kind(normalize_label(
                         label_of(o.row).value)) == "cumulative"]
-                if _cum_rows and re.fullmatch(
+                if not _part_scaled and _cum_rows and re.fullmatch(
                         r"totals?|合計|總計|总计|合计",
                         total_label_text) and not any(
                         o.row > _cum_rows[-1].row
                         and o.row not in total_rows
                         and o.row not in header_rows
                         and o.number is not None
-                        for o in column_cells
-                        if o.row < r):
+                        for o in _col_slice(
+                            col, _cum_rows[-1].row, r)):
                     candidates = [[_cum_rows[-1].number]]
                 usable = [c for c in candidates if len(c) >= 1]
                 if not usable or max(len(c) for c in usable) < 1:
@@ -11253,7 +11637,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         and max(above_no_year) > 1) else 0.05
                     share_tol = min(
                         scale * max(len(above_no_year), 1)
-                        + scale / 5, 0.11 if scale > 0.001 else 0.0011)
+                        + scale / 5, 0.5 if scale > 0.001 else 0.005)
                 else:
                     share_tol = None
                 def close_enough(candidate):
@@ -11275,8 +11659,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     break
                 if signed_authoritative or (
                         signed and last_total is not None
-                        and len([row for row in total_rows
-                                 if row < r]) == 1):
+                        and bisect.bisect_left(
+                            _sorted_total_rows, r) == 1):
                     verdict = (len(signed), sum(signed))
                     break
                 if len(parts) >= 2:
@@ -11287,8 +11671,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     break
                 below_candidates = [c for c in usable
                                     if len(c) >= 2]
-                if not above_no_year and below_candidates \
-                        and len(total_rows) == 1:
+                if not above_no_year and below_candidates:
                     verdict = (len(below_candidates[0]),
                                sum(below_candidates[0]), "below")
                     break
@@ -11348,7 +11731,30 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                        and prev_total < o.row < r
                        and o.row not in total_rows]
             segment = [d for d in segment if d is not None]
-            candidates = [c for c in (above, segment) if len(c) >= 2]
+            _clock = {}
+            for o in by_col.get(cell.col, ()):
+                if o.row >= r or o.row in total_rows:
+                    continue
+                _d = duration_of(o)
+                if _d is None:
+                    continue
+                _lab = label_of(o.row)
+                _lt = normalize_label(
+                    _lab.value).casefold() if _lab else ""
+                if re.search(r"上班|開始|开始|start|clock\s*in|"
+                             r"打卡上班|進場|入場", _lt):
+                    _clock["start"] = _d
+                elif re.search(r"下班|結束|结束|end|clock\s*out|"
+                               r"打卡下班|離場|退場", _lt):
+                    _clock["end"] = _d
+            if "start" in _clock and "end" in _clock:
+                _diff = _clock["end"] - _clock["start"]
+                if _diff < 0:
+                    _diff += 24
+                candidates = [[_diff]]
+            else:
+                candidates = [c for c in (above, segment)
+                              if len(c) >= 2]
             if candidates and all(
                     abs(total_duration - sum(c)) > 1 / 120
                     for c in candidates):
@@ -11530,6 +11936,79 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     header_total_cols = [
         (c, row) for c, row in header_total_cols
         if not _ni_component(c, row)]
+
+    def _net_at_left(c, row):
+        headers = {o.col: o.value for o in by_row.get(row, ())
+                   if isinstance(o.value, str)
+                   and parse_number(o.value,
+                                    sheet.decimal_comma) is None}
+        if not headers:
+            return False
+        first = min(headers)
+        if c == first:
+            return False
+        return bool(re.search(
+            r"net|overall|combined|total|總計|合計|淨",
+            normalize_label(headers[first]), re.IGNORECASE)) \
+            and not re.search(
+                r"gross|毛額",
+                normalize_label(headers[first]),
+                re.IGNORECASE) and any(
+            col > c and not is_total_label(text)
+            for col, text in headers.items())
+
+    for _row in sorted(by_row):
+        _headers = {o.col: o.value for o in by_row[_row]
+                    if isinstance(o.value, str)
+                    and parse_number(o.value,
+                                     sheet.decimal_comma) is None}
+        if len(_headers) < 3:
+            continue
+        _first = min(_headers)
+        if not is_total_label(_headers[_first]) or not re.search(
+                r"net|overall|combined|total|總計|合計|淨",
+                normalize_label(_headers[_first]),
+                re.IGNORECASE) or re.search(
+                r"gross|毛額",
+                normalize_label(_headers[_first]),
+                re.IGNORECASE):
+            continue
+        if not any(not is_total_label(t)
+                   for col, t in _headers.items()
+                   if col > _first):
+            continue
+        for _data in by_col.get(_first, ()):
+            if _data.row <= _row or _data.number is None:
+                continue
+            _parts = []
+            for _col in sorted(_headers):
+                if _col <= _first:
+                    continue
+                _cell = sheet.get(_data.row, _col)
+                if _cell is None or _cell.number is None:
+                    continue
+                _hdr = normalize_label(
+                    _headers[_col]).casefold()
+                _v = _cell.number * _label_scale(_hdr)
+                _parts.append(
+                    -abs(_v) if _is_subtractive(
+                        _hdr, True, False,
+                        normalize_label(
+                            _headers[_first]).casefold())
+                    else _v)
+            _claim = _data.number * _label_scale(
+                normalize_label(_headers[_first]).casefold())
+            if len(_parts) >= 2 and not _tol(
+                    _claim, sum(_parts), len(_parts)):
+                findings.append(Finding(
+                    "error", "total-mismatch", sheet.name,
+                    _data.ref,
+                    f"row total is {_fmt(_claim)} but the "
+                    f"numbers to its right add up to "
+                    f"{_fmt(sum(_parts))}"))
+    header_total_cols = [
+        (c, row) for c, row in header_total_cols
+        if not _net_at_left(c, row)]
     # Weighted-average row (加權平均價格 over qty/price
     # columns): verify sum(qty*price)/sum(qty) exactly over
     # this segment only -- never pairs from a previous
@@ -11674,7 +12153,28 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if cell_value is None:
                 continue
             _hdr = header_text.get(c, "")
-            cell_value *= _label_scale(_hdr)
+            _stub = next(
+                (o.value for o in by_row.get(cell.row, ())
+                 if isinstance(o.value, str)
+                 and parse_number(o.value,
+                                  sheet.decimal_comma) is None),
+                "")
+            _total_scale = _label_scale(_hdr)
+            _stub_scale = _label_scale(_stub)
+            # Row stub scale offsets the total-header scale:
+            # Amount (in thousands) 10,20 | Total (in
+            # thousands) 30 is already in thousands; scaling
+            # only the total manufactures 30000 vs 30. A plain
+            # total header keeps the stub units as-is.
+            _left_header_scaled = any(
+                _label_scale(header_text.get(o.col, "")) > 1
+                for o in by_row.get(cell.row, ())
+                if o.col < c and o.number is not None)
+            cell_value *= (_total_scale / _stub_scale
+                           if _total_scale > 1
+                           and _stub_scale > 1
+                           and not _left_header_scaled
+                           else _total_scale)
             _unit_exp = _unit_expected(
                 [o for o in by_row.get(cell.row, ())
                  if o.col < c], cell,
@@ -12709,6 +13209,21 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     and candidates:
                 candidates = [-cand if cand < 0 else cand
                               for cand in candidates]
+            _shared_scales = {
+                _label_scale(header_text.get(o.col, ""))
+                for o in left_cells
+                if effective(o) is not None
+                and not _is_rate_cell(o)}
+            if _label_scale(total_header) == 1 \
+                    and len(_shared_scales) == 1:
+                _shared = next(iter(_shared_scales))
+                if _shared > 1:
+                    # Jan (000s) 100, Feb (000s) 200, plain
+                    # Total 300 inherits the shared scale;
+                    # raw Total 300000 also reconciles, and
+                    # 999 / 999000 still flag.
+                    candidates += [cand / _shared
+                                   for cand in list(candidates)]
             scale_info = _total_formula_scale(cell.formula) \
                 if cell.formula else None
             row_scale, row_offset = (scale_info[0], scale_info[1]) \
@@ -12763,7 +13278,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     _kpi_label = re.compile(
         r"^(?:monthly\s+|每月|月)?"
         r"(?:(?:grand\s+)?total|subtotal|總計|合計|小計|"
-        r"median|cumulative|peak|maximum|minimum|unique|distinct|ytd|running|"
+        r"median|cumulative|peak|maximum|minimum|mean|min|max|unique|distinct|ytd|year[-\s]to[-\s]date|running|"
         r"average|overall|中位數|累計|峰值|最高|最大值|最小值|本年累計|平均|總|"
         r"不重複|去重)?"
         r"(?:\s*(?:conversion\s+rate|nps|aov|arpu|ctr|cpc|"
@@ -12828,8 +13343,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         or value_cell.number is None:
                     continue
                 _rev = _cost = None
-                for o in _column_cells(value_cell.col):
-                    if o.row >= r or o.number is None:
+                for o in _col_slice(value_cell.col, 0, r):
+                    if o.number is None:
                         continue
                     _lab = label_of(o.row)
                     _lt = normalize_label(
@@ -12864,20 +13379,22 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             kind = _kpi_kind(cell.value)
             if not kind:
                 continue
-            segment_start = max(
-                (row for row in header_rows if row < r),
-                default=0)
+            segment_start = _prev_in(
+                _sorted_header_rows, 0, r) or 0
             for value_cell in by_row[r]:
                 if value_cell.col == cell.col \
                         or value_cell.number is None:
                     continue
                 parts = [
-                    o.number for o in _column_cells(
-                        value_cell.col)
-                    if segment_start < o.row < r
-                    and o.row not in total_rows
+                    o.number for o in _col_slice(
+                        value_cell.col, segment_start, r)
+                    if o.row not in total_rows
                     and o.row not in header_rows
                     and o.number is not None]
+                if len(parts) < 2 and normalize_label(
+                        cell.value).casefold() in (
+                        "mean", "min", "max"):
+                    continue  # a person's name, not a summary
                 _kpi_check(kind, value_cell.number, parts,
                            value_cell.ref, "above")
     for row in sorted(by_row):
@@ -13063,22 +13580,24 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
     # Report each unused rot chain once, at its root (a name
     # no other unused name reads); a pure cycle has no root,
     # so report its first member once.
-    _unused = {n for n in _all_names if n not in used_anywhere}
-    _read_by_unused = set()
-    for _n in _unused:
-        for _w in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
-                             _scrub_strings(_all_names[_n])):
-            if _w.casefold() in _unused and _w.casefold() != _n:
-                _read_by_unused.add(_w.casefold())
-    _roots = _unused - _read_by_unused
-    if _unused and not _roots:
-        _roots = {sorted(_unused)[0]}
-    seen_names = set()
+    # Per (sheet, name): a local name on one sheet must not
+    # shadow a same-named local name on another sheet.
     for sheet in sheets:
-        for name, _own in sorted(sheet.defined_names.items()):
-            if name not in _roots or name in seen_names:
-                continue
-            seen_names.add(name)
+        _all_names = sheet.defined_names
+        _unused = {n for n in _all_names
+                   if n not in used_anywhere}
+        _read_by_unused = set()
+        for _n in _unused:
+            for _w in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
+                                 _scrub_strings(_all_names[_n])):
+                if _w.casefold() in _unused \
+                        and _w.casefold() != _n:
+                    _read_by_unused.add(_w.casefold())
+        _roots = _unused - _read_by_unused
+        if _unused and not _roots:
+            _roots = {sorted(_unused)[0]}
+        for name in sorted(_roots):
+            _own = _all_names[name]
             # Chain-expanded target text for classification.
             _chain, _seen_chain, _stack = [], set(), [name]
             while _stack:

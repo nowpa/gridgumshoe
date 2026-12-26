@@ -69,6 +69,31 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   same-colour theme/indexed hiding, merge-overlap sweep,
   and noun-phrase headers (Growth hormone, Coupon book
   sales) no longer misread as metrics or deductions.
+  Latest freeze rounds: row-stub and part-label scales
+  offset/inherit correctly (including triple-scale and
+  plain-Total shared scale), denomination/tier/audience
+  phrases (千元門票收入, Billions club, Millions of
+  customers, $M&A, negation/history/threshold wording)
+  are not scales while bracket/currency/tens-of-thousands
+  declarations are, additive noun suffixes (Promo/Gift
+  card revenue, Payment processing fees, 所得稅退稅) add
+  while bare deductions still deduct, withheld deducts,
+  total-at-top/net-at-left compose signed scaled parts,
+  Mean/Min/Max/Overall/Combined/Year to date/Total
+  payment are recognised, h/min/KB/dozen unit families
+  convert, generic percent parts add instead of
+  compounding, PRODUCT/AGGREGATE materialisation honours
+  text/hidden filters, mixed currency is warned inside
+  aggregate formulas, double-qualified same-sheet ranges
+  evaluate, stale-cache tolerance is relative,
+  and repeated-subtotal sheets check in linear time via
+  segment slices and prefix context flags. Further
+  rounds: CF dataBar/iconSet showValue=0 and DV current
+  values violating literal rules are disclosed, local
+  defined names are judged per sheet, non-amount headers
+  （序號/排名/電話/學號） are excluded, clock in/out pairs
+  compose as elapsed time, and share rounding tolerance
+  scales with row count.
 
 - Sixth probe round (A/B): 淨流出/淨流入/淨減少 and
   `Net outflow`/`Net decrease in cash` are positive
