@@ -11004,3 +11004,166 @@ class PublishDay20261226(unittest.TestCase):
         got = {x.code for x in f}
         self.assertIn("total-mismatch", got)
         self.assertIn("unread-content", got)
+
+
+class ProbeRound20261226Evening(unittest.TestCase):
+    """Post-v0.1.0 probe P1s: SUMIF eq/op index switch,
+    third-subtotal cumulative misjudgement, income-statement
+    expense subtotal double-deduction, plus B-line labels
+    (資產總額, retained-earnings rollforward variants,
+    Income before income taxes)."""
+
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text):
+        findings = self.run_csv(text)
+        self.assertEqual({c for c, _ in codes(findings)},
+                         {"total-mismatch"}, text)
+
+    def test_sumifs_eq_op_switch(self):
+        rows = "".join(
+            f'<row r="{i}"><c r="A{i}"><v>{a}</v></c>'
+            f'<c r="B{i}"><v>{b}</v></c>'
+            f'<c r="C{i}"><v>{c}</v></c></row>'
+            for i, (a, b, c) in enumerate(
+                [(1, 10, 100), (2, 20, 200), (3, 30, 300)], 1))
+        eqop = 'SUMIFS(C1:C3,A1:A3,2,B1:B3,"&gt;15")'
+        opeq = 'SUMIFS(C1:C3,A1:A3,"&gt;1",B1:B3,20)'
+        for cached, stale in ((200, False), (0, True)):
+            xml = ('<worksheet><sheetData>' + rows +
+                   f'<row r="5"><c r="Z5"><f>{eqop}</f>'
+                   '<v>200</v></c></row>'
+                   f'<row r="6"><c r="Z6"><f>{eqop}</f>'
+                   '<v>200</v></c></row>'
+                   f'<row r="7"><c r="Z7"><f>{opeq}</f>'
+                   f'<v>{cached}</v></c></row>'
+                   '</sheetData></worksheet>')
+            got = {c for c, _ in codes(self.run_xlsx(xml))}
+            self.assertEqual("stale-or-wrong-total" in got,
+                             stale, cached)
+
+    def test_third_subtotal_not_cumulative(self):
+        base = ("A,10\nB,20\nSubtotal,30\nC,10\nD,20\n"
+                "Subtotal,30\nE,30\nF,30\nSubtotal,60\n")
+        self.assert_clean(base + "Total,120\n")
+        self.assert_flags(base + "Total,60\n")
+        # True cumulative still replaces, never adds.
+        self.assert_clean(
+            "item,amt\na,100\nSubtotal,100\nb,50\n"
+            "Subtotal,150\nTotal,150\n")
+        self.assert_flags(
+            "item,amt\na,100\nSubtotal,100\nb,50\n"
+            "Subtotal,150\nTotal,250\n")
+
+    def test_income_statement_expense_subtotal(self):
+        for good, bad in [
+                ("Revenue,1000\nSalaries,300\nRent,200\n"
+                 "Total operating expenses,500\n"
+                 "Operating income,500\n",
+                 "Revenue,1000\nSalaries,300\nRent,200\n"
+                 "Total operating expenses,500\n"
+                 "Operating income,0\n"),
+                ("Revenue,1000\nCOGS,400\nGross profit,600\n"
+                 "Salaries,300\nRent,200\n"
+                 "Total operating expenses,500\n"
+                 "Operating income,100\n",
+                 "Revenue,1000\nCOGS,400\nGross profit,600\n"
+                 "Salaries,300\nRent,200\n"
+                 "Total operating expenses,1100\n"
+                 "Operating income,-500\n"),
+                ("營業收入,1000\n薪資,300\n租金,200\n"
+                 "營業費用總計,500\n營業利益,500\n",
+                 "營業收入,1000\n薪資,300\n租金,200\n"
+                 "營業費用總計,500\n營業利益,0\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
+
+    def test_balance_sheet_zong_e_labels(self):
+        self.assert_clean(
+            "項目,金額\n現金,100\n設備,50\n資產總額,150\n")
+        self.assert_flags(
+            "項目,金額\n現金,100\n設備,50\n資產總額,999\n")
+        self.assert_clean(
+            "項目,金額\n現金,100\n應收帳款,50\n"
+            "流動資產合計,150\n設備,200\n資產總額,350\n"
+            "應付帳款,80\n流動負債合計,80\n長期借款,70\n"
+            "負債總額,150\n股本,120\n保留盈餘,80\n"
+            "權益總額,200\n負債及權益總額,350\n")
+
+    def test_retained_earnings_rollforward_variants(self):
+        self.assert_clean(
+            "item,amount\n"
+            "Retained earnings at beginning of period,500\n"
+            "Net income,200\nDividends,-50\n"
+            "Retained earnings at end of period,650\n")
+        self.assert_flags(
+            "item,amount\n"
+            "Retained earnings at beginning of period,500\n"
+            "Net income,200\nDividends,-50\n"
+            "Retained earnings at end of period,999\n")
+
+    def test_income_before_income_taxes(self):
+        self.assert_clean(
+            "item,amount\nIncome before income taxes,265\n"
+            "Income tax expense,65\nNet income,200\n")
+        self.assert_flags(
+            "item,amount\nIncome before income taxes,265\n"
+            "Income tax expense,65\nNet income,999\n")
+        self.assert_clean(
+            "item,amount\nEarnings before income taxes,265\n"
+            "Income tax expense,65\nNet income,200\n")
+
+
+class ProbeRound20261226EveningA(unittest.TestCase):
+    """A-line formula P1s: exact lookup type strictness in
+    CSV, AND/OR/XOR numeric references, CSV TRUE/FALSE and
+    ISO-date import typing."""
+
+    run_csv = CsvChecks.run_csv
+
+    def assert_no_mismatch(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertNotIn("total-mismatch", got, text)
+        self.assertNotIn("formula-error", got, text)
+
+    def test_exact_lookup_text_vs_number_csv(self):
+        self.assert_no_mismatch(
+            'label,value\n'
+            'x,"=IFERROR(MATCH(""20"",B5:B6,0),99)"\n'
+            'Total,99\ndata,\nd0,10\nd1,20\n')
+        got = {c for c, _ in codes(self.run_csv(
+            'label,value\n'
+            'x,"=IFERROR(MATCH(""20"",B5:B6,0),99)"\n'
+            'Total,2\ndata,\nd0,10\nd1,20\n'))}
+        self.assertIn("total-mismatch", got)
+        self.assert_no_mismatch(
+            'label,value\nx,"=IFERROR(MATCH(20,B5:B6,0),99)"\n'
+            'Total,2\ndata,\nd0,10\nd1,20\n')
+
+    def test_and_or_xor_numeric_references(self):
+        for formula, total, rows in [
+                ("=--AND(B5:B6)", 1, "d0,1\nd1,2\n"),
+                ("=--OR(B5:B6)", 0, "d0,0\nd1,0\n"),
+                ("=--XOR(B5:B6)", 1, "d0,1\nd1,0\n"),
+                ("=--AND(B5,B6)", 1, "d0,1\nd1,2\n")]:
+            self.assert_no_mismatch(
+                f"label,value\nx,{formula}\nTotal,{total}\n"
+                f"data,\n{rows}")
+
+    def test_csv_boolean_and_date_import(self):
+        self.assert_no_mismatch(
+            "label,value\nx,=--AND(B5:B6)\nTotal,1\n"
+            "data,\nd0,TRUE\nd1,TRUE\n")
+        self.assert_no_mismatch(
+            "label,value\nx,=B5+1\nTotal,2\n"
+            "data,\nd0,TRUE\nd1,FALSE\n")
+        self.assert_no_mismatch(
+            "label,value\nx,=--ISLOGICAL(B5)\nTotal,1\n"
+            "data,\nd0,TRUE\nd1,FALSE\n")
+        self.assert_no_mismatch(
+            "label,value\nx,=COUNT(B5:B5)\nTotal,1\n"
+            "data,\nd0,2024-02-29\nd1,2024-03-01\n")

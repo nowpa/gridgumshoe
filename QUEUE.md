@@ -80,6 +80,21 @@ the billing-blocked private CI decision (nowpa).
 - [ ] Real screenshot/GIF for the README: deferred until
   after first release (social preview PNG exists with alt
   text); record the deferral, do not fake a screenshot.
+- [ ] Friend feedback #11 (2026-12-26, GridGumshoe v0.1.0)
+  truly-new items, deduped against the tickets above
+  (duplicate keys / serial gaps / outliers, PyPI/uvx,
+  Marketplace, Scorecard and GIF were already queued and
+  are not repeated): R1C1 formula-pattern drift;
+  cross-sheet structural audit; dependency graph
+  (mermaid) / explain-cell; multi-file batch + parallel;
+  `--format agent`; MCP server; public benchmark; SARIF
+  output; `--select`/`--ignore`/config/baseline (evaluate
+  against the README no-config/no-suppression stance and
+  agent self-exemption risk before adopting); dev
+  modularization with single-file bundle; conditional-
+  aggregate prefix-sum performance (group index done in
+  Unreleased); Python 3.10/3.11 CI matrix. Unverified
+  research numbers from that feedback are not cited.
 
 ## Publish-day checklist (2026-12-26)
 
@@ -114,7 +129,8 @@ git archive --format=zip --prefix=gridgumshoe-0.1.0/ HEAD --output=/tmp/gg.zip &
 # SUPPORT.md, CODE_OF_CONDUCT.md, CONTRIBUTING.md,
 # ACCESSIBILITY.md, security.txt, examples/clean.csv,
 # examples/messy.csv, skills/grid-gumshoe/SKILL.md,
-# skills/grid-gumshoe/gridgumshoe.py
+# skills/grid-gumshoe/gridgumshoe.py,
+# skills/grid-gumshoe/LICENSE
 git ls-files -s gridgumshoe_precommit.py  # must be 100755
 gh label list --repo nowpa/gridgumshoe --limit 50  # 18 labels
 gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git rev-parse HEAD)  # exact SHA, CI 11/11
@@ -224,7 +240,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (438 tests at the current freeze-round
+  rounds since (447 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

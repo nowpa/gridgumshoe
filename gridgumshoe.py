@@ -266,7 +266,7 @@ TOTAL_LABEL = re.compile(
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
     r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總束數|束數總計|總售出件數|總報廢件數|總烘焙件數|總麵包數|總杯數|杯數合計|杯數總計|总杯数|總冊數|冊數合計|冊數總計|总册数|册数合计|總印量|总印量|售出件數總計|報廢件數總計|全店總計|全店合計|全店平均|門市平均|门市平均|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
-    r"淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
+    r"營業費用總計|營業費用合計|營業費用總額|總營業費用|[一-鿿]{1,10}總額|淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
 
@@ -275,11 +275,11 @@ TOTAL_LABEL = re.compile(
     r"subscribers?|arr|mrr))?|total\s+(?:mrr|arr)|"
     r"total\s+headcount|"
     r"gross(?:\s+(?:sales|revenue|pay|profit|income))?|total\s+deductions?|contract\s+total|revised\s+contract\s+amount|estimate\s+at\s+completion|eac|unbilled\s+amount|total\s+toward\s+degree|remaining\s+benefit|total\s+freight|chargeable\s+weight|due|net|surplus|net\s+surplus|change\s+in\s+net\s+assets|excess|deficit|"
-    r"operating\s+(?:income|profit)|pretax\s+(?:income|profit)|本期淨利|稅後淨利|total\s+expenses?|總費用|費用總計|费用总计|"
+    r"operating\s+(?:income|profit)|pretax\s+(?:income|profit)|本期淨利|稅後淨利|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
     r"ebitda|ebit|net\s+earnings|(?:profit|earnings)\s+before\s+tax|"
     r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益|"
     r"稅後損益|息稅前利益|息稅折舊攤銷前利益|"
-    r"income\s+before\s+tax|營業利益|營業淨利|稅前淨利|稅前利益)"
+    r"(?:income|earnings)\s+before\s+(?:income\s+)?tax(?:es)?|營業利益|營業淨利|稅前淨利|稅前利益)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:overall|combined|year[-\s]to[-\s]date)"
     r"(?:\s+(?:amount|sum|value|sales|revenue|income))?"
@@ -326,7 +326,7 @@ _RETURN_COST = re.compile(
     r"return(?:s|ed)?\s+(?:shipping|freight|postage|delivery|"
     r"handling|fee)|退貨運費|退回運費", re.IGNORECASE)
 _SUBTRACTIVE = re.compile(
-    r"discount(?!ed| price)|withholding|withheld|income tax|deductions?|advance\s+(?:recovery|repayment)|deductive\s+change|"
+    r"discount(?!ed| price)|withholding|withheld|(?<!before )income tax|deductions?|advance\s+(?:recovery|repayment)|deductive\s+change|"
     r"retention|holdback|payments?(?! method)|gift cards?|"
     r"gift cards? redeemed|store credit applied|"
     r"deduct(?:ion|ed)?|markdowns?|shrinkage|"
@@ -419,8 +419,9 @@ _SUBTOTAL_WORDS = re.compile(
     r"Q[1-4]\s*total|第[一二三四]季|應發總額|應扣總額|扣款總額|total\s+deductions?|(?<!現金)(?<!流量)淨額|"
     r"total\s+(?:current|non[-\s]?current|fixed|intangible|"
     r"tangible|operating|financial)\s+(?:assets|liabilities|equity)|"
-    r"(?:流動|非流動|固定|無形)(?:資產|負債|權益)(?:合計|總計|小計)|"
-    r"(?:流动|非流动|固定|无形)(?:资产|负债|权益)(?:合计|总计|小计)",
+    r"total\s+(?:operating\s+)?expenses?|營業費用(?:總計|合計|總額)|總營業費用|費用總計|總費用|"
+    r"(?:流動|非流動|固定|無形)(?:資產|負債|權益)(?:合計|總計|小計|總額)|"
+    r"(?:流动|非流动|固定|无形)(?:资产|负债|权益)(?:合计|总计|小计|总额)",
     re.IGNORECASE)
 # One identifier-header vocabulary for every consumer (row
 # totals, number-as-text, missing-value): three drifting
@@ -654,6 +655,8 @@ _CLOSING_LABEL = re.compile(
     r"本期結餘|本期末餘額|結存|今年" + _CLOSING_NOUN_ZH + r"|本期營收|"
     r"current\s+(?:revenue|sales|ebitda|ebit|income|profit)|"
     r"carried\s+forward|balance\s+c/f|"
+    r"retained\s+earnings\s*,?\s*(?:at\s+)?(?:end|ending)"
+    r"(?:\s+of\s+(?:the\s+)?(?:period|year|month|quarter))?|"
     r"remaining\s+budget|剩餘預算|剩餘(?:金額)?|剩余(?:金额)?|"
     r"(?:new|statement)\s+balance)"
     r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
@@ -669,6 +672,9 @@ _OPENING_LABEL = re.compile(
     r"beginning(?:\s+(?:balance|equity|inventory|stock|cash|"
     r"headcount|users?|customers?|members?|subscribers?|"
     r"retained\s+earnings|of\s+(?:period|year|month)))?|"
+    r"retained\s+earnings\s*,?\s*(?:at\s+)?"
+    r"(?:beginning|start)"
+    r"(?:\s+of\s+(?:the\s+)?(?:period|year|month|quarter))?|"
     r"brought\s+forward|balance\s+b/f|"
     r"(?:prior|previous)(?:\s+(?:year|period|month))?\s+"
     r"(?:balance|revenue|sales|income|profit|ebitda|ebit|"
@@ -3477,6 +3483,31 @@ def _header_like_rows(by_row, decimal_comma=False) -> set:
         out.add(row)
         accepted_texts.append(text_set)
     return out
+
+def _csv_imported(text):
+    """Excel/Sheets CSV import typing for a raw CSV field:
+    TRUE/FALSE become logicals and ISO dates become serials,
+    exactly as numbers already do. Returns the imported
+    value, or None when the field stays text."""
+    if not isinstance(text, str):
+        return None
+    stripped = text.strip()
+    if stripped.upper() in ("TRUE", "FALSE"):
+        return stripped.upper() == "TRUE"
+    m = re.fullmatch(r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})",
+                     stripped)
+    if m:
+        import datetime
+        try:
+            when = datetime.date(*(int(g) for g in m.groups()))
+        except ValueError:
+            return None
+        days = (when - datetime.date(1899, 12, 30)).days
+        if when < datetime.date(1900, 3, 1):
+            days -= 1  # Excel's fictitious 1900-02-29
+        return float(days)
+    return None
+
 
 @dataclass
 class Cell:
@@ -9327,6 +9358,10 @@ class _Evaluator:
         if isinstance(cell.value, bool):
             return cell.value
         if cell.is_text and isinstance(cell.value, str):
+            if self.sheet.all_text:
+                imported = _csv_imported(cell.value)
+                if imported is not None:
+                    return imported
             if self.sheet.all_text and cell.number is not None \
                     and re.fullmatch(
                         r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
@@ -9354,6 +9389,10 @@ class _Evaluator:
                                         or self.sheet.all_text) \
                 and not isinstance(cell.value, bool):
             return cell.number
+        if self.sheet.all_text and isinstance(cell.value, str):
+            imported = _csv_imported(cell.value)
+            if isinstance(imported, float):
+                return imported  # date serial; COUNT counts it
         return None
 
     def range_cells(self, bounds, sheet=None):
@@ -9407,6 +9446,11 @@ class _Evaluator:
                             self.sheet.hidden_rows:
                         continue
                     _num = _c.number
+                    if _num is None and self.sheet.all_text \
+                            and isinstance(_c.value, str):
+                        _imp = _csv_imported(_c.value)
+                        if isinstance(_imp, float):
+                            _num = _imp  # CSV date serial
                     _is_err = _c.is_error
                     if _c.formula and _c.value is None:
                         try:
@@ -10276,6 +10320,7 @@ class _Evaluator:
         _vs = value_bounds[1] if value_bounds else None
         ikey = ("group", tuple(
             (b, id(s)) for b, _c, s in pairs),
+            tuple(c[0] for c in classified),
             _vb, id(_vs), self.sheet.date1904)
         index = cache.get(ikey)
         if index is None:
@@ -11491,12 +11536,12 @@ class _Evaluator:
                                     cell.value, str)
                                 and cell.value.strip().upper()
                                 == "#N/A" else "error")
-                        _v = self.cell_scalar(cell) \
-                            if cell.formula and \
-                            cell.value is None else cell.value
-                        if isinstance(_v, bool) or (
-                                isinstance(_v, (int, float))
-                                and not cell.is_text):
+                        if cell.value is None \
+                                and not cell.formula:
+                            continue  # blank: ignored
+                        _v = self.cell_scalar(cell)
+                        if isinstance(_v, bool) or isinstance(
+                                _v, (int, float)):
                             values.append(self.boolean(_v))
                 else:
                     values.append(self.boolean(value))
@@ -13155,6 +13200,14 @@ def _exact_match(cell, criteria, csv=False,
         # value, not on the missing cache (which would
         # also make a blank lookup hit it).
         value = resolved
+    if csv and isinstance(value, str):
+        imported = _csv_imported(value)
+        if imported is not None:
+            value = imported
+        elif cell.number is not None and re.fullmatch(
+                r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+                r"(?:[eE][+-]?\d+)?%?", value.strip()):
+            value = cell.number  # CSV import: number, not text
     if isinstance(criteria, bool) or isinstance(value, bool):
         return type(value) is type(criteria) and value == criteria
     if isinstance(criteria, (int, float)):
@@ -13165,7 +13218,7 @@ def _exact_match(cell, criteria, csv=False,
                 float(f"{cell.number:.15g}") == \
                 float(f"{float(criteria):.15g}")
         return isinstance(value, (int, float)) and \
-            not cell.is_text and \
+            (not cell.is_text or csv) and \
             float(f"{float(value):.15g}") == \
             float(f"{float(criteria):.15g}")
     if isinstance(criteria, str):
@@ -16995,9 +17048,10 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         for o in by_row.get(r, ()))]
     _eq_close = [r for r in total_rows if any(
         isinstance(o.value, str) and re.search(
-            r"期末.*(?:權益|保留盈餘)|權益總計|權益合計|"
+            r"期末.*(?:權益|保留盈餘)|權益總計|權益合計|權益總額|"
             r"ending.*(?:equity|retained)|"
-            r"closing.*(?:equity|retained)|total\s+equity",
+            r"closing.*(?:equity|retained)|total\s+equity|"
+            r"retained\s+earnings\s*,?\s*(?:at\s+)?(?:end|ending)",
             o.value, re.IGNORECASE)
         for o in by_row.get(r, ()))]
     if _eq_open and _eq_close:
@@ -18232,6 +18286,82 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         _ll = normalize_label(_lc.value).casefold() \
                             if _lc else ""
                         _pre_seg.append((_v, _ll))
+                # Income statement without a gross-profit anchor:
+                # Revenue / Salaries / Rent / Total operating
+                # expenses / Operating income. The revenue row
+                # is not inside the expense subtotal, so it
+                # still composes the bottom line; the expense
+                # detail rows are inside it and stay skipped.
+                _rev_include = set()
+                if last_total is not None:
+                    _lt_lab = label_of(last_total)
+                    _lt_text2 = normalize_label(
+                        _lt_lab.value).casefold() \
+                        if _lt_lab else ""
+                    if re.fullmatch(
+                            r"total\s+(?:operating\s+)?expenses?"
+                            r"|營業費用(?:總計|合計|總額)"
+                            r"|總營業費用|費用總計|總費用|费用总计",
+                            _lt_text2) and re.search(
+                            r"operating\s+(?:income|profit)"
+                            r"|net\s+(?:income|profit)|pretax"
+                            r"|營業利益|營業淨利|淨利|稅前",
+                            total_label_text):
+                        _lt_i = bisect.bisect_left(
+                            _sorted_total_rows, last_total)
+                        _rev_lo = (_sorted_total_rows[_lt_i - 1]
+                                   if _lt_i >= 1
+                                   else segment_start)
+                        for _o in _col_slice(
+                                col, _rev_lo, last_total):
+                            if _o.row in total_rows \
+                                    or _o.number is None:
+                                continue
+                            _lc = label_of(_o.row)
+                            _ll = normalize_label(
+                                _lc.value).casefold() \
+                                if _lc else ""
+                            if re.search(
+                                    r"revenue|sales|income|營收"
+                                    r"|營業收入|銷售收入|收入",
+                                    _ll) and not re.search(
+                                    r"expense|費用|成本|cogs",
+                                    _ll):
+                                _rev_include.add(_o.row)
+                def _own_segment_ok(total_cell, total_value):
+                    # A subtotal whose own segment items sum
+                    # to its value is a segment subtotal even
+                    # when it coincidentally equals the sum of
+                    # the previous subtotals (30 + 30, then a
+                    # 60 segment, grand 120) -- never a
+                    # cumulative/composed replacement. Lazy:
+                    # only the candidate segment is scanned,
+                    # so repeated-subtotal sheets stay linear.
+                    _ti = bisect.bisect_left(
+                        _sorted_total_rows, total_cell.row)
+                    _lo = (_sorted_total_rows[_ti - 1]
+                           if _ti >= 1 else segment_start)
+                    _tl = label_of(total_cell.row)
+                    _tt = normalize_label(
+                        _tl.value).casefold() if _tl else ""
+                    _seg = []
+                    for _o in _col_slice(
+                            col, _lo, total_cell.row):
+                        if _o.row in header_rows \
+                                or _o.row in total_rows \
+                                or _o.number is None:
+                            continue
+                        _lc = label_of(_o.row)
+                        _ll = normalize_label(
+                            _lc.value).casefold() if _lc else ""
+                        _seg.append(
+                            -abs(_o.number)
+                            if _is_subtractive(
+                                _ll, True, salary_ok, _tt)
+                            or _expense_deducts(_tt, _ll)
+                            else _o.number)
+                    return bool(_seg) and _tol(
+                        total_value, sum(_seg), len(_seg))
                 for other in _col_slice(
                         col,
                         last_total - 1 if (_many_totals
@@ -18243,6 +18373,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         continue
                     if last_total is not None and \
                             other.row < last_total and \
+                            other.row not in _rev_include and \
                             other.row not in total_rows and not (
                                 isinstance(other.value, str)
                                 and re.search(
@@ -18530,11 +18661,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             # includes the previous subtotal plus
                             # this segment. It replaces, never
                             # adds to, the earlier subtotal.
-                            if (cumulative and
-                                    _prev_total_value is not None) \
+                            if not _own_segment_ok(other, value) and (
+                                    (cumulative and
+                                     _prev_total_value is not None)
                                     or (len(signed) >= 2 and _tol(
                                         value, sum(signed),
-                                        len(signed))):
+                                        len(signed)))):
                                 # Cumulative, including a
                                 # percent-composed subtotal:
                                 # it replaces its components.
@@ -18791,10 +18923,37 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # between the totals makes the segment
                 # authoritative; without one the segment is
                 # one candidate beside the composed total.
+                _expense_total = bool(re.fullmatch(
+                    r"total\s+(?:operating\s+)?expenses?"
+                    r"|營業費用(?:總計|合計|總額)|總營業費用"
+                    r"|費用總計|總費用|费用总计",
+                    total_label_text))
                 if is_subtotal or re.fullmatch(
                         r"totals?|合計|總計|总计|合计",
                         total_label_text):
                     prev = last_total
+                    if prev is None and _expense_total:
+                        # No gross-profit anchor: Revenue /
+                        # Salaries / Rent / Total operating
+                        # expenses sums only the expense detail
+                        # after the revenue row, never revenue.
+                        _rev_row = None
+                        for o in _col_slice(col, segment_start, r):
+                            if o.number is None:
+                                continue
+                            _lc = label_of(o.row)
+                            _ll = normalize_label(
+                                _lc.value).casefold() \
+                                if _lc else ""
+                            if re.search(
+                                    r"revenue|sales|income|營收"
+                                    r"|營業收入|銷售收入|收入",
+                                    _ll) and not re.search(
+                                    r"expense|費用|成本|cogs",
+                                    _ll):
+                                _rev_row = o.row
+                        if _rev_row is not None:
+                            prev = _rev_row
                     if prev is not None:
                         segment = []
                         for o in _col_slice(col, prev, r):
@@ -18829,8 +18988,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                     and not is_total_label(o.value)
                                     for o in by_row.get(hrow, ()))
                                 for hrow in range(prev + 1, r))
-                            if _heading and not is_subtotal:
+                            if (_heading and not is_subtotal) or (
+                                    _expense_total
+                                    and len(segment) >= 2):
+                                # An expense total sums its
+                                # detail segment only; the
+                                # composed sum including the
+                                # revenue/gross anchor above
+                                # must not bless it.
                                 candidates = [segment]
+                                signed = segment
+                                signed_authoritative = True
                             else:
                                 candidates.append(segment)
                             # A one-item segment is still this

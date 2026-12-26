@@ -1,5 +1,33 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- SUMIF/SUMIFS/COUNTIFS group index now keys on the
+  equality/operator pattern per criteria pair, so switching
+  a pair between equality and operator criteria on the same
+  ranges no longer returns the wrong (often zero) result.
+- A third segment subtotal that coincidentally equals the
+  sum of the first two is no longer misjudged as a
+  cumulative subtotal (grand total 120 over 30/30/60).
+- Income statements: `Total operating expenses` /
+  `營業費用總計` is an expense subtotal segment, so its
+  detail lines are no longer deducted twice under
+  operating income (en and zh-TW, with or without a
+  gross-profit anchor).
+- Exact lookup (MATCH/XMATCH/XLOOKUP/VLOOKUP) no longer
+  matches text `"20"` against a CSV numeric cell; AND/OR/XOR
+  accept numeric references; CSV `TRUE`/`FALSE` and ISO
+  dates import as logicals/date serials like Excel.
+- Balance-sheet `資產總額`-style labels are totals;
+  retained-earnings rollforward variants
+  (`Retained earnings at beginning/end of period`) anchor
+  correctly; `Income before income taxes` no longer
+  deducts from net income.
+
+447 tests.
+
 ## v0.1.0 — 2026-12-26
 
 First public release.
