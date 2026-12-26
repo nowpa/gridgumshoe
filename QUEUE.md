@@ -67,12 +67,13 @@ in `.gitattributes`, along with `tests/`, `.github/` and
   after first release (social preview PNG exists with alt
   text); record the deferral, do not fake a screenshot.
 
-## Publish-day checklist (date assigned by coordinator)
+## Publish-day checklist (2026-12-26)
 
-No date is assumed here. GridGumshoe publishes only on its
-assigned day in the five-project queue (one project per day,
-Asia/Taipei), after every gate below passes on the exact
-release commit. Order matters: settings that need a public
+GridGumshoe publishes on 2026-12-26 (Asia/Taipei), its
+assigned day in the five-project queue (one project per
+day), after every gate below passes on the exact release
+commit. The public repository exposes the full commit
+history (40+ commits) from that moment. Order matters: settings that need a public
 repo are applied immediately after going public, Dependabot
 PRs are merged before the final freeze, and the tagged
 commit is the verified commit — never verify one commit and

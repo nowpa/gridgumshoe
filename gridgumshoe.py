@@ -55,7 +55,7 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+(?:ex-tax|ex tax))?"
     r"(?:\s+(?:incl\.?|excl\.?|including|excluding)\s+"
     r"(?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?)"
-    r"(?:\s+and\s+(?:tax|vat|gst|pst|hst|qst|shipping|"
+    r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:(?:outstanding|remaining|total)\s+balance|(?:total|amount)\s+outstanding|net\s+amount\s+due|payable\s+amount|amount\s+to\s+pay|total\s+due|overall\s+score|outstanding|amount\s+total|line\s+total|share\s+total|(?:quantity|units|count|weight|hours)\s+total|extended\s+price|balance\s+payable|"
@@ -114,6 +114,8 @@ TOTAL_LABEL = re.compile(
     r"總運費|運費總計|學費總計|總學費|總產量|產量總計|"
     r"總用電量|用電量總計|自付總額|自付額總計|報廢總計|報廢總額|"
     r"gross\s+margin|net\s+debt|淨負債|淨債務|"
+    r"net\s+working\s+capital|營運資金淨額|"
+    r"net\s+operating\s+income|營業現金淨額|"
     r"保險給付總額|給付總額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:합계|총계|소계|총액|합계금액|총금액|총합계|소계금액|합계액|"
@@ -201,7 +203,7 @@ _RATE_WORDS = re.compile(
     r"payments?|gift cards?|sg&a|g&a|"
     r"cost of (?:goods|sales|revenue)|operating expenses?|"
     r"稅|税|折扣|優惠|佣金|回扣|預扣|扣繳|退款|扣款|折讓|耗損|盤虧|"
-    r"運費|手續費|附加", re.IGNORECASE)
+    r"運費|手續費|附加|服務費|利息|利率|減免|促銷|特惠|加價", re.IGNORECASE)
 _TAX_LIKE = re.compile(
     r"tax|vat|gst|pst|hst|qst|稅|税", re.IGNORECASE)
 _EXCL_TAX = re.compile(
@@ -233,7 +235,7 @@ def _excluded_component(total_text, component_text):
     m = re.search(
         r"(?:excl\.?|excluding)\s+"
         r"((?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?)"
-        r"(?:\s+and\s+(?:tax|vat|gst|pst|hst|qst|shipping|"
+        r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
         r"discount))*)",
         total_text, re.I)
     if m:
@@ -751,6 +753,35 @@ def _expense_deducts(total_text, row_text) -> bool:
     # closing-outflow vocabulary below would deduct).
     if _is_opening_label(row_text.strip()):
         return False
+    if re.search(r"ebitda|息稅折舊攤銷前", total_text,
+                 re.IGNORECASE) and re.search(
+            r"interest|利息|所得稅|income\s+tax|^tax|稅|"
+            r"depreciation|amortization|折舊|攤銷",
+            row_text, re.IGNORECASE):
+        return False  # EBITDA bridge adds these back
+    if re.search(r"(?<![a-z])ebit(?![a-z])|息稅前",
+                 total_text, re.IGNORECASE) and re.search(
+            r"interest|利息|所得稅|income\s+tax|^tax|稅",
+            row_text, re.IGNORECASE):
+        return False  # EBIT bridge adds interest/tax back
+    if re.search(r"cash\s+flows?|net\s+cash|現金流量|現金流|"
+                 r"營業現金", total_text, re.IGNORECASE) and \
+            re.search(
+                r"支付|付款|cash\s+paid|paid\s+to|"
+                r"repurchases?|loans?\s+made|處分利益|"
+                r"出售利益|gain\s+on\s+(?:disposal|sale)",
+                row_text, re.IGNORECASE):
+        return True  # cash paid out / disposal gain removed
+    if re.search(r"working\s+capital|營運資金", total_text,
+                 re.IGNORECASE) and re.search(
+            r"current\s+liabilit|流動負債", row_text,
+            re.IGNORECASE):
+        return True
+    if re.search(r"net\s+operating\s+income|淨營業收入",
+                 total_text, re.IGNORECASE) and re.search(
+            r"operating\s+expenses?|營業費用|expenses?|費用",
+            row_text, re.IGNORECASE):
+        return True
     if re.search(r"liabilit|負債|负债", total_text,
                  re.IGNORECASE) and re.search(
             r"gift\s+cards?\s+(?:issued|sales|sold)|"
@@ -1011,11 +1042,15 @@ def _metric_kind(text):
     if not text:
         return None
     t = text.casefold()
-    if re.search(r"gross\s+margin", t) and not re.search(
-            r"%|rate|率", t):
-        return None  # Gross margin amount, not margin rate
-    if re.match(r"(?:gross\s+margin\s*(?:%|rate)|毛利率)\b", t):
-        return None  # margin-% row: (rev-cost)/rev check owns it
+    if re.search(
+            r"市佔|佔有|占有|份額|market\s+share|佔比|占比", t):
+        return None  # composition share: parts sum to total
+    if re.search(
+            r"std\s*dev|standard\s+deviation|標準差|标准差|"
+            r"variance|變異數|变异数", t):
+        return "suppress"  # pooled spread can exceed groups
+    if re.match(r"(?:gross\s+margin|毛利)(?:\s|$|%|率)", t):
+        return "suppress"  # margin amount/percent check owns it
     if re.search(r"unique|distinct|deduplicat|dedup|不重複|不重复|去重", t):
         return "unique"
     # Bounded ratio/average vocabulary. A Total over such a
@@ -1054,6 +1089,10 @@ def _metric_kind(text):
         r"(?<![a-z])(?:margin|churn|rating)(?![a-z])|"
         r"discount\s*(?:%|rate)|折扣\s*(?:%|率)|毛利\s*%|"
         r"(?:credit|fico|risk|quality|weighted)\s+score|"
+        r"(?<![a-z])(?:cvr|cpl|apy|apr|wacc|arppu)(?![a-z])|"
+        r"p\s*/\s*e|本益比|percentile|百分位|p9[59]|p99|"
+        r"(?<![a-z])mode(?![a-z])|眾數|众数|"
+        r"temperature|溫度|温度|humidity|濕度|湿度|"
         r"score\s*%|"
         r"unitprice|unitcost|taxrate|"
         r"current\s+ratio|price\s+index|流動比率|價格指數|"
@@ -1064,7 +1103,7 @@ def _metric_kind(text):
     if re.search(
             r"change\s*(?:%|pct)|%\s*change|pct\s*change|"
             r"variance\s*%|增減|變化|变化|漲跌|同比|環比|"
-            r"(?<![a-z])(?:yoy|mom|delta|growth)(?![a-z%])|"
+            r"(?<![a-z])(?:yoy|mom|delta|growth|irr|xirr|cagr)(?![a-z%])|"
             r"yoy\s*%|mom\s*%|成長|增長", t):
         return "change"
     if re.search(_bounded, t) or _rate:
@@ -1127,6 +1166,8 @@ def _weighted_cols(header_text, exclude_col=None):
 
 def _metric_verdict(kind, value, parts):
     """(ok, expectation) for a KPI total against its parts."""
+    if kind == "suppress":
+        return (True, "not a sum of its parts")
     if kind == "unique":
         return (max(parts) <= value <= sum(parts),
                 f"between the largest part {_fmt(max(parts))} "
@@ -1135,12 +1176,12 @@ def _metric_verdict(kind, value, parts):
         return (abs(value - parts[-1]) <= 0.01 * len(parts),
                 f"the last cumulative value {_fmt(parts[-1])}")
     if kind == "median":
-        ordered = sorted(parts)
-        mid = len(ordered) // 2
-        med = ordered[mid] if len(ordered) % 2 else \
-            (ordered[mid - 1] + ordered[mid]) / 2
-        return (abs(value - med) <= 0.01 * len(parts),
-                f"the median {_fmt(med)}")
+        # A pooled median is not the median of subgroup
+        # medians; it only has to lie between them.
+        return (min(parts) - 0.01 <= value
+                <= max(parts) + 0.01,
+                f"between {_fmt(min(parts))} and "
+                f"{_fmt(max(parts))} (a pooled median)")
     if kind == "trough":
         return (abs(value - min(parts)) <= 0.01 * len(parts),
                 f"the smallest part {_fmt(min(parts))}")
@@ -1188,6 +1229,12 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
     _override = _direction_override(total_text, text)
     if _override is not None:
         return _override
+    if total_text and _expense_deducts(total_text, text) is False \
+            and re.search(r"ebitda|ebit|息稅", total_text,
+                          re.IGNORECASE):
+        return False  # bridge addbacks never deduct
+    if total_text and _expense_deducts(total_text, text):
+        return True
     # Same-kind totals sum their lines: 流出合計 over 流出
     # rows, 期末累計折舊 over 期初累計折舊 + 折舊費用.
     if total_text and re.search(r"流出|outflow", total_text,
@@ -1220,6 +1267,11 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
     if re.search(r"gift\s+cards?\s+sold|churn\s+recovery|"
                  r"win-?backs?|回流|復訂", text, re.IGNORECASE):
         return False
+    if re.search(r"coupon|gift\s+cards?|refund|折價券|禮券|退款",
+                 text, re.IGNORECASE) and re.search(
+            r"printing|processing|purchased|purchase|fee|"
+            r"印刷|手續|購買|費用|成本", text, re.IGNORECASE):
+        return False  # expense for the thing, not the deduction
     if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
                  text, re.IGNORECASE):
         return False  # adds to net income, unlike income tax
@@ -1325,6 +1377,10 @@ def _rate_sign(text, salary_ok=False, inventory_ctx=False,
             re.search(r"cogs|cost of (?:goods|sales|revenue)|"
                       r"銷貨成本|營業成本", text, re.I):
         return -1
+    if re.search(r"減免|促銷|特惠|折扣|優惠", text):
+        return -1
+    if re.search(r"服務費|利息|利率|加價", text):
+        return 1
     if _expense_deducts(total_text, text):
         return -1
     if _is_subtractive(text, True, salary_ok, total_text):
@@ -1921,6 +1977,10 @@ def is_total_label(text) -> bool:
     label = re.sub(r"\s*【([^】]+)】\s*$", r" (\1)", label)
     label = re.sub(r"\s*[-–—]\s*(?=[A-Za-z%])", " ", label)
     if TOTAL_LABEL.match(label):
+        return True
+    if re.search(r"(?:未含|不含).+(?:總計|合計|小計)$", label) or \
+            re.match(r"(?i)total\s+(?:excluding|excl\.?|before)\b",
+                     label):
         return True
     stripped = re.sub(r"\.$", "", label.strip())
     if len(stripped) >= 2 and stripped[0] in "【[（(" \
@@ -4786,7 +4846,7 @@ def _parse_formula(formula: str):
         elif ch == ")":
             depth = max(0, depth - 1)
         i += 1
-    if peak > 100:
+    if peak > 64:
         raise _Unknown("formula nested too deeply")
     try:
         return _Parser(formula).parse()
@@ -5551,7 +5611,7 @@ class _Evaluator:
                     return exc.kind != "na"
                 if fn == "ISNA":
                     return exc.kind == "na"
-                raise
+                return False  # ISNUMBER/ISTEXT/... of an error
             return {
                 "ISERROR": False, "ISERR": False, "ISNA": False,
                 "ISBLANK": value is None,
@@ -5766,6 +5826,10 @@ class _Evaluator:
             chosen = None
             for row in grid:
                 key_cell = row[0] if row else None
+                if key_cell is not None and key_cell.is_error:
+                    if exact:
+                        continue
+                    raise _KnownError("error in lookup table")
                 key = self.cell_scalar(key_cell) \
                     if key_cell is not None else None
                 if exact:
@@ -6007,23 +6071,42 @@ class _Evaluator:
                 raise _Unknown("XLOOKUP range")
             key_grid = self.range_grid(keys.bounds)
             value_grid = self.range_grid(values.bounds)
+            vertical = len(key_grid[0]) == 1
             key_cells = [row[0] for row in key_grid] \
-                if len(key_grid[0]) == 1 else list(key_grid[0])
-            value_cells = [row[0] for row in value_grid] \
-                if len(value_grid[0]) == 1 else list(value_grid[0])
+                if vertical else list(key_grid[0])
+            # Return array may be wider/taller than the keys:
+            # XLOOKUP over B1:C2 returns the whole matched
+            # row, not just its first column.
+            if vertical:
+                if len(value_grid) != len(key_cells):
+                    raise _KnownError("XLOOKUP size mismatch")
+                value_cells = [row[0] for row in value_grid]
+            else:
+                if len(value_grid[0]) != len(key_cells):
+                    raise _KnownError("XLOOKUP size mismatch")
+                value_cells = list(value_grid[0])
+            def _xlookup_return(index):
+                vr_lo, vr_hi, vc_lo, vc_hi = values.bounds
+                if vertical and vc_hi > vc_lo:
+                    return _Range((vr_lo + index, vr_lo + index,
+                                   vc_lo, vc_hi))
+                if not vertical and vr_hi > vr_lo:
+                    return _Range((vr_lo, vr_hi,
+                                   vc_lo + index, vc_lo + index))
+                return self.cell_scalar(value_cells[index])
             match_mode = int(self.number(self.eval(args[4]))) \
                 if len(args) >= 5 else 0
             search_mode = int(self.number(self.eval(args[5]))) \
                 if len(args) >= 6 else 1
             if len(key_cells) != len(value_cells):
                 raise _KnownError("XLOOKUP size mismatch")
-            pairs = list(zip(key_cells, value_cells))
+            pairs = list(enumerate(key_cells))
             if search_mode == -1:
                 pairs.reverse()
             elif search_mode not in (1, 2, -2):
                 raise _Unknown("XLOOKUP search_mode")
             if match_mode in (0, 2):
-                for key_cell, value_cell in pairs:
+                for _idx, key_cell in pairs:
                     criteria = lookup
                     if match_mode == 0 and isinstance(lookup, str):
                         criteria = lookup.replace("~", "~~") \
@@ -6040,16 +6123,17 @@ class _Evaluator:
                         # (">=5" matches the text ">=5").
                         matched = isinstance(lookup, str) and \
                             key_cell is not None and \
+                            not key_cell.is_error and \
                             isinstance(key_cell.value, str) and \
                             _wildcard_match(
                                 lookup, key_cell.value)
                     if matched:
-                        return self.cell_scalar(value_cell)
+                        return _xlookup_return(_idx)
             elif match_mode in (-1, 1):
                 # Exact or next smaller (-1) / larger (1),
                 # numeric or text (case-insensitive ordering).
                 best = None
-                for key_cell, value_cell in pairs:
+                for _idx, key_cell in pairs:
                     if key_cell is None:
                         continue
                     key = self.cell_scalar(key_cell)
@@ -6069,13 +6153,13 @@ class _Evaluator:
                     if match_mode == -1 and \
                             cmp_key <= cmp_lookup and \
                             (best is None or cmp_key > best[0]):
-                        best = (cmp_key, value_cell)
+                        best = (cmp_key, _idx)
                     if match_mode == 1 and \
                             cmp_key >= cmp_lookup and \
                             (best is None or cmp_key < best[0]):
-                        best = (cmp_key, value_cell)
+                        best = (cmp_key, _idx)
                 if best is not None:
-                    return self.cell_scalar(best[1])
+                    return _xlookup_return(best[1])
             else:
                 raise _Unknown("XLOOKUP match_mode")
             if len(args) >= 4:
@@ -6343,9 +6427,14 @@ class _Evaluator:
                 serial = start_serial
                 while remaining:
                     serial += step
+                    if serial < 0 or serial > max_serial:
+                        raise _KnownError(
+                            "WORKDAY out of range")
                     if iso_weekday(serial) < 6 \
                             and serial not in hol:
                         remaining -= 1
+                if serial < 0 or serial > max_serial:
+                    raise _KnownError("WORKDAY out of range")
                 return float(serial)
             end_serial = serial_of(self.eval(args[1]))
             if fn == "NETWORKDAYS":
@@ -6535,6 +6624,8 @@ def _exact_match(cell, criteria) -> bool:
     COUNTIF criteria do coerce and keep _criteria_match."""
     if cell is None:
         return criteria is None
+    if cell.is_error:
+        return False  # error cells are not text matches
     value = cell.value
     if isinstance(criteria, bool) or isinstance(value, bool):
         return type(value) is type(criteria) and value == criteria
@@ -7535,6 +7626,43 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     "was not verified")
             continue
         formula = cell.formula
+        if len(formula) > 1000:
+            _check_deadline()
+        # Excel allows 64 nested function levels; deeper
+        # nesting is disclosed unresolved up front, before
+        # the O(n^2) aggregate/magic scans burn the budget
+        # on a dozen 1300-deep SUM(SUM(...)) cells.
+        _depth = _peak = 0
+        _in_str = False
+        _i = 0
+        while _i < len(formula):
+            _ch = formula[_i]
+            if _in_str:
+                if _ch == '"':
+                    if formula[_i:_i + 2] == '""':
+                        _i += 1
+                    else:
+                        _in_str = False
+            elif _ch == '"':
+                _in_str = True
+            elif _ch == "(":
+                _depth += 1
+                _peak = max(_peak, _depth)
+                if _peak > 64:
+                    break
+            elif _ch == ")":
+                _depth = max(0, _depth - 1)
+            _i += 1
+        if _peak > 64:
+            if "#REF!" in formula.upper():
+                add("error", "broken-reference", cell.ref,
+                    "formula references a deleted cell/range "
+                    "(nested over 64 levels, not fully checked)")
+            add("warning", "unresolved-reference", cell.ref,
+                "formula is nested over Excel's 64-level "
+                "limit; it was not re-evaluated, so its "
+                "stored value was not verified")
+            continue
         if len(formula) > MAX_FORMULA_CHARS:
             if "#REF!" in formula.upper():
                 add("error", "broken-reference", cell.ref,
@@ -9257,7 +9385,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             header_text[col] = normalize_label(chosen.value).casefold()
     _SHARE_WORDS = (r"share|composition|proportion|percentage|"
                     r"\bpct\b|allocation|\bmix\b|weight|"
-                    r"占比|佔比|比重|比例|權重|組成|構成比|"
+                    r"占比|佔比|比重|比例|權重|組成|構成比|市佔|佔有|占有|份額|"
                     r"% of|percent of")
     _KPI_RATE = (r"margin|growth|conversion|yield|utili[sz]ation|"
                  r"毛利率|成長率|增長率|轉換率|收益率|"
@@ -10578,30 +10706,39 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if not movement or len(data) < 2:
                 continue
             _balance_cols.add((col, row))
-            prev = None
-            for cell in data:
-                delta = 0.0
-                seen_movement = False
-                for o_col, sign in movement.items():
-                    other = sheet.get(cell.row, o_col)
-                    if other is not None \
-                            and other.number is not None:
-                        delta += sign * abs(other.number) \
-                            if sign < 0 else other.number
-                        seen_movement = True
-                if prev is not None and seen_movement:
-                    expected = prev + delta
-                    if not _tol(cell.number, expected, 2):
-                        findings.append(Finding(
-                            "error", "total-mismatch",
-                            sheet.name, cell.ref,
-                            f"running balance is "
-                            f"{_fmt(cell.number)} but the "
-                            f"previous balance {_fmt(prev)} "
-                            f"plus this row's movement "
-                            f"{_fmt(delta)} is "
-                            f"{_fmt(expected)}"))
-                prev = cell.number
+            # Debit-normal and credit-normal ledgers flip the
+            # debit/credit signs; either consistent chain is
+            # clean, only a chain matching neither flags.
+            _chains = []
+            for _flip in (1, -1):
+                _errors = []
+                prev = None
+                for cell in data:
+                    delta = 0.0
+                    seen_movement = False
+                    for o_col, sign in movement.items():
+                        other = sheet.get(cell.row, o_col)
+                        if other is not None \
+                                and other.number is not None:
+                            _sign = sign * _flip
+                            delta += _sign * abs(other.number) \
+                                if _sign < 0 else other.number
+                            seen_movement = True
+                    if prev is not None and seen_movement:
+                        expected = prev + delta
+                        if not _tol(cell.number, expected, 2):
+                            _errors.append(Finding(
+                                "error", "total-mismatch",
+                                sheet.name, cell.ref,
+                                f"running balance is "
+                                f"{_fmt(cell.number)} but the "
+                                f"previous balance "
+                                f"{_fmt(prev)} plus this row's "
+                                f"movement {_fmt(delta)} is "
+                                f"{_fmt(expected)}"))
+                    prev = cell.number
+                _chains.append(_errors)
+            findings.extend(min(_chains, key=len))
     header_total_cols = [
         (c, row) for c, row in header_total_cols
         if (c, row) not in _balance_cols]
@@ -11624,6 +11761,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                       -1 if _sub_header(o) else 1,
                                       False))
                 qty_c = next((x for x in comps if x[0] == "amt"
+                              and not re.search(
+                                  r"discount|returns?|折扣|退貨",
+                                  header_text.get(x[1].col, ""))
                               and re.search(
                                   r"(?<![a-z])qty(?![a-z])|quantity|"
                                   r"units?|(?<![a-z])count(?![a-z])|"
@@ -11873,7 +12013,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     for r in sorted(by_row):
         for cell in by_row[r]:
             if not isinstance(cell.value, str) or not re.search(
-                    r"gross\s+margin\s*(?:%|rate)|毛利率",
+                    r"gross\s+margin|毛利率",
                     normalize_label(cell.value), re.IGNORECASE):
                 continue
             for value_cell in by_row[r]:
@@ -11896,6 +12036,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if _rev and _cost is not None:
                     _expected = (_rev - _cost) / _rev
                     _value = value_cell.number
+                    if _tol(_value, _rev - _cost, 2):
+                        continue  # gross margin amount
                     if abs(_value) > 1:
                         _value /= 100.0
                     if abs(_value - _expected) > 0.0011:

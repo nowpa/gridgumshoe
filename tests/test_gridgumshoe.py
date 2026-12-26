@@ -4685,3 +4685,142 @@ class FreezeProbe3_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe4_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_share_rate_qtydiscount_excluded(self):
+        for good, bad in [
+                ("項目,市佔率\nA,40%\nB,60%\n總計,100%\n",
+                 "項目,市佔率\nA,40%\nB,30%\n總計,100%\n"),
+                ("項目,金額\n小計,100\n服務費率,10%\n總計,110\n",
+                 "項目,金額\n小計,100\n服務費率,10%\n總計,90\n"),
+                ("項目,金額\n小計,100\n減免率,10%\n總計,90\n",
+                 "項目,金額\n小計,100\n減免率,10%\n總計,110\n"),
+                ("Price,Quantity Discount,Total\n100,10,90\n",
+                 "Price,Quantity Discount,Total\n100,10,110\n"),
+                ("項目,金額\n商品,300\n運費,50\n稅金,15\n"
+                 "未含運費及稅金總計,300\n",
+                 "項目,金額\n商品,300\n運費,50\n稅金,15\n"
+                 "未含運費及稅金總計,365\n"),
+                ("Item,CVR\nA,10\nB,20\nTotal,15\n",
+                 "Item,CVR\nA,10\nB,20\nTotal,30\n"),
+                ("Item,P95\nA,10\nB,20\nTotal,15\n",
+                 "Item,P95\nA,10\nB,20\nTotal,30\n"),
+                ("Item,Amount\nRevenue,1000\nCOGS,600\n"
+                 "Gross margin,40\n",
+                 "Item,Amount\nRevenue,1000\nCOGS,600\n"
+                 "Gross margin,60\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+        # StdDev pooled spread is suppressed, not summed.
+        self.assertEqual(self.run_csv(
+            "Item,StdDev\nA,10\nB,20\nTotal,30\n"), [])
+        # Nested over Excel's 64 levels discloses, fast.
+        f = self.run_csv(
+            "a\n" + "\n".join(
+                "=" + "SUM(" * 1300 + "1" + ")" * 1300
+                for _ in range(12)) + "\n")
+        self.assertEqual(
+            {c for c, _ in codes(f)}, {"unresolved-reference"})
+
+
+class FreezeProbe5_20261226(unittest.TestCase):
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def stale(self, formula, cached, rows=""):
+        xml = ('<worksheet><sheetData>' + rows +
+               f'<row r="9"><c r="Z9"><f>{formula}</f>'
+               f'<v>{cached}</v></c></row>'
+               '</sheetData></worksheet>')
+        return "stale-or-wrong-total" in {
+            c for c, _ in codes(self.book(xml))}
+
+    def test_xlookup_is_workday(self):
+        rows = ('<row r="1">'
+                '<c r="A1" t="inlineStr"><is><t>x</t></is></c>'
+                '<c r="B1"><v>10</v></c><c r="C1"><v>100</v></c>'
+                '</row><row r="2">'
+                '<c r="A2" t="inlineStr"><is><t>y</t></is></c>'
+                '<c r="B2"><v>20</v></c><c r="C2"><v>200</v></c>'
+                '</row>')
+        self.assertFalse(self.stale(
+            'SUM(XLOOKUP("x",A1:A2,B1:C2))', 110, rows))
+        self.assertTrue(self.stale(
+            'SUM(XLOOKUP("x",A1:A2,B1:C2))', 10, rows))
+        for fn in ("ISTEXT", "ISNUMBER", "ISBLANK", "ISLOGICAL"):
+            self.assertFalse(self.stale(f"--{fn}(NA())", 0), fn)
+            self.assertTrue(self.stale(f"--{fn}(NA())", 1), fn)
+        err = ('<row r="1"><c r="A1" t="e"><v>#DIV/0!</v></c>'
+               '<c r="B1"><v>7</v></c></row>')
+        self.assertFalse(self.stale(
+            'IFNA(VLOOKUP("#DIV/0!",A1:B1,2,FALSE),999)',
+            999, err))
+        self.assertTrue(self.stale("WORKDAY(1,-1)", -1))
+        self.assertTrue(self.stale(
+            "WORKDAY(2958465,1)", 2958468))
+        self.assertFalse(self.stale("WORKDAY(2,1)", 3))
+
+
+class FreezeProbe6_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_ebitda_cashflow_net(self):
+        for good, bad in [
+                ("項目,金額\n淨利,500\n利息,100\n所得稅,80\n"
+                 "折舊,50\nEBITDA,730\n",
+                 "項目,金額\n淨利,500\n利息,100\n所得稅,80\n"
+                 "折舊,50\nEBITDA,370\n"),
+                ("項目,金額\n向客戶收款,1000\n支付供應商,600\n"
+                 "支付員工,200\n營業現金淨額,200\n",
+                 "項目,金額\n向客戶收款,1000\n支付供應商,600\n"
+                 "支付員工,200\n營業現金淨額,1800\n"),
+                ("項目,金額\n淨利,500\n折舊,100\n處分利益,50\n"
+                 "營業現金淨額,550\n",
+                 "項目,金額\n淨利,500\n折舊,100\n處分利益,50\n"
+                 "營業現金淨額,650\n"),
+                ("項目,金額\n流動資產,1000\n流動負債,400\n"
+                 "營運資金淨額,600\n",
+                 "項目,金額\n流動資產,1000\n流動負債,400\n"
+                 "營運資金淨額,1400\n"),
+                ("Item,Amount\nCurrent assets,1000\n"
+                 "Current liabilities,400\n"
+                 "Net working capital,600\n",
+                 "Item,Amount\nCurrent assets,1000\n"
+                 "Current liabilities,400\n"
+                 "Net working capital,1400\n"),
+                ("項目,金額\n有效總收入,1000\n營業費用,300\n"
+                 "淨營業收入,700\n",
+                 "項目,金額\n有效總收入,1000\n營業費用,300\n"
+                 "淨營業收入,1300\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe7_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_median_balance_coupon(self):
+        for good, bad in [
+                ("Group,Median salary\nA,40000\nB,60000\n"
+                 "Total,55000\n",
+                 "Group,Median salary\nA,40000\nB,60000\n"
+                 "Total,70000\n"),
+                ("Item,Debit,Credit,Balance\nOpen,,1000,1000\n"
+                 "Purchase,,500,1500\nPayment,300,,1200\n",
+                 "Item,Debit,Credit,Balance\nOpen,,1000,1000\n"
+                 "Purchase,,500,1500\nPayment,300,,9999\n"),
+                ("Item,Amount\nRent,900\nCoupon printing,100\n"
+                 "Total,1000\n",
+                 "Item,Amount\nRent,900\nCoupon printing,100\n"
+                 "Total,800\n"),
+                ("Item,Amount\nRent,900\nCoupon,100\nTotal,800\n",
+                 "Item,Amount\nRent,900\nCoupon,100\n"
+                 "Total,1000\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
