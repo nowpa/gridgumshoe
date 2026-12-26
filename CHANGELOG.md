@@ -103,7 +103,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   optional parameters re-evaluate (omitted/empty-slot/
   supplied), illegal lambda shapes are errors;
   moving/warehouse/photo bounded rates, total labels and
-  ID headers. 416 tests.
+  ID headers. 419 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary
@@ -439,7 +439,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   `--form json`) so multi-file JSON always exits 2, CI
   self-tests the action on Linux/Windows/macOS including
   unreadable (exit 2) and `fail-on: never`, and both CI
-  and the release workflow assert the exact 19-file zip
+  and the release workflow assert the exact 20-file zip
   allowlist and the wrapper's executable mode.
 - Third probe rounds A/B/C (2026-12-26): wildcard escapes
   (`~*`/`~?` literals, values containing `*`/`?`, XLOOKUP
@@ -536,7 +536,9 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   exits 2. Input is capped (256 MiB file/decompressed workbook,
   2M cells, 10k zip entries, 1,024 worksheets, 100k defined
   names; formulas over 8,192 characters warn unresolved) so
-  untrusted files cannot exhaust memory; over-cap input
+  untrusted files are bounded (peak memory can still exceed
+  the decompressed cap by XML-tree amplification; see
+  SECURITY.md); over-cap input
   exits 2, never a truncated clean.
 - Pre-release probe round (2026-12-25): multi-section sheets no
   longer false-alarm on the second `Subtotal`; a thousands unit

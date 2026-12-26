@@ -19,6 +19,6 @@ labels: bug
 
 ## Environment
 
-- GridGumshoe version (`python3 gridgumshoe.py --version`):
+- GridGumshoe version (`python3 gridgumshoe.py --version`; Windows: `py -3 gridgumshoe.py --version`):
 - Python version:
 - Operating system:

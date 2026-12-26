@@ -33,9 +33,13 @@ change, see [SUPPORT.md](SUPPORT.md).
 
 ## Development
 
+Fork the repository on GitHub first, then:
+
 ```bash
-git clone https://github.com/nowpa/gridgumshoe.git
+git clone https://github.com/<your-username>/gridgumshoe.git
 cd gridgumshoe
+git remote add upstream https://github.com/nowpa/gridgumshoe.git
+git checkout -b my-change
 python3 -m unittest discover -s tests
 python3 gridgumshoe.py examples/messy.csv   # exits 1, 3 errors + 1 warning
 python3 gridgumshoe.py examples/clean.csv   # exits 0
@@ -52,6 +56,16 @@ anyone's data — synthetic examples only.
 
 ## Pull requests
 
+- Push your branch to your fork
+  (`git push -u origin my-change`) and open a pull request
+  against `nowpa/gridgumshoe` `main`. `main` is protected:
+  changes land only by pull request, the branch must be up
+  to date with `main` (strict status checks; sync with
+  `git fetch upstream && git rebase upstream/main`), and
+  history stays linear. First-time contributors' workflow
+  runs need maintainer approval before CI starts, so a new
+  PR may sit at "waiting for approval" — that is expected,
+  not a failure.
 - Keep one change per pull request and explain the spreadsheet
   shape that motivated it.
 - CI (tests on Linux/macOS/Windows, Python 3.9, 3.12, and
@@ -82,9 +96,11 @@ will be named here and in the README before any transfer.
 ## Commit messages and history
 
 History is linear (no merge commits on `main`). Commit
-subjects are descriptive, imperative, and name the area
-touched, e.g. `Database functions, P0 caps, HR KPIs` or
+subjects are descriptive and name the area touched, e.g.
+`Database functions, P0 caps, HR KPIs` or
 `QUEUE: pre-public assertions, slip rule`. No prefix
-taxonomy is required; the subject must say what changed
-and why it is safe, and the body records test counts and
-evidence when behaviour changes.
+taxonomy is required and a body is optional (most
+pre-public commits have none); when behaviour changes,
+record test counts and evidence in the body or the pull
+request. This describes the convention from the first
+public release onward.

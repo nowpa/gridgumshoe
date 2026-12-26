@@ -20,7 +20,7 @@ CI `cmp` guard keep the two copies byte-identical.
 No network, no telemetry, no account: your file
 never leaves your machine, and the checker never modifies it.
 
-## See it in 10 seconds
+## See it working (about 10 seconds)
 
 Prerequisites: Git and a real Python 3.9+ (from
 [python.org](https://www.python.org/downloads/) or your package
@@ -30,7 +30,7 @@ which only opens an installer prompt).
 macOS / Linux:
 
 ```bash
-git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
+git clone --depth 1 --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 python3 gridgumshoe.py examples/messy.csv
 ```
@@ -40,7 +40,7 @@ by python.org — plain `python3` is usually the Store stub, and
 `python` works only if you ticked "Add python.exe to PATH"):
 
 ```powershell
-git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
+git clone --depth 1 --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 py -3 gridgumshoe.py examples\messy.csv
 ```
@@ -125,12 +125,12 @@ messy example produces four findings):
 ```json
 {
   "schema_version": 1,
-  "file": "examples/messy.csv",
+  "file": "messy.csv",
   "error": null,
   "findings": [
-    {"severity": "error", "code": "total-mismatch",
-     "sheet": "messy", "cell": "D4",
-     "message": "labelled total is 999 but the 2 numbers above add up to 400"}
+    {"severity": "error", "code": "broken-reference",
+     "sheet": "messy", "cell": "B6",
+     "message": "formula references a deleted cell/range: =#REF!+1"}
   ],
   "summary": {"sheets": 1, "cells": 21, "errors": 3, "warnings": 1}
 }
@@ -145,9 +145,10 @@ to **stderr**, so parse stdout only — merging the streams
 (`2>&1`) will not parse. `--help`/`--version` print plain
 text (not JSON) and exit `0`, as usual.
 
-JSON contract (schema_version 1): `file` is the input path as
-given (normalised, so `./messy.csv` reports as
-`messy.csv`), or `null` on any bad-argument error;
+JSON contract (schema_version 1): `file` is the input
+file's base name only (terminal-sanitised; directories are
+never reported, so same-named files in different folders
+report the same `file`), or `null` on any bad-argument error;
 `error` is `null` on a completed check and a message string on
 exit `2`. Each finding has `severity` (`error` or `warning`),
 `code` (one of the 20 check codes in the table below; note
@@ -155,9 +156,18 @@ exit `2`. Each finding has `severity` (`error` or `warning`),
 warnings), `sheet`, `cell` (an A1 reference, or the sentinel
 `(sheet)` for sheet/workbook-level findings), and `message`.
 Findings are sorted by severity (errors first), then sheet,
-cell, code, and message. `summary` counts `sheets` checked,
-`cells` read (non-empty cells across those sheets), `errors`,
-and `warnings`; on exit `2` the summary counts are zero.
+then cell in column-major order (column, then row; the
+`(sheet)` sentinel sorts first), then code and message, and
+exact duplicates are de-duplicated. Sheet names and messages
+are terminal-sanitised. `summary` counts `sheets` checked,
+`cells` read (stored cells across those sheets, including
+blank-formatted ones), `errors`, and `warnings`; on exit `2`
+the summary counts are zero. Exit `2` also covers a file with
+no cells, the 55-second load+check budget, input caps, a
+stdout write failure, and internal errors — never a partial
+clean. The pre-commit wrapper defaults to `--fail-on error`
+(the CLI default is `warning`); its `--help`/`--version`
+print plain text and exit `0`.
 
 One file at a time: no stdin mode, no `--fix` (the checker
 never modifies input — a mismatch can mean the inputs are
@@ -255,8 +265,10 @@ the GitHub Marketplace in v0.1.0; reference it by repo
 and tag as below. CI
 self-tests it on Linux, Windows and macOS, including the
 `exit-code` output on a failing step, and runs the
-pre-commit entry directly (executable bit, `files` regex
-matching `.csv`/`.xlsx`/`.xlsm`, multiple files) — the
+pre-commit entry directly on Linux/macOS (executable bit,
+`files` regex matching `.csv`/`.xlsx`/`.xlsm`, multiple
+files; on Windows CI runs it via the Python interpreter,
+not direct exec) — the
 evidence is the CI run on the exact commit, recorded in
 QUEUE.md at freeze:
 
@@ -287,9 +299,14 @@ same 0/1/2 contract as the CLI. On Windows runners without
 executable) checks every staged spreadsheet pre-commit
 passes it, one file at a time. It needs a real Python 3.9+
 on `PATH` as `python3` (the hook is `language: script`, so
-pre-commit execs the entry directly; the Windows Store and
-macOS CLT `python3` stubs cannot run it — install Python
-from python.org or your package manager first). Unknown
+pre-commit execs the entry directly via its
+`#!/usr/bin/env python3` shebang; the Windows Store and
+macOS CLT `python3` stubs cannot run it). On Windows this
+hook is therefore unsupported unless a real `python3` shim
+is on `PATH` and the Store app-execution alias for
+`python3` is disabled — python.org installs do not
+guarantee a `python3` command. Use the CLI with `py -3` or
+the GitHub Action on Windows instead. Unknown
 options exit `2`,
 and `--format json` with several files exits `2` rather
 than concatenating per-file JSON objects into one
@@ -475,8 +492,16 @@ Honest list, not fine print:
   openpyxl and similar libraries) are re-evaluated when the
   formula is resolvable; when it is not, they earn an
   `unresolved-reference` warning instead of a silent clean.
-  Loading plus checking share a 55-second budget: over-budget
-  input exits `2` rather than reporting a partial clean.
+  Loading plus checking share a 55-second budget, enforced
+  at checkpoints in the load, per-cell, labelled-total and
+  aggregate re-evaluation loops: over-budget input exits `2`
+  rather than reporting a partial clean (a single XML part
+  parse is not interruptible mid-parse). Caps (256 MiB file/
+  decompressed workbook, 2M cells, 10k zip entries, 1,024
+  worksheets, 100k defined names, 8M XML elements, 512 XML
+  depth, 32,767-character strings) can trigger before the
+  budget on very large files; a 500k-row plain CSV is
+  already near the practical limit.
   Formulas over Excel's 8,192-character limit warn
   `unresolved-reference` instead of being re-evaluated.
 - Duration totals (`1:30 + 2:30 = 4:00`) are checked per
@@ -561,7 +586,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 416 tests (repo only;
+python3 -m unittest discover -s tests   # 419 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

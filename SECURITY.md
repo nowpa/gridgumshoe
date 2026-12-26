@@ -42,7 +42,9 @@ GridGumshoe is built to be pointed at untrusted spreadsheets:
   with DOCTYPE rejected, 32,767-character string cap,
   streaming zip reads against the decompressed budget)
   and loading plus checking share a
-  55-second budget; over-cap or over-budget input exits `2`.
+  55-second budget, enforced at checkpoints in the load,
+  per-cell, labelled-total and aggregate loops (CSV checking
+  included); over-cap or over-budget input exits `2`.
   Formulas over Excel's 8,192-character limit warn
   `unresolved-reference` instead (they are disclosed, not
   silently checked clean),

@@ -10333,3 +10333,85 @@ class FreezeRound20261226Vocab2(unittest.TestCase):
                     f"{label},Amount\n001,100\n002,200\n"
                     "Total,300\n")}, label)
 
+class FreezeRound20261226Contract(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_json_file_and_ambiguous_format(self):
+        import contextlib
+        import io
+        import json as _json
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            sub = Path(td) / "sub"
+            sub.mkdir()
+            f = sub / "messy.csv"
+            f.write_text("a,b\n1,2\nTotal,999\n")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                rc = cs.main(["--format", "json", str(f)])
+            self.assertEqual(1, rc)
+            # Basename only, never the directory.
+            self.assertEqual("messy.csv",
+                             _json.loads(out.getvalue())
+                             ["file"])
+            out = io.StringIO()
+            err = io.StringIO()
+            with contextlib.redirect_stdout(out), \
+                    contextlib.redirect_stderr(err):
+                with self.assertRaises(SystemExit) as cm:
+                    cs.main(["--format", "json", "--f",
+                             "error", str(f)])
+            self.assertEqual(2, cm.exception.code)
+            # Ambiguous --f must not erase JSON intent.
+            self.assertEqual(
+                1, _json.loads(out.getvalue())
+                ["schema_version"])
+
+    def test_budget_not_swallowed(self):
+        import time as _time
+        sheets = cs.load(Path(
+            "examples/messy.csv"))
+        old = cs._DEADLINE
+        cs._DEADLINE = _time.monotonic() - 1
+        try:
+            with self.assertRaises(cs._BudgetExceeded):
+                cs.check(sheets)
+        finally:
+            cs._DEADLINE = old
+
+    def test_flower_vocab(self):
+        for label in ("每束售價", "束均售價", "束均價",
+                      "每束毛利", "花束售價",
+                      "Bouquet price", "束均收入",
+                      "每束支數", "Freshness score"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,100\nB,200\nTotal,150\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,{label}\nA,100\nB,200\n"
+                    "Total,300\n")}, label)
+        for label in ("損耗%", "花材損耗%", "報廢%",
+                      "凋謝%", "Spoilage %", "Wilt %"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,40%\nB,60%\nTotal,50%\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,{label}\nA,40%\nB,60%\n"
+                    "Total,100%\n")}, label)
+        for label in ("每束售價收入", "損耗金額"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,100\nB,200\nTotal,300\n"),
+                label)
+        for label in ("全店總計", "全店合計", "全店平均",
+                      "門市平均", "Store average",
+                      "All stores", "總束數",
+                      "Total bouquets"):
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,Count\nA,100\nB,200\n"
+                    f"{label},999\n")}, label)
+        self.assertEqual([], self.run_csv(
+            "X,Count\nA,100\nB,200\n全店總計說明,999\n"))
+

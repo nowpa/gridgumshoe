@@ -42,7 +42,7 @@ Exit code：`0` 乾淨或低於 `--fail-on` 門檻、`1` 有達到
 suppression 機制，誤報無法在檔內抑制；不讀 `.xls` 或
 Google Sheets。完整限制見英文版 [Known limitations](README.md#known-limitations)。
 
-完整文件（20 項檢查表、已知限制、競品比較、安全模型）以英文版
+報告輸出僅英文（標籤辨識支援繁中與簡體中文標籤）。完整文件（20 項檢查表、已知限制、競品比較、安全模型）以英文版
 [README.md](README.md) 為準；本頁為摘要，如有出入以英文版為準。
 問題回報見 [SUPPORT.md](SUPPORT.md) 與 GitHub issues。
 授權：MIT，見 [LICENSE](LICENSE)。

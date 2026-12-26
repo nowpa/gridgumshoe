@@ -10,11 +10,11 @@
 
 ## Checklist
 
-- [ ] `python3 -m unittest discover -s tests` passes
+- [ ] `python3 -m unittest discover -s tests` passes (Windows: `py -3 -m unittest discover -s tests`)
 - [ ] Demo still behaves: `examples/messy.csv` exits 1,
       `examples/clean.csv` exits 0
 - [ ] README checks table / known limitations updated if behaviour changed
-- [ ] `CHANGELOG.md` updated under Unreleased
+- [ ] `CHANGELOG.md` updated under Unreleased (create the `## Unreleased` heading if absent)
 - [ ] Skill copy synced: `cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py`
 - [ ] Action/pre-commit interfaces touched? CI self-tests updated
 - [ ] AI assistance used? Disclosed here per CONTRIBUTING.md

@@ -69,7 +69,7 @@ _ERROR_TOKEN_RE = re.compile(
 TOTAL_LABEL = re.compile(
     r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final|blended|weighted)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|spaces|stalls|bays|spots|households|homes|visits|jobs|posts|sites|checkpoints|guard\s+posts|moves|trips|dispatches|truck\s+trips|sessions|shoots|storage\s+units|pallet\s+positions|leased\s+area|to\s+pay|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|spaces|stalls|bays|spots|households|homes|visits|jobs|posts|sites|checkpoints|guard\s+posts|moves|trips|dispatches|truck\s+trips|sessions|shoots|storage\s+units|pallet\s+positions|bouquets|leased\s+area|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -80,7 +80,7 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
-    r"|^(?:全公司|公司平均|全體|全体|company\s+average|company\s+overall|權重合計|權重總計|總權重|holdings?\s+total|weight\s+total)"
+    r"|^(?:全公司|公司平均|全體|全体|company\s+average|company\s+overall|store\s+average|all\s+stores|權重合計|權重總計|總權重|holdings?\s+total|weight\s+total)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:(?:outstanding|remaining|total)\s+balance|(?:total|amount)\s+outstanding|net\s+amount\s+due|payable\s+amount|amount\s+to\s+pay|total\s+due|overall\s+score|outstanding|amount\s+total|line\s+total|share\s+total|(?:quantity|units|count|weight|hours)\s+total|extended\s+price|balance\s+payable|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
@@ -258,7 +258,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
+    r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總束數|束數總計|全店總計|全店合計|全店平均|門市平均|门市平均|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
     r"淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
@@ -1508,6 +1508,21 @@ def _metric_kind(text):
                 r"收費收入|fee\s+revenue|總計|total|"
                 r"收入總", t):
         return "bounded"  # per-session fee; fee revenue sums
+    if re.search(r"售價收入|售价收入|bouquet\s+price\s+"
+                 r"revenue", t):
+        return None  # bouquet-price revenue sums
+    if re.search(
+            r"(?:每束|束均).{0,4}(?:售價|價|毛利|收入|支數)|"
+            r"花束售價|bouquet\s+price|freshness\s+score", t) \
+            and not re.search(
+                r"售價收入|營收|营收|revenue|總額|总额|"
+                r"總計|total|金額|金额", t):
+        return "bounded"  # per-bouquet price/margin
+    if re.search(
+            r"(?:損耗|损耗|花材損耗|報廢|报废|凋謝|凋谢|"
+            r"spoilage|wilt)\s*(?:%|率|rate\b)", t) \
+            and not re.search(r"金額|金额|amount", t):
+        return "bounded"  # spoilage %; spoilage amount sums
     if re.search(r"收費收入|fee\s+revenue", t):
         return None  # fee revenue sums, not a per-post rate
     if re.search(
@@ -3403,11 +3418,17 @@ TIME_BUDGET_SECONDS = 55
 _DEADLINE = None
 
 
+class _BudgetExceeded(Exception):
+    """Time budget exceeded; deliberately not a ValueError so
+    per-formula error handling cannot swallow it and keep
+    checking past the budget."""
+
+
 def _check_deadline():
-    """55s budget for load + check; over-budget exits 2 via the
-    ValueError path in main, never a partial clean."""
+    """55s budget for load + check; over-budget exits 2,
+    never a partial clean."""
     if _DEADLINE is not None and time.monotonic() > _DEADLINE:
-        raise ValueError(
+        raise _BudgetExceeded(
             "checking exceeded the 55s time budget; "
             "refusing to report a partial clean")
 
@@ -8882,7 +8903,10 @@ class _Evaluator:
                       filtered_unknown=True, sheet=None,
                       skip_aggregate=False):
         numbers = []
-        for cell in self.range_cells(bounds, sheet=sheet):
+        for _i, cell in enumerate(
+                self.range_cells(bounds, sheet=sheet)):
+            if _i % 4096 == 0:
+                _check_deadline()
             # SUBTOTAL(101-111) ignores hidden rows only;
             # hidden columns still count in Excel.
             if skip_hidden and cell.row in self.sheet.hidden_rows:
@@ -20623,10 +20647,10 @@ def main(argv: list[str] | None = None) -> int:
             for i, arg in enumerate(effective_argv):
                 if arg == "--":
                     break
-                if re.fullmatch(r"--f(?:o(?:r(?:m(?:a(?:t)?)?)?)?)?",
+                if re.fullmatch(r"--fo(?:r(?:m(?:a(?:t)?)?)?)?",
                                 arg) and i + 1 < len(effective_argv):
                     fmt = effective_argv[i + 1]
-                elif re.match(r"--f(?:o(?:r(?:m(?:a(?:t)?)?)?)?)?=",
+                elif re.match(r"--fo(?:r(?:m(?:a(?:t)?)?)?)?=",
                               arg):
                     fmt = arg.split("=", 1)[1]
             message = _sanitize_terminal(message)
@@ -20699,7 +20723,7 @@ def main(argv: list[str] | None = None) -> int:
         sheets = load(args.file)
     except (ValueError, KeyError, ElementTree.ParseError, OSError,
             csv.Error, RuntimeError, UnicodeDecodeError,
-            MemoryError) as exc:
+            MemoryError, _BudgetExceeded) as exc:
         return _fail(args.file, args.format,
                      f"cannot read {args.file}: {exc}")
     if not any(cell.formula or cell.number is not None
