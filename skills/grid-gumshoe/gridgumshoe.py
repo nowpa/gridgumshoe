@@ -1011,6 +1011,9 @@ def _metric_kind(text):
     if not text:
         return None
     t = text.casefold()
+    if re.search(r"gross\s+margin", t) and not re.search(
+            r"%|rate|率", t):
+        return None  # Gross margin amount, not margin rate
     if re.search(r"unique|distinct|deduplicat|dedup|不重複|不重复|去重", t):
         return "unique"
     # Bounded ratio/average vocabulary. A Total over such a
@@ -1037,10 +1040,29 @@ def _metric_kind(text):
         r"(?<![a-z])(?:conversion|utili[sz]ation|"
         r"yield)(?![a-z])|加權|margin\s*(?:%|rate|pct)|毛利率|"
         r"轉換率|转化率|流失率|使用率|覆蓋率|準確率|"
-        r"出席率|入住率|評分|平均分")
+        r"出席率|入住率|評分|平均分|"
+        r"change\s*%|%\s*change|variance\s*%|增減\s*%|"
+        r"變化\s*%|变化\s*%|change\s*pct|pct\s*change|"
+        r"(?<![a-z])kpi(?![a-z])|績效指標|绩效指标|"
+        r"(?<![a-z])(?:yoy|mom)(?![a-z])|"
+        r"year[-\s]over[-\s]year|month[-\s]over[-\s]month|"
+        r"(?<![a-z])delta(?![a-z])|"
+        r"unit[\s-]+(?:price|cost)|單價|单价|單位成本|单位成本|"
+        r"單位價格|单位价格|"
+        r"(?<![a-z])(?:margin|churn|rating)(?![a-z])|"
+        r"discount\s*(?:%|rate)|折扣\s*(?:%|率)|毛利\s*%|"
+        r"unitprice|unitcost|taxrate|"
+        r"current\s+ratio|price\s+index|流動比率|價格指數|"
+        r"流失|成長|增長|評級")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
-        re.search(r"discount|growth|inflation|折扣|成長|增長|通膨", t)
+        re.search(r"inflation|通膨", t)
+    if re.search(
+            r"change\s*(?:%|pct)|%\s*change|pct\s*change|"
+            r"variance\s*%|增減|變化|变化|漲跌|同比|環比|"
+            r"(?<![a-z])(?:yoy|mom|delta|growth)(?![a-z%])|"
+            r"yoy\s*%|mom\s*%|成長|增長", t):
+        return "change"
     if re.search(_bounded, t) or _rate:
         return "bounded"
     if re.search(r"cumulative|累計|累计", t) and not re.search(
@@ -1115,9 +1137,30 @@ def _metric_verdict(kind, value, parts):
                 f"the largest part {_fmt(max(parts))}")
     tol = min(0.01 + 0.005 * max(len(parts), 1), 0.11) + \
         1e-9 * max(abs(value), abs(min(parts)), abs(max(parts)))
-    return (min(parts) - tol <= value <= max(parts) + tol,
+    if min(parts) - tol <= value <= max(parts) + tol:
+        return (True,
+                f"between {_fmt(min(parts))} and "
+                f"{_fmt(max(parts))} (an average/ratio of "
+                f"the parts)")
+    # A change/growth total over a series compounds:
+    # +10% then +50% is +65%, outside the parts' range but
+    # exact. The direct sum (60%) is neither weighted nor
+    # compounded and still flags.
+    if kind == "change" and all(
+            -1 < part < 10 for part in parts):
+        compound = 1.0
+        for part in parts:
+            compound *= 1 + part
+        compound -= 1
+        if abs(value - compound) <= 0.0011 + \
+                1e-9 * abs(compound):
+            return (True,
+                    f"the compounded change "
+                    f"{_fmt(compound)}")
+    return (False,
             f"between {_fmt(min(parts))} and "
-            f"{_fmt(max(parts))} (an average/ratio of the parts)")
+            f"{_fmt(max(parts))} (an average/ratio of the parts) "
+            f"or the compounded change")
 
 
 def _is_subtractive(text, contextual_ok=True, salary_ok=False,
@@ -1701,6 +1744,74 @@ def parse_number(value, decimal_comma: bool = False) -> float | None:
     return number / 100.0 if percent else number
 
 
+def _formula_number(value, decimal_comma: bool = False):
+    """Strict Excel text->number coercion for formula arithmetic.
+
+    Unlike parse_number (the lenient CSV/money reader, which
+    accepts Chinese numerals, $5K, footnote markers and CR/DR
+    ledger suffixes), Excel coerces only plain numbers,
+    scientific notation, percentages, currency-symbol amounts,
+    accounting parentheses and mixed fractions in arithmetic:
+    ="一千"+1, ="$5K"+1, ="1,200*"+1 and ="1200CR"+1 are
+    all #VALUE!. Returns None when Excel would not coerce.
+    """
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    frac = re.fullmatch(r"([+-]?\d+)\s+(\d+)/(\d+)", text)
+    if frac and int(frac.group(3)):
+        whole = int(frac.group(1))
+        part = int(frac.group(2)) / int(frac.group(3))
+        return whole + part if whole >= 0 else whole - part
+    if decimal_comma:
+        core = (r"(?:\d{1,3}(?:\.\d{3})+(?:,\d*)?"
+                r"|\d+(?:,\d*)?|,\d+)")
+    else:
+        core = (r"(?:\d{1,3}(?:,\d{3})+(?:\.\d*)?"
+                r"|\d+(?:\.\d*)?|\.\d+)")
+    match = re.fullmatch(
+        r"(?P<sign>[+-]?)\s*(?P<cur1>[$\u20ac\u00a3\u00a5\uffe5])?\s*"
+        r"(?P<num>" + core + r")"
+        r"(?P<exp>[eE][+-]?\d+)?\s*"
+        r"(?P<cur2>[$\u20ac\u00a3\u00a5\uffe5])?\s*"
+        r"(?P<pct>%)?",
+        text)
+    if match is None:
+        match = re.fullmatch(
+            r"\(\s*(?P<cur1>[$\u20ac\u00a3\u00a5\uffe5])?\s*"
+            r"(?P<num>" + core + r")"
+            r"(?P<exp>[eE][+-]?\d+)?\s*"
+            r"(?P<cur2>[$\u20ac\u00a3\u00a5\uffe5])?\s*"
+            r"(?P<pct>%)?\s*\)",
+            text)
+        if match is None:
+            return None
+        sign = -1.0
+    else:
+        sign = -1.0 if match.group("sign") == "-" else 1.0
+    if match.group("cur1") and match.group("cur2"):
+        return None
+    if match.group("exp") and (match.group("cur1")
+                               or match.group("cur2")
+                               or match.group("pct")):
+        return None
+    digits = match.group("num")
+    if decimal_comma:
+        digits = digits.replace(".", "").replace(",", ".")
+    else:
+        digits = digits.replace(",", "")
+    try:
+        number = float(digits + (match.group("exp") or ""))
+    except ValueError:
+        return None
+    if not math.isfinite(number):
+        return None
+    number *= sign
+    return number / 100.0 if match.group("pct") else number
+
+
 _CURRENCY_ALIASES = {
     "$": "USD", "US$": "USD", "NT$": "TWD", "NTD": "TWD",
     "HK$": "HKD", "AU$": "AUD", "CA$": "CAD", "R$": "BRL",
@@ -1743,7 +1854,14 @@ def currency_of(value) -> str | None:
                 "韓元": "KRW"}[chinese.group(0)]
     match = _CURRENCY_PREFIX.match(text.lstrip("+-(")) or \
         _CURRENCY_SUFFIX.search(text)
-    return normalize_currency(match.group(0)) if match else None
+    if not match:
+        return None
+    if match.group(0).strip() in ("元", "圓", "円"):
+        # Bare 元/圓/円 is ambiguous (TWD/CNY/JPY); mapping it
+        # to CNY manufactures a mixed-currency warning next
+        # to NT$ amounts.
+        return None
+    return normalize_currency(match.group(0))
 
 
 # Cyrillic/Greek look-alikes that make "Total" invisible to a
@@ -1773,6 +1891,10 @@ def normalize_label(text: str) -> str:
         r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufe00-\ufe0f"
         r"\ufeff\u00ad\u034f\u2066-\u2069]", "", folded)
     folded = folded.translate(_HOMOGLYPHS).replace("ſ", "s")
+    # CamelCase headers are words: UnitPrice, TaxRate,
+    # ChangePct read as Unit Price / Tax Rate / Change Pct.
+    folded = re.sub(r"(?<=[a-z0-9])(?=[A-Z][a-z])", " ", folded)
+    folded = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", folded)
     if re.fullmatch(r"[Tt]otaI", folded.strip()):
         folded = "Total"
     return folded.replace("_", " ").strip()
@@ -3817,7 +3939,12 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             "is corrupt")
                     value = raw  # e.g. #DIV/0!
                 elif cell_type == "str":
-                    value = raw
+                    # A formula returning "" is cached as t="str"
+                    # with an empty or absent <v>; that is the
+                    # empty string, not an uncached formula
+                    # (COUNTA counts it, arithmetic is #VALUE!).
+                    value = raw if raw is not None else (
+                        "" if formula or shared_si else None)
                     is_text = True
                 elif cell_type == "d" and raw is not None:
                     # ISO date cell: store the Excel serial and
@@ -4051,6 +4178,10 @@ _STRUCTURAL_ARGS = {
     "OFFSET": {1, 2, 3, 4}, "RANK": {2}, "RANK.EQ": {2},
     "PERCENTRANK": {2}, "TRIMMEAN": {1}, "COLUMN": set(),
     "ROW": set(), "TAKE": {1, 2}, "DROP": {1, 2},
+    "POWER": {1}, "EDATE": {1}, "EOMONTH": {1},
+    "QUARTILE": {1}, "QUARTILE.INC": {1}, "QUARTILE.EXC": {1},
+    "WEEKNUM": {1}, "REPLACE": {1, 2}, "SUBSTITUTE": {3},
+    "BASE": {1, 2}, "LOG": {1},
 }
 _FUNC_CALL = re.compile(r"\b([A-Z][A-Z0-9.]*)\s*\(", re.IGNORECASE)
 _SHEET_QUALIFIER = re.compile(r"(?:'(?:[^']|'')+'|[^\s!]+)!")
@@ -4807,18 +4938,28 @@ class _Evaluator:
 
     def number(self, value):
         value = self.scalar(value)
+        if value is None:
+            return 0.0  # blank cell coerces to 0 in arithmetic
         if isinstance(value, bool):
             return 1.0 if value else 0.0
         if isinstance(value, (int, float)):
             return float(value)
         if isinstance(value, str):
-            parsed = parse_number(value, self.sheet.decimal_comma)
+            # Formula coercion is strict Excel, not the lenient
+            # CSV money parser: "一千"/"$5K"/"1,200*"/"1200CR"
+            # are #VALUE! in arithmetic even though a labelled
+            # CSV total reads them as amounts.
+            parsed = _formula_number(
+                value, self.sheet.decimal_comma)
             if parsed is not None:
                 return parsed
+            text = value.strip()
+            if not text:
+                raise _KnownError("empty text in arithmetic")
             # SUM("2024-01-01") coerces the date string to its
             # Excel serial; swallowing it hides a stale cache.
             date_match = re.fullmatch(
-                r"(\d{4})-(\d{1,2})-(\d{1,2})", value.strip())
+                r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})", text)
             if date_match:
                 import datetime
                 try:
@@ -4829,16 +4970,41 @@ class _Evaluator:
                 epoch = datetime.date(1904, 1, 1) \
                     if self.sheet.date1904 \
                     else datetime.date(1899, 12, 30)
-                return float((when - epoch).days)
-            if value.strip().upper() in ("TRUE", "FALSE"):
+                days = (when - epoch).days
+                if not self.sheet.date1904 and when < \
+                        datetime.date(1900, 3, 1):
+                    days -= 1
+                return float(days)
+            time_match = re.fullmatch(
+                r"(\d{1,2}):([0-5]\d)(?::([0-5]\d))?"
+                r"\s*([AaPp][Mm])?", text)
+            if time_match:
+                hour = int(time_match.group(1))
+                if time_match.group(4):
+                    hour = hour % 12 + (
+                        12 if time_match.group(4).lower() == "pm"
+                        else 0)
+                return (hour * 3600
+                        + int(time_match.group(2)) * 60
+                        + int(time_match.group(3) or 0)) / 86400.0
+            if text.upper() in ("TRUE", "FALSE"):
                 # "TRUE"+1 is #VALUE! in Excel (only the
                 # boolean TRUE coerces to 1).
                 raise _KnownError("text TRUE/FALSE in arithmetic")
-            raise _Unknown("text in arithmetic")
+            if re.search(
+                    r"(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|"
+                    r"sep|sept|oct|nov|dec)[a-z]*\b", text) or \
+                    re.fullmatch(r"[\d./-]+", text):
+                # Locale date spellings Excel may coerce; do
+                # not guess the locale, disclose unresolved.
+                raise _Unknown("locale date text in arithmetic")
+            raise _KnownError("text in arithmetic")
         raise _Unknown("not a number")
 
     def boolean(self, value):
         value = self.scalar(value)
+        if value is None:
+            return False  # blank is FALSE in a logical context
         if isinstance(value, bool):
             return value
         if isinstance(value, (int, float)):
@@ -5123,16 +5289,15 @@ class _Evaluator:
             return _compare(op, left, right)
         left = self.number(self.eval(left_node))
         right = self.number(self.eval(right_node))
-        if op == "+":
-            return left + right
-        if op == "-":
-            return left - right
-        if op == "*":
-            return left * right
-        if op == "/":
-            if right == 0:
+        if op in ("+", "-", "*", "/"):
+            if op == "/" and right == 0:
                 raise _KnownError("division by zero")
-            return left / right
+            result = {"+" : left + right, "-": left - right,
+                      "*": left * right,
+                      "/": left / right if op == "/" else 0}[op]
+            if not math.isfinite(result):
+                raise _KnownError("arithmetic overflow")
+            return result
         if op == "^":
             if left == 0 and right <= 0:
                 raise _KnownError("power error")  # 0^0 is #NUM!
@@ -5148,7 +5313,7 @@ class _Evaluator:
     # -- functions -----------------------------------------------------
     def aggregate_numbers(self, args, skip_hidden=False,
                           skip_subtotal=False,
-                          ignore_errors=False):
+                          ignore_errors=False, count_mode=False):
         numbers = []
         for arg in args:
             value = self.eval(arg)
@@ -5158,6 +5323,27 @@ class _Evaluator:
                     skip_subtotal=skip_subtotal,
                     ignore_errors=ignore_errors))
             elif value is not None:
+                if count_mode and isinstance(value, str):
+                    # COUNT("a")/COUNT("") ignore direct text;
+                    # COUNT("5",TRUE) counts both. SUM("a")
+                    # stays #VALUE! via number().
+                    parsed = _formula_number(
+                        value, self.sheet.decimal_comma)
+                    if parsed is not None:
+                        numbers.append(parsed)
+                    elif re.fullmatch(
+                            r"\d{4}[-/]\d{1,2}[-/]\d{1,2}"
+                            r"(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?"
+                            r"|\d{1,2}:\d{2}(?::\d{2})?"
+                            r"\s*(?:[AaPp][Mm])?",
+                            value.strip()):
+                        numbers.append(0.0)  # date/time counts
+                    elif value.strip().upper() in (
+                            "TRUE", "FALSE"):
+                        numbers.append(
+                            1.0 if value.strip().upper() == "TRUE"
+                            else 0.0)
+                    continue
                 numbers.append(self.number(value))
         return numbers
 
@@ -5435,7 +5621,8 @@ class _Evaluator:
                         count += 1
                 return float(count)
             numbers = self.aggregate_numbers(
-                args, ignore_errors=(fn == "COUNT"))
+                args, ignore_errors=(fn == "COUNT"),
+                count_mode=(fn == "COUNT"))
             if fn == "PRODUCT":
                 if not numbers:
                     return 0.0
@@ -5577,7 +5764,16 @@ class _Evaluator:
                     chosen = row
                 elif key is not None:
                     break
-            if chosen is None or not 1 <= index <= len(chosen):
+            if index < 1:
+                # Excel: index < 1 is #VALUE!, index past the
+                # table is #REF! -- neither is #N/A, so IFNA
+                # must not swallow them.
+                raise _KnownError("lookup index below 1")
+            width = len(grid[0]) if grid else 0
+            if index > width:
+                raise _KnownError(
+                    "lookup index past table", kind="ref")
+            if chosen is None:
                 raise _KnownError("lookup not found", kind="na")
             return self.cell_scalar(chosen[index - 1])
         if fn == "INDEX":
@@ -5587,16 +5783,42 @@ class _Evaluator:
             if not isinstance(table, _Range):
                 raise _Unknown("INDEX range")
             grid = self.range_grid(table.bounds)
-            row_no = int(self.number(self.eval(args[1])))
-            col_no = int(self.number(self.eval(args[2]))) \
-                if len(args) == 3 else 1
-            if len(grid) == 1 and len(args) == 2:
-                row_no, col_no = 1, row_no
-            if row_no == 0 or col_no == 0:
-                raise _Unknown("INDEX 0 whole row/column")
-            if not (1 <= row_no <= len(grid)
-                    and 1 <= col_no <= len(grid[0])):
+            r_lo, r_hi, c_lo, c_hi = table.bounds
+            def _index_arg(arg):
+                if arg[0] == "empty":
+                    return 0
+                return int(self.number(self.eval(arg)))
+            row_no = _index_arg(args[1])
+            if len(args) == 2:
+                if len(grid) == 1 or len(grid[0]) == 1:
+                    # 1-D range: the single index walks it.
+                    pos = row_no
+                    if pos == 0:
+                        return _Range(table.bounds)
+                    if not 1 <= pos <= max(len(grid),
+                                           len(grid[0])):
+                        raise _KnownError("INDEX out of range")
+                    cell = grid[0][pos - 1] \
+                        if len(grid) == 1 else grid[pos - 1][0]
+                    return self.cell_scalar(cell)
+                # 2-D range with column_num omitted returns
+                # the whole row, not its first cell:
+                # SUM(INDEX(A1:B2,2)) sums the row.
+                col_no = 0
+            else:
+                col_no = _index_arg(args[2])
+            if row_no < 0 or col_no < 0 or \
+                    row_no > len(grid) or col_no > len(grid[0]):
                 raise _KnownError("INDEX out of range")
+            if row_no == 0 and col_no == 0:
+                return _Range(table.bounds)
+            if row_no == 0:
+                return _Range((r_lo, r_hi,
+                               c_lo + col_no - 1,
+                               c_lo + col_no - 1))
+            if col_no == 0:
+                return _Range((r_lo + row_no - 1,
+                               r_lo + row_no - 1, c_lo, c_hi))
             return self.cell_scalar(grid[row_no - 1][col_no - 1])
         if fn == "MATCH":
             if len(args) not in (2, 3):
@@ -5660,17 +5882,17 @@ class _Evaluator:
                                         r"\s*\(", c.formula,
                                         re.IGNORECASE):
                                 continue
-                            if c.value is not None and \
-                                    c.value != "":
+                            if c.value is not None or c.formula:
                                 count += 1
-                    elif value is not None and value != "":
+                    elif value is not None:
                         count += 1
                 return float(count)
             numbers = self.aggregate_numbers(
                 args[2:],
                 skip_hidden=option in (1, 3, 5, 7),
                 skip_subtotal=option <= 3,
-                ignore_errors=option in (2, 3, 6, 7))
+                ignore_errors=option in (2, 3, 6, 7),
+                count_mode=(names[code] == "COUNT"))
             if names[code] == "PRODUCT":
                 result = 1.0
                 for n in numbers:
@@ -5707,16 +5929,16 @@ class _Evaluator:
                                     r"(?:_xlfn\.)?SUBTOTAL\s*\(",
                                     c.formula, re.IGNORECASE):
                                 continue
-                            if c.value is not None and \
-                                    c.value != "":
+                            if c.value is not None or c.formula:
                                 count += 1
-                    elif value is not None and value != "":
+                    elif value is not None:
                         count += 1
                 return float(count)
             numbers = self.aggregate_numbers(
                 args[1:], skip_hidden=code > 100,
                 skip_subtotal=True,
-                ignore_errors=base in (2, 3))
+                ignore_errors=base in (2, 3),
+                count_mode=(names[base] == "COUNT"))
             if names[base] == "PRODUCT":
                 result = 1.0
                 for n in numbers:
@@ -5733,6 +5955,16 @@ class _Evaluator:
                 if isinstance(value, _Range):
                     # Excel ignores text and empty cells in a
                     # reference; only logicals/numbers count.
+                    # Error cells still propagate (#DIV/0! in
+                    # AND/OR is an error, IFERROR catches it).
+                    for cell in self.range_cells(value.bounds):
+                        if cell.is_error:
+                            raise _KnownError(
+                                "error value in AND/OR range",
+                                kind="na" if isinstance(
+                                    cell.value, str)
+                                and cell.value.strip().upper()
+                                == "#N/A" else "error")
                     values.extend(
                         self.boolean(self.cell_scalar(cell))
                         for cell in self.range_cells(value.bounds)
@@ -5898,10 +6130,12 @@ class _Evaluator:
                 return (hour * 3600 + int(_time.group(2)) * 60
                         + int(_time.group(3) or 0)) / 86400.0
             _date = re.fullmatch(
-                r"(\d{4})-(\d{1,2})-(\d{1,2})", text)
+                r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})"
+                r"(?:\s+(\d{1,2}):([0-5]\d)"
+                r"(?::([0-5]\d))?)?", text)
             if _date:
                 import datetime
-                parts = tuple(int(g) for g in _date.groups())
+                parts = tuple(int(g) for g in _date.groups()[:3])
                 if not self.sheet.date1904 and \
                         parts == (1900, 2, 29):
                     return 60.0  # fictitious leap day
@@ -5916,13 +6150,13 @@ class _Evaluator:
                 if not self.sheet.date1904 and when < \
                         datetime.date(1900, 3, 1):
                     days -= 1
+                if _date.group(4):
+                    days += (int(_date.group(4)) * 3600
+                             + int(_date.group(5)) * 60
+                             + int(_date.group(6) or 0)) / 86400.0
                 return float(days)
-            if not re.fullmatch(
-                    r"[+-]?[$€£¥]?\s*\d[\d,]*(?:\.\d+)?%?"
-                    r"|[+-]?\(\s*[$€£¥]?\s*\d[\d,]*"
-                    r"(?:\.\d+)?%?\s*\)", text):
-                raise _KnownError("VALUE of non-number")
-            parsed = parse_number(text, self.sheet.decimal_comma)
+            parsed = _formula_number(
+                text, self.sheet.decimal_comma)
             if parsed is None:
                 raise _KnownError("VALUE of non-number")
             return parsed
@@ -5956,12 +6190,19 @@ class _Evaluator:
             if not self.sheet.date1904 and \
                     first < datetime.date(1900, 3, 1):
                 serial -= 1
-            if serial < 0:
+            max_serial = 2957003 if self.sheet.date1904 \
+                else 2958465
+            if serial < 0 or serial > max_serial:
                 raise _KnownError("DATE out of range")
             return float(serial)
         if fn == "TIME":
             hour, minute, second = (self.number(self.eval(a))
                                     for a in args[:3])
+            if max(hour, minute, second) > 32767:
+                # Excel caps each TIME argument at 32767
+                # (#NUM! above), even when the wrapped
+                # total would look like a valid time.
+                raise _KnownError("TIME argument over 32767")
             total = hour * 3600 + minute * 60 + second
             if total < 0:
                 raise _KnownError("TIME out of range")
@@ -5975,13 +6216,25 @@ class _Evaluator:
                 else datetime.date(1899, 12, 30)
             fictitious = not self.sheet.date1904
 
+            max_serial = 2957003 if self.sheet.date1904 \
+                else 2958465
+
             def serial_of(value):
-                return int(self.number(value))
+                serial = int(self.number(value))
+                if serial < 0 or serial > max_serial:
+                    # Negative/over-max serials are #NUM!,
+                    # never a pre-epoch calendar date.
+                    raise _KnownError("date serial out of range")
+                return serial
 
             def ymd(serial):
                 # Excel serial 60 is the fictitious
                 # 1900-02-29; keep it as a (y, m, d) tuple
-                # so month arithmetic sees day 29.
+                # so month arithmetic sees day 29. Serial 0
+                # in the 1900 system is 1900-01-00, so
+                # YEAR(0)=1900, MONTH(0)=1, DAY(0)=0.
+                if fictitious and serial == 0:
+                    return (1900, 1, 0)
                 if fictitious and serial == 60:
                     return (1900, 2, 29)
                 when = epoch + datetime.timedelta(days=serial)
@@ -5993,11 +6246,16 @@ class _Evaluator:
                 if fictitious and (year, month, day) == \
                         (1900, 2, 29):
                     return 60.0
-                when = datetime.date(year, month, day)
-                days = (when - epoch).days
-                if fictitious and when < datetime.date(
+                try:
+                    first = datetime.date(year, month, 1)
+                except ValueError:
+                    raise _KnownError("date out of range")
+                days = (first - epoch).days + (day - 1)
+                if fictitious and first < datetime.date(
                         1900, 3, 1):
                     days -= 1
+                if days < 0 or days > max_serial:
+                    raise _KnownError("date out of range")
                 return float(days)
 
             def month_last(year, month):
@@ -6126,7 +6384,10 @@ class _Evaluator:
                 return float(end_serial - anchor)
             raise _Unknown("DATEDIF unit")
         if fn == "CHAR":
-            return chr(int(self.number(self.eval(args[0]))))
+            code = int(self.number(self.eval(args[0])))
+            if not 1 <= code <= 255:
+                raise _KnownError("CHAR out of range")
+            return chr(code)
         if fn == "CODE":
             text = str(self.scalar(self.eval(args[0])))
             if not text:
@@ -6153,12 +6414,39 @@ class _Evaluator:
             return numbers[0] % numbers[1]
         places = int(numbers[1]) if len(numbers) > 1 else 0
         from decimal import Decimal, ROUND_HALF_UP, \
-            ROUND_UP, ROUND_DOWN
-        scaled = Decimal(repr(numbers[0])).scaleb(places)
-        mode = {"ROUND": ROUND_HALF_UP,
-                "ROUNDUP": ROUND_UP}.get(fn, ROUND_DOWN)
-        rounded = scaled.quantize(Decimal(1), rounding=mode)
-        return float(rounded.scaleb(-places))
+            ROUND_UP, ROUND_DOWN, localcontext
+        if places > 60:
+            # Beyond float precision the value is unchanged;
+            # Decimal's default 28-digit context would raise
+            # InvalidOperation and crash the whole check.
+            return float(numbers[0])
+        if places < -60:
+            quantum = 10.0 ** (-places) if places > -320 \
+                else float("inf")
+            if numbers[0] == 0:
+                return 0.0
+            if fn == "ROUNDUP":
+                result = quantum if numbers[0] > 0 else -quantum
+            elif fn == "ROUND" and abs(numbers[0]) >= quantum / 2:
+                result = quantum if numbers[0] > 0 else -quantum
+            elif abs(numbers[0]) >= quantum:
+                result = float(numbers[0])
+            else:
+                result = 0.0
+            if not math.isfinite(result):
+                raise _KnownError("ROUND out of range")
+            return result
+        if places >= 0 and abs(numbers[0]) >= 10 ** 15:
+            return float(numbers[0])
+        with localcontext() as ctx:
+            ctx.prec = abs(places) + 60 + max(
+                0, int(math.log10(abs(numbers[0]))) + 1
+                if numbers[0] else 0)
+            scaled = Decimal(repr(numbers[0])).scaleb(places)
+            mode = {"ROUND": ROUND_HALF_UP,
+                    "ROUNDUP": ROUND_UP}.get(fn, ROUND_DOWN)
+            rounded = scaled.quantize(Decimal(1), rounding=mode)
+            return float(rounded.scaleb(-places))
 
 
 def _compare(op, left, right) -> bool:
@@ -6576,9 +6864,16 @@ def _fmt_restore(text, literals):
 
 
 def _general_text(number):
-    if float(number).is_integer() and abs(number) < 10 ** 11:
+    # Excel General text conversion (& concatenation) keeps
+    # 15 significant digits: "Rate:"&1/3 is
+    # Rate:0.333333333333333, not the 10-digit display form.
+    if float(number).is_integer() and abs(number) < 10 ** 15:
         return str(int(number))
-    return f"{number:.10g}"
+    text = f"{number:.15g}"
+    if "e" in text:
+        mantissa, exponent = text.split("e")
+        text = f"{mantissa}E{int(exponent):+03d}"
+    return text
 
 
 def _text_format(value, fmt, date1904=False):
@@ -6823,7 +7118,7 @@ def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None):
     except _KnownError:
         return None, True
     except (_Unknown, RecursionError, ValueError, OverflowError,
-            ZeroDivisionError, IndexError):
+            ZeroDivisionError, IndexError, ArithmeticError):
         return None, False
 
 
@@ -7083,8 +7378,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 header_text.setdefault(
                     c.col, normalize_label(c.value).casefold())
     id_cols = {col for col, text in header_text.items()
-               if re.search(r"\bid\b|code|phone|postal|zip|編號|電話|郵遞",
-                            text)}
+               if re.search(
+                   r"\bid\b|\bsku\b|code|phone|postal|zip|"
+                   r"serial|barcode|isbn|account|employee|"
+                   r"編號|電話|郵遞|學號|学号|工號|工号|員編|"
+                   r"帳號|账号|會員|会员|證號|证号|身分證|身份證",
+                   text)}
     hidden_numeric = [c for c in ordered
                       if (c.row in sheet.hidden_rows
                           or c.col in sheet.hidden_cols)
@@ -7187,10 +7486,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 # warning on them is noise; only a leading zero
                 # (an ID/phone/postal code Excel will mangle) is
                 # worth flagging, and not under an ID-like header.
-                if not sheet.all_text \
+                if cell.col not in id_cols and (
+                        not sheet.all_text
                         or (re.match(r"^-?0\d", v)
-                            and not formatted_money
-                            and cell.col not in id_cols):
+                            and not formatted_money)):
                     add("warning", "number-as-text", cell.ref,
                         f"'{v}' looks like a number but may be stored as "
                         "text; SUM over it can silently skip it")
@@ -8084,7 +8383,11 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 aggregate or _b[0] != _b[1]
                                 or _b[2] != _b[3], sumlike,
                                 crit_sig))
-                _collect(_ast, 1)
+                try:
+                    _collect(_ast, 1)
+                except RecursionError:
+                    _terms = []  # flat 1000-term formula: disclose
+                    # via unresolved re-evaluation, never crash
             if _ast is None:
                 for (_b, _st, _en, _arg) in _sum_bounds:
                     _pre = scrubbed[:_st].rstrip()
@@ -9561,6 +9864,30 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         re.search(r"\brate\b|率", row_label)
                         or ("%" in row_label
                             and abs(value) <= 100))
+                    _label_pct = re.search(
+                        r"(\d+(?:\.\d+)?)\s*%", row_label)
+                    if rate_labelled and "%" in row_label \
+                            and not _label_pct and not re.search(
+                                r"\brate\b|率", row_label) \
+                            and abs(value) > 1:
+                        # "Tax%,15" in an amount column is the
+                        # computed amount; a rate would be
+                        # written 15% / 0.15 / under Tax rate.
+                        rate_labelled = False
+                    if rate_labelled and _label_pct and signed:
+                        # "Tax 5%,15" under Subtotal 300: 15 is
+                        # the computed amount (5% of 300), not
+                        # a 15% rate. A bare rate value equals
+                        # the labelled percent (5) or fraction.
+                        _pct = float(_label_pct.group(1))
+                        _base = sum(signed)
+                        if _base and _tol(
+                                abs(value),
+                                abs(_base) * _pct / 100.0, 2) \
+                                and not _tol(abs(value), _pct, 1) \
+                                and not _tol(
+                                    abs(value), _pct / 100.0, 1):
+                            rate_labelled = False
                     is_pct = (isinstance(other.value, str)
                               and bool(re.search(r"%[)）]?$", other.value.strip()))) \
                         or other.is_percent_format \
@@ -9583,7 +9910,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     if re.search(r"gross profit|毛利",
                                  total_label_text) and \
                             re.search(
-                                r"cogs|cost of (?:goods|sales|revenue)|^cost$|銷貨成本|營業成本",
+                                r"cogs|cost of (?:goods|sales|revenue)|^cost$|銷貨成本|營業成本|^成本$",
                                 row_label):
                         subtractive_row = True
                     if _expense_deducts(total_label_text,
@@ -10894,6 +11221,19 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         else left[0]
                     _single_expected = -_signed_single \
                         if _signed_single < 0 else _signed_single
+                if re.search(
+                        r"subtotal|cumulative|running|ytd|"
+                        r"小計|小计|累計|累计",
+                        header_text.get(c, ""), re.I):
+                    _prev_series = [
+                        o.number for o in by_col.get(c, ())
+                        if header_row < o.row < cell.row
+                        and o.row not in header_rows
+                        and o.number is not None]
+                    if _prev_series and _tol(
+                            cell_value,
+                            _prev_series[-1] + left[0], 2):
+                        continue  # running subtotal series
                 if not _tol(cell_value, _single_expected, 1):
                     findings.append(Finding(
                         "error", "total-mismatch", sheet.name,
@@ -10935,7 +11275,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     return False  # back into stock
                 if re.search(r"gross profit|毛利", total_header) \
                         and re.search(
-                            r"cogs|cost of (?:goods|sales|revenue)|^cost$|銷貨成本|營業成本",
+                            r"cogs|cost of (?:goods|sales|revenue)|^cost$|銷貨成本|營業成本|^成本$",
                             header):
                     return True
                 if _expense_deducts(total_header, header):
@@ -11344,6 +11684,24 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     states = nxt[:64]
                 return [cur for cur, _ in states
                         if cur is not None]
+            if re.search(
+                    r"subtotal|cumulative|running|ytd|小計|小计|"
+                    r"累計|累计", total_header, re.I):
+                # Series column (Month,Amount,Subtotal): this
+                # row is the previous row's subtotal plus
+                # this row's amount, as Running/YTD already
+                # check clean.
+                _prev_series = [
+                    o.number for o in by_col.get(c, ())
+                    if header_row < o.row < cell.row
+                    and o.row not in header_rows
+                    and o.number is not None]
+                if _prev_series and left:
+                    candidates.append(
+                        _prev_series[-1] + sum(left)
+                        - 2 * sum(abs(v) for v in subtractive)
+                        if subtractive else
+                        _prev_series[-1] + sum(left))
             if _prev_subtotal_value is not None and re.search(
                     r"sub|小計|小计|소계", total_header, re.I):
                 # Cumulative subtotal column: previous subtotal
@@ -11458,11 +11816,21 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         r"(?:\s*（(?:不重複|去重|中位數|累計)）)?"
         r"\s*[:：]?\s*$", re.IGNORECASE)
 
-    def _kpi_kind(text):
+    def _kpi_kind(text, header=False):
         if not isinstance(text, str):
             return None
         t = normalize_label(text)
         if not _kpi_label.match(t):
+            return None
+        if header and not re.search(
+                r"total|average|overall|median|cumulative|"
+                r"peak|maximum|unique|distinct|subtotal|"
+                r"總計|合計|小計|中位數|累計|峰值|最高|平均|"
+                r"不重複|去重", t, re.IGNORECASE):
+            # A bare KPI column name (Conversion Rate, CPC,
+            # NPS, 轉換率) is a per-row metric, not a total
+            # of the numbers to its left. Only a qualified
+            # header (Total NPS, Average CTR) is a KPI total.
             return None
         return _metric_kind(t)
 
@@ -11506,18 +11874,54 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         if len(texts) < 2:
             continue
         for cell in texts:
-            kind = _kpi_kind(cell.value)
+            kind = _kpi_kind(cell.value, header=True)
             if not kind:
                 continue
-            for value_cell in by_col.get(cell.col, ()):
-                if value_cell.row <= row \
-                        or value_cell.number is None:
-                    continue
-                parts = [
-                    o.number for o in by_row.get(
-                        value_cell.row, ())
+            value_cells = [
+                o for o in by_col.get(cell.col, ())
+                if o.row > row and o.number is not None]
+            for value_cell in value_cells:
+                left = [
+                    o for o in by_row.get(value_cell.row, ())
                     if o.col < cell.col
                     and o.number is not None]
+                # Series column (Month,Amount,Cumulative
+                # Total / Median / Peak / Unique): each row
+                # is the running metric over the single
+                # amount column above it, not a row total
+                # of this row's amount alone.
+                if kind in ("cumulative", "median", "peak",
+                            "unique") and len(value_cells) >= 2 \
+                        and len(left) == 1:
+                    left_header = next(
+                        (o.value for o in texts
+                         if o.col == left[0].col), "")
+                    if _metric_kind(left_header) != "cumulative":
+                        running = [
+                            o.number for o in by_col.get(
+                                left[0].col, ())
+                            if row < o.row <= value_cell.row
+                            and o.row not in total_rows
+                            and o.row not in header_rows
+                            and o.number is not None]
+                        if kind == "cumulative":
+                            if running and not _tol(
+                                    value_cell.number,
+                                    sum(running), len(running)):
+                                findings.append(Finding(
+                                    "error", "total-mismatch",
+                                    sheet.name, value_cell.ref,
+                                    f"labelled cumulative total "
+                                    f"is {_fmt(value_cell.number)} "
+                                    f"but the running sum of the "
+                                    f"{len(running)} numbers above "
+                                    f"it is {_fmt(sum(running))}"))
+                            continue
+                        _kpi_check(kind, value_cell.number,
+                                   running, value_cell.ref,
+                                   "above it in the series")
+                        continue
+                parts = [o.number for o in left]
                 _kpi_check(kind, value_cell.number, parts,
                            value_cell.ref, "to its left")
     return findings

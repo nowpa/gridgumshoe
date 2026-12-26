@@ -24,7 +24,7 @@ Conduct reports are **not** security vulnerabilities, so please do
 not send them through the private vulnerability reporting channel
 in [SECURITY.md](SECURITY.md) — they can be lost there.
 
-This project has no private conduct-report inbox yet, and it will
+This project has no private conduct-report inbox, and it will
 not pretend otherwise. To report a problem, open an issue titled
 `Code of conduct report` with only the minimum needed to identify
 the thread (a link is enough; do not paste sensitive details or

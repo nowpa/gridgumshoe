@@ -147,12 +147,12 @@ the shape of each tool is what matters.
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
 | Stars (2026-12-26) | new | 15 | 0 |
-| Install | `git clone`, one file, zero dependencies | `pip install spreadsheet-auditor` | `pip install formulint` |
+| Install | `git clone --branch v0.1.0`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
-| Agent surface | Bundled skill in `skills/grid-gumshoe/` | Agent Skill for Claude/Codex plus CLI | CLI, Python API, and MCP server |
-| Extras | Big5/UTF-16 CSV, decimal commas, money formats | SARIF 2.1.0, HTML report, annotated workbook, seeded-defect benchmark (self-reported by that project: 2,729 workbooks, 278/314 assessable findings useful (88.5%), 77% recall on injected faults; not independently reproduced here), release archives with SHA-256 | Rule selection, JSON/Markdown findings, MCP server (SARIF on roadmap) |
+| Agent surface | Bundled skill in `skills/grid-gumshoe/`, GitHub Action (`action.yml`), pre-commit hook | Agent Skill for Claude/Codex, claude.ai and Claude API skill upload, Cursor skill, plus CLI | CLI, Python API, and MCP server |
+| Extras | Big5/UTF-16 CSV, decimal commas, money formats | SARIF 2.1.0, HTML report, annotated workbook, config file and fingerprint suppressions, seeded-defect benchmark (self-reported by that project: 2,729 workbooks, 278/314 assessable findings useful (88.5%), 77% recall on injected faults; not independently reproduced here), release archives with SHA-256 | Rule selection, JSON/Markdown findings, MCP server (SARIF on roadmap) |
 
 Pick spreadsheet-auditor for a deep financial-model audit,
 formulint for formula-pattern linting inside Excel workbooks, and
@@ -162,8 +162,9 @@ decoding and decimal-comma handling.
 
 ## Use it as a GitHub Action or pre-commit hook
 
-`action.yml` is a composite action (Marketplace listing is
-prepared but only published with the public release). CI
+`action.yml` is a composite action. It is not listed on
+the GitHub Marketplace in v0.1.0; reference it by repo
+and tag as below. CI
 self-tests it on Linux, Windows and macOS, including the
 `exit-code` output on a failing step, and runs the
 pre-commit entry directly (executable bit, `files` regex
@@ -396,7 +397,8 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 200 tests
+python3 -m unittest discover -s tests   # 206 tests (repo only;
+# tests/ is excluded from the release zip)
 ```
 
 ## Documentation index
@@ -422,6 +424,10 @@ python3 -m unittest discover -s tests   # 200 tests
   156 release rules apply here (repo-only, not in the zip)
 - docs/promotion-baseline.md — competitor baseline and
   north-star metric (repo-only, not in the zip)
+- docs/rule-ledger.md — per-rule applicability ledger
+  (repo-only, not in the zip)
+- docs/social-preview.md — social preview image and alt
+  text (repo-only, not in the zip)
 - `skills/grid-gumshoe/SKILL.md` — agent skill wrapper
 
 ## AI-assistance disclosure

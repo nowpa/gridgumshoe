@@ -1,12 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.1.0 — 2026-12-26
 
-First public release, v0.1.0. (Freeze step: replace this
-paragraph and the heading with the assigned release date;
-the release workflow refuses a tag while any "Unreleased"
-section remains or stray text sits above the version section,
-so this draft wording cannot reach the release notes.)
+First public release.
 
 ### Install
 
@@ -14,7 +10,7 @@ Requires Python 3.9+. There is nothing to install and the tool is
 not on PyPI:
 
 ```bash
-git clone https://github.com/nowpa/gridgumshoe.git
+git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 python3 gridgumshoe.py examples/messy.csv   # exits 1: 3 errors, 1 warning
 python3 gridgumshoe.py examples/clean.csv   # exits 0
@@ -30,6 +26,25 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 ```
 
 ### Added
+
+- Freeze probe rounds (A/B, 2026-12-26): IFNA no longer
+  swallows a VLOOKUP/HLOOKUP index past the table (#REF!),
+  SUBTOTAL/AGGREGATE COUNTA counts a formula returning "",
+  formula text coercion is strict Excel ("一千"/"$5K"/
+  "1,200*"/"1200CR" are #VALUE!, not CSV money amounts),
+  INDEX with an omitted column on a 2-D range returns the
+  whole row, date serial 0 is 1900-01-00 and negative
+  serials are #NUM!, TIME arguments over 32767 are #NUM!,
+  ROUND with large places and flat 1000-term formulas no
+  longer crash, COUNT ignores direct text, AND/OR ranges
+  propagate error cells, KPI series columns (Cumulative/
+  Median/Peak/Unique/Subtotal) and bare KPI headers
+  (Conversion Rate, Margin, Change %, Unit Price and
+  camelCase/Chinese variants) verify as bounded/running
+  metrics instead of row sums, a tax row whose label
+  carries the rate ("Tax 5%,15") is the computed amount,
+  and `&` concatenation keeps Excel's 15-significant-digit
+  General text.
 
 - Sixth probe round (A/B): 淨流出/淨流入/淨減少 and
   `Net outflow`/`Net decrease in cash` are positive

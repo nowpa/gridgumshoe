@@ -5,10 +5,10 @@ can be measured against a fixed starting point. Only verified
 numbers are recorded; anything unverified is left out rather
 than estimated.
 
-## Baseline (2026-12-26, repo still private)
+## Baseline (2026-12-26, at first publication)
 
 - GridGumshoe: 0 stars, 0 forks, 0 watchers, 0 views,
-  0 clones (private staging; no public release yet).
+  0 clones (recorded immediately before first publication).
 - Competitors (verified via the GitHub API on 2026-12-26):
   - petehottelet/spreadsheet-auditor: 15 stars, 2 forks,
     pushed 2026-12-16. SARIF/HTML/annotated outputs and a
@@ -21,7 +21,9 @@ than estimated.
 
 ## North-star metric
 
-Weekly unique cloners who run the checker in CI or as an
+Unique cloners measured at the points below (publish day,
++7 days, +30 days; GitHub traffic only retains 14 days,
+so weekly snapshots are taken while they exist) who run who run the checker in CI or as an
 agent skill — proxied, until better instrumentation exists
 without telemetry (the tool itself collects none), by
 GitHub traffic (clones/views), stars, and genuine issues

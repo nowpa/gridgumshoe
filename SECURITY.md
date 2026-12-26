@@ -3,9 +3,6 @@
 ## Reporting a vulnerability
 
 Please report security issues privately through GitHub's
-(private vulnerability reporting is enabled when the repo
- goes public; while it is private staging, that link may
- not resolve yet)
 [private vulnerability reporting](https://github.com/nowpa/gridgumshoe/security/advisories/new)
 for this repository — not as a public issue. Include the smallest
 file or input that reproduces the problem (synthetic data only,
@@ -16,11 +13,12 @@ expected instead. Fixes ship as a patch release with a changelog entry.
 
 | Version | Supported |
 |---|---|
-| Latest release (0.1.x, once published) | Yes |
+| Latest release (0.1.x) | Yes |
 | Anything older / pre-release snapshots | No — please upgrade first |
 
 GridGumshoe is a single zero-dependency Python file; upgrading is
-replacing that file. Reports are acknowledged within 48 hours; a fix ships as a
+replacing that file. Reports are acknowledged on a best-effort basis (target:
+48 hours; no SLA); a fix ships as a
 patch release as soon as it is verified. This is a
 one-person project, so acknowledgement is prompt but a fix
 is never rushed past its tests.

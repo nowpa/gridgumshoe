@@ -4419,3 +4419,222 @@ class AbcRound6_20261226(unittest.TestCase):
                 f"Item,Value\nA,10\nB,20\n{lab},15\n")
             self.assert_flags(
                 f"Item,Value\nA,10\nB,20\n{lab},999\n")
+
+
+class FreezeProbe20261226(unittest.TestCase):
+    """A/B freeze probes: IFNA index, COUNTA "", strict text
+    coercion, INDEX whole row, date serial domain, TIME cap,
+    ROUND crash, COUNT text, AND/OR errors, KPI series/bare
+    headers, tax amount labels, General & text, warnings."""
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def formula(self, formula, cached, rows="", t=None):
+        tc = f' t="{t}"' if t else ""
+        xml = ('<worksheet><sheetData>' + rows +
+               f'<row r="9"><c r="Z9"{tc}><f>{formula}</f>'
+               f'<v>{cached}</v></c></row>'
+               '</sheetData></worksheet>')
+        return self.book(xml)
+
+    def stale(self, formula, cached, rows="", t=None):
+        return "stale-or-wrong-total" in {
+            c for c, _ in codes(
+                self.formula(formula, cached, rows, t))}
+
+    def test_a_evaluator_probes(self):
+        rows = ('<row r="1"><c r="A1"><v>1</v></c>'
+                '<c r="B1"><v>2</v></c></row>'
+                '<row r="2"><c r="A2"><v>3</v></c>'
+                '<c r="B2"><v>4</v></c></row>')
+        # IFNA must not swallow index-out-of-table (#REF!).
+        self.assertTrue(self.stale(
+            "IFNA(VLOOKUP(1,A1:B1,3,FALSE),0)", 0, rows))
+        self.assertFalse(self.stale(
+            "IFNA(VLOOKUP(9,A1:B1,2,FALSE),0)", 0, rows))
+        self.assertFalse(self.stale(
+            "IFERROR(VLOOKUP(1,A1:B1,3,FALSE),0)", 0, rows))
+        # INDEX omitted column on 2-D range is the whole row.
+        self.assertTrue(self.stale(
+            "SUM(INDEX(A1:B2,2))", 3, rows))
+        self.assertFalse(self.stale(
+            "SUM(INDEX(A1:B2,2))", 7, rows))
+        self.assertFalse(self.stale(
+            "INDEX(A1:B2,2,1)", 3, rows))
+        # Date serial 0 / negative domain.
+        for formula, good, bad in [
+                ("DAY(0)", 0, 31), ("MONTH(0)", 1, 12),
+                ("YEAR(0)", 1900, 1899), ("DAY(60)", 29, 28)]:
+            self.assertFalse(self.stale(formula, good), formula)
+            self.assertTrue(self.stale(formula, bad), formula)
+        self.assertTrue(self.stale("YEAR(-1)", 1899))
+        # TIME argument cap.
+        self.assertTrue(self.stale("TIME(0,0,43200)", 0.5))
+        self.assertFalse(self.stale("TIME(12,0,0)", 0.5))
+        self.assertFalse(self.stale(
+            "TIME(0,0,32767)", 32767 / 86400))
+        # Strict formula text coercion, not CSV money parser.
+        for text, cached in [("一千", 1001), ("$5K", 5001),
+                             ("1,200*", 1201), ("1200CR", -1199)]:
+            self.assertTrue(self.stale(
+                f'"{text}"+1', cached), text)
+        self.assertFalse(self.stale('"$1,200"+1', 1201))
+        self.assertFalse(self.stale('"1e3"+1', 1001))
+        self.assertFalse(self.stale('VALUE("1e3")', 1000))
+        # ROUND large places must not crash.
+        for fn in ("ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC"):
+            self.assertFalse(self.stale(
+                f"{fn}(123.456,30)", 123.456), fn)
+        # COUNT direct text ignored, numeric/logical counted.
+        self.assertFalse(self.stale('COUNT("a")', 0))
+        self.assertFalse(self.stale('COUNT("")', 0))
+        self.assertTrue(self.stale('COUNT("a")', 1))
+        self.assertFalse(self.stale('COUNT("5",TRUE)', 2))
+        self.assertFalse(self.stale('SUBTOTAL(2,"a",5)', 1))
+        self.assertFalse(self.stale('AGGREGATE(2,4,"a",5)', 1))
+        # Blank arithmetic coerces to 0.
+        self.assertFalse(self.stale("C1+1", 1, rows))
+        # & General text keeps 15 significant digits.
+        self.assertFalse(self.stale(
+            '"Rate:"&amp;(1/3)', "Rate:0.333333333333333",
+            t="str"))
+        self.assertTrue(self.stale(
+            '"Rate:"&amp;(1/3)', "Rate:0.3333333333", t="str"))
+
+    def test_counta_empty_string_and_andor_errors(self):
+        for fn in ("SUBTOTAL(3,A1)", "AGGREGATE(3,4,A1)",
+                   "COUNTA(A1)"):
+            xml = ('<worksheet><sheetData>'
+                   '<row r="1"><c r="A1" t="str"><f>""</f></c>'
+                   '</row><row r="2"><c r="A2">'
+                   f'<f>{fn}</f><v>1</v></c></row>'
+                   '</sheetData></worksheet>')
+            self.assertEqual(self.book(xml), [], fn)
+            self.assertIn(
+                ("stale-or-wrong-total", "A2"),
+                codes(self.book(xml.replace(
+                    "<v>1</v>", "<v>0</v>"))), fn)
+        err = ('<row r="1"><c r="A1" t="e"><v>#DIV/0!</v></c>'
+               '<c r="B1" t="b"><v>1</v></c></row>')
+        self.assertFalse(self.stale(
+            "IFERROR(AND(A1:B1),9)", 9, err))
+        self.assertTrue(self.stale(
+            "IFERROR(AND(A1:B1),9)", 1, err))
+        na = err.replace("#DIV/0!", "#N/A")
+        self.assertFalse(self.stale(
+            "IFNA(OR(A1:B1),9)", 9, na))
+
+    def test_b_kpi_series_and_bare_headers(self):
+        for good, bad in [
+                ("Month,Amount,Cumulative Total\n"
+                 "Jan,100,100\nFeb,50,150\n",
+                 "Month,Amount,Cumulative Total\n"
+                 "Jan,100,100\nFeb,50,999\n"),
+                ("Month,Amount,Median\nJan,100,100\nFeb,50,75\n",
+                 "Month,Amount,Median\nJan,100,100\nFeb,50,999\n"),
+                ("Month,Amount,Peak\nJan,100,100\nFeb,50,100\n",
+                 "Month,Amount,Peak\nJan,100,100\nFeb,50,999\n"),
+                ("Month,Users,Unique Total\n"
+                 "Jan,100,100\nFeb,50,140\n",
+                 "Month,Users,Unique Total\n"
+                 "Jan,100,100\nFeb,50,999\n"),
+                ("Month,Amount,Subtotal\n"
+                 "Jan,100,100\nFeb,50,150\n",
+                 "Month,Amount,Subtotal\n"
+                 "Jan,100,100\nFeb,50,999\n"),
+                ("Channel,Clicks,Conversion Rate\n"
+                 "A,100,10%\nB,200,5%\nTotal,300,5.5%\n",
+                 "Channel,Clicks,Conversion Rate\n"
+                 "A,100,10%\nB,200,5%\nTotal,300,15%\n"),
+                ("Channel,Sales,Margin\n"
+                 "A,100,10%\nB,200,5%\nTotal,300,6.7%\n",
+                 "Channel,Sales,Margin\n"
+                 "A,100,10%\nB,200,5%\nTotal,300,15%\n"),
+                ("Item,Change %\nA,10%\nB,50%\nTotal,14%\n",
+                 "Item,Change %\nA,10%\nB,50%\nTotal,60%\n"),
+                ("Month,Change %\nJan,10%\nFeb,50%\nTotal,65%\n",
+                 "Month,Change %\nJan,10%\nFeb,50%\nTotal,60%\n"),
+                ("Item,Unit Price\nA,5\nB,15\nTotal,10\n",
+                 "Item,Unit Price\nA,5\nB,15\nTotal,20\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
+
+    def test_b_tax_amount_and_warnings(self):
+        for good, bad in [
+                ("Item,Amount\nSubtotal,300\nTax 5%,15\n"
+                 "Total,315\n",
+                 "Item,Amount\nSubtotal,300\nTax 5%,15\n"
+                 "Total,345\n"),
+                ("Item,Amount\nSubtotal,300\nVAT 5%,15\n"
+                 "Total,315\n",
+                 "Item,Amount\nSubtotal,300\nVAT 5%,15\n"
+                 "Total,345\n"),
+                ("Item,Amount\nSubtotal,300\nTax%,15\n"
+                 "Total,315\n",
+                 "Item,Amount\nSubtotal,300\nTax%,15\n"
+                 "Total,345\n"),
+                ("Item,Amount\nSubtotal,300\n"
+                 "Discount 10%,-30\nTotal,270\n",
+                 "Item,Amount\nSubtotal,300\n"
+                 "Discount 10%,-30\nTotal,210\n")]:
+            self.assert_clean(good)
+            self.assert_flags(bad)
+        self.assert_clean("sku,amount\n00123,10\n00456,20\n")
+        self.assert_clean("學號,amount\n00123,10\n")
+        self.assert_clean(
+            "Item,Amount\nA,100元\nB,NT$200\nTotal,300\n")
+        for formula in ("POWER(A1,2)", "EDATE(A1,3)",
+                        "QUARTILE(A1:A9,3)", "WEEKNUM(A1,2)",
+                        'REPLACE(A1,2,3,"x")',
+                        'SUBSTITUTE(A1,"a","b",2)',
+                        "BASE(A1,16,8)", "LOG(A1,2)"):
+            self.assertEqual(cs._magic_numbers(formula), [],
+                             formula)
+        self.assertEqual(cs._magic_numbers("A1*0.9"), ["0.9"])
+
+
+class FreezeProbe2_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def test_flat_formula_and_char_index(self):
+        f = self.run_csv(
+            "a\n=" + "+".join(["1"] * 1000) + "\n")
+        self.assertIsInstance(f, list)  # no RecursionError crash
+        rows = ('<row r="1"><c r="A1"><v>1</v></c></row>'
+                '<row r="2"><c r="A2"><v>2</v></c></row>')
+        for formula, cached, stale in [
+                ("CHAR(0)", 0, True), ("CHAR(256)", 0, True),
+                ("SUM(INDEX(A1:A2,0))", 3, False),
+                ("SUM(INDEX(A1:A2,0))", 1, True),
+                ('COUNT("2024-01-01","12:00")', 2, False),
+                ('VALUE("2024/1/1")', 45292, False),
+                ("ROUND(1E308,0)", 1e308, False),
+                ("1E308*10", 1e308, True)]:
+            xml = ('<worksheet><sheetData>' + rows +
+                   f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                   f'<v>{cached}</v></c></row>'
+                   '</sheetData></worksheet>')
+            got = "stale-or-wrong-total" in {
+                c for c, _ in codes(self.book(xml))}
+            self.assertEqual(got, stale, formula)
+
+    def test_kpi_variants_matrix(self):
+        for lab in ("KPI", "KPI Score", "Total KPI", "績效指標",
+                    "UnitPrice", "unit_price", "Unit-Price",
+                    "UnitCost", "ChangePct", "Pct Change",
+                    "變化%", "KPI%"):
+            self.assertEqual(self.run_csv(
+                f"Item,{lab}\nA,10\nB,20\nTotal,15\n"), [], lab)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(
+                    f"Item,{lab}\nA,10\nB,20\nTotal,30\n"))}, lab)

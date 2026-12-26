@@ -27,13 +27,13 @@ R107, R112-R118, R127, Q13, Q20).
 - R007 README demo verified: applies — README demo block + examples/messy.csv exit 1 / clean.csv exit 0, CI demo step in ci.yml.
 - R008 install path verified: applies — README Install (git clone, one file); fresh-clone gate in QUEUE.md.
 - R009 tests pass: applies — tests/test_gridgumshoe.py, CI matrix 9 jobs in .github/workflows/ci.yml; exact-commit run recorded in QUEUE.md dry-run ledger.
-- R010 CHANGELOG/tag/Release/SHA-256 agree: applies — CHANGELOG.md Unreleased→v0.1.0 freeze + release.yml zip/.sha256/attestation.
+- R010 CHANGELOG/tag/Release/SHA-256 agree: applies — CHANGELOG.md v0.1.0 — 2026-12-26 freeze + release.yml zip/.sha256/attestation.
 - R011 no empty Wiki: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
 - R012 no empty Projects: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
 - R013 no empty Discussions: applies — Discussions/Wiki/Projects/FUNDING off (verified via GitHub API 2026-12-26); revisit with users.
 - R014 no empty FUNDING: applies — no FUNDING file; QUEUE.md recorded decision.
 - R015 one release per day queue: applies — QUEUE.md publish-day checklist (coordinator-assigned date, one per day).
-- R016 private staging checklist: applies — QUEUE.md private-staging checklist sections.
+- R016 staging checklist: applies — QUEUE.md publish-day checklist (completed at freeze).
 - R017 exact-commit CI green: applies — exact-commit CI 9/9 gate in QUEUE.md; cancelled/queued does not count.
 - R018 cancelled CI not passing: applies — QUEUE.md exact-commit CI item (cancelled/queued does not count).
 - R019 Dependabot SLA: applies — QUEUE.md Dependabot item (PR #1/#2 disposed 2026-12-26) + .github/dependabot.yml.
@@ -74,7 +74,7 @@ R107, R112-R118, R127, Q13, Q20).
 
 - R052 publish queue ledger: applies — QUEUE.md publish-day checklist.
 - R053 security patch exception: applies — QUEUE.md publish-day checklist (security patch may break the one-per-day queue, recorded there) + SECURITY.md reporting path.
-- R054 private staging public checklist: applies — QUEUE.md publish-day checklist.
+- R054 public checklist: applies — QUEUE.md publish-day checklist.
 - R055 CI cancelled not pass: applies — QUEUE.md exact-commit CI item (cancelled does not count).
 - R056 Dependabot SLA detail: applies — .github/dependabot.yml + QUEUE.md Dependabot item.
 - R057 flaky test root cause: applies — paired regression tests in tests/test_gridgumshoe.py.
