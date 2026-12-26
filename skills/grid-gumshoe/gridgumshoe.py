@@ -110,8 +110,8 @@ TOTAL_LABEL = re.compile(
     # 流入/流出. Anchored, so 淨額說明 stays prose.
     r"|^(?:[一-鿿A-Za-z]{1,12})?淨額"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
-    r"|^(?:本期|本年度|本年)?現金(?:及約當現金)?淨"
-    r"(?:增加|減少)(?:（減少）|\(減少\))?"
+    r"|^(?:本期|本年度|本年)?現金(?:及約當現金)?"
+    r"(?:淨)?(?:增加|減少)(?:（減少）|\(減少\))?(?:數|数)?"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:現金)?(?:流出|流入|支出|收入)(?:合計|總計|總額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
@@ -270,17 +270,17 @@ TOTAL_LABEL = re.compile(
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|(?:shareholders?'?|stockholders?'?)\s+equity|liabilities\s+and\s+(?:(?:shareholders?'?|stockholders?'?)\s+)?equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
 
-    r"net\s+(?:sales|revenue|income|profit|gmv)|淨利|淨收入|"
+    r"net\s+(?:sales|revenue|income|profit|loss|gmv)|淨利|淨損|淨收入|本期淨損|稅後淨損|本期虧損|"
     r"free\s+cash\s+flow|net\s+new(?:\s+(?:users?|customers?|"
     r"subscribers?|arr|mrr))?|total\s+(?:mrr|arr)|"
     r"total\s+headcount|"
     r"gross(?:\s+(?:sales|revenue|pay|profit|income))?|total\s+deductions?|contract\s+total|revised\s+contract\s+amount|estimate\s+at\s+completion|eac|unbilled\s+amount|total\s+toward\s+degree|remaining\s+benefit|total\s+freight|chargeable\s+weight|due|net|surplus|net\s+surplus|change\s+in\s+net\s+assets|excess|deficit|"
-    r"operating\s+(?:income|profit)|pretax\s+(?:income|profit)|本期淨利|稅後淨利|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
+    r"operating\s+(?:income|profit|loss)|pretax\s+(?:income|profit|loss)|loss\s+from\s+operations|本期淨利|稅後淨利|營業虧損|稅前虧損|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
     r"ebitda|ebit|net\s+earnings|(?:profit|earnings)\s+before\s+tax|"
     r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益(?:總額|合計)?|"
     r"(?:total\s+)?comprehensive\s+(?:income|loss)|"
     r"稅後損益|息稅前利益|息稅折舊攤銷前利益|"
-    r"(?:income|earnings)\s+before\s+(?:income\s+)?tax(?:es)?|營業利益|營業淨利|稅前淨利|稅前利益)"
+    r"(?:income|earnings|loss)\s+before\s+(?:income\s+)?tax(?:es)?|營業利益|營業淨利|稅前淨利|稅前利益|稅前淨損)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:overall|combined|year[-\s]to[-\s]date)"
     r"(?:\s+(?:amount|sum|value|sales|revenue|income))?"
@@ -632,7 +632,7 @@ _NET_LABEL = re.compile(
 # not closing balances.
 _CLOSING_NOUN_ZH = (
     r"(?:餘額|余额|人數|人数|庫存量|庫存|库存|權益|权益|"
-    r"股東權益|股东权益|現金餘額|现金余额|現金|现金|存款|營收|营收|收入|"
+    r"股東權益|股东权益|現金及約當現金|現金餘額|现金余额|現金|现金|存款|營收|营收|收入|"
     r"固定資產|固定资产|累計折舊|累计折旧|備抵|备抵|"
     r"保留盈餘|股本|借款|負債|负债|點數|点数|積分|积分|"
     r"資產|资产|會員人數|會員|用戶數|用戶|客戶數|客戶|"
@@ -659,6 +659,8 @@ _CLOSING_LABEL = re.compile(
     r"retained\s+earnings\s*,?\s*(?:at\s+)?(?:end|ending)"
     r"(?:\s+of\s+(?:the\s+)?(?:period|year|month|quarter))?|"
     r"remaining\s+budget|剩餘預算|剩餘(?:金額)?|剩余(?:金额)?|"
+    r"cash(?:\s+and\s+cash\s+equivalents)?\s+at\s+(?:the\s+)?"
+    r"(?:end|close)(?:\s+of\s+(?:the\s+)?(?:period|year|month|quarter))?|"
     r"(?:new|statement)\s+balance)"
     r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
@@ -677,6 +679,8 @@ _OPENING_LABEL = re.compile(
     r"(?:beginning|start)"
     r"(?:\s+of\s+(?:the\s+)?(?:period|year|month|quarter))?|"
     r"brought\s+forward|balance\s+b/f|"
+    r"cash(?:\s+and\s+cash\s+equivalents)?\s+at\s+(?:the\s+)?"
+    r"(?:beginning|start)(?:\s+of\s+(?:the\s+)?(?:period|year|month|quarter))?|"
     r"(?:prior|previous)(?:\s+(?:year|period|month))?\s+"
     r"(?:balance|revenue|sales|income|profit|ebitda|ebit|"
     r"equity|inventory|headcount|users?|customers?|"
@@ -689,7 +693,7 @@ _OPENING_LABEL = re.compile(
     # Suffix is a figure noun, never prose: 去年餘額已結清
     # is a sentence about last year, not an anchor.
     r"(?:餘額|余额|人數|人数|庫存量|庫存|库存|權益|权益|"
-    r"現金餘額|现金余额|現金|现金|存款|營收|营收|營業收入|收入|銷售額|"
+    r"現金及約當現金|現金餘額|现金余额|現金|现金|存款|營收|营收|營業收入|收入|銷售額|"
     r"固定資產|固定资产|累計折舊|累计折旧|備抵|备抵|"
     r"保留盈餘|股本|借款|負債|负债|點數|点数|積分|积分|"
     r"資產|资产|會員|用戶|客户|客戶|訂閱|結存|結餘|"
@@ -913,15 +917,17 @@ def _direction_override(total_text, row_text):
         r"dividends?\s+paid", row)
     _in_row = re.search(
         r"流入|inflows?|現金收入|^收入$|receipts?|"
-        r"出售資產|處分資產|新增借款|借款收入|股利收入", row)
+        r"出售資產|處分資產|(?:處分|出售).*價款|新增借款|借款收入|股利收入", row)
     if re.search(r"淨(?:現金)?流出|流出淨額|"
-                 r"net\s+(?:cash\s+)?outflows?", total):
+                 r"net\s+(?:cash\s+)?outflows?", total) \
+            and not _cashflow_activity(total):
         if _in_row and not _out_row:
             return True
         if _out_row:
             return False
     if re.search(r"淨(?:現金)?流入|流入淨額|"
-                 r"net\s+(?:cash\s+)?inflows?", total):
+                 r"net\s+(?:cash\s+)?inflows?", total) \
+            and not _cashflow_activity(total):
         if _out_row and not _in_row:
             return True
         if _in_row:
@@ -946,7 +952,7 @@ def _direction_override(total_text, row_text):
                      r"cash\s+payments?|支出",
                      row):
             return True
-        if re.search(r"出售資產|處分資產|asset\s+sales?|"
+        if re.search(r"出售資產|處分資產|(?:處分|出售).*價款|asset\s+sales?|"
                      r"proceeds|新增借款|借款收入|borrowings?|"
                      r"股利收入|dividends?\s+received", row):
             return False
@@ -1151,6 +1157,18 @@ def _expense_deducts(total_text, row_text) -> bool:
     # closing-outflow vocabulary below would deduct).
     if _is_opening_label(row_text.strip()):
         return False
+    if re.fullmatch(
+            r"(?:operating|net|gross|pretax)\s+"
+            r"(?:income|profit|loss)|"
+            r"(?:income|loss|earnings)\s+before\s+"
+            r"(?:income\s+)?tax(?:es)?|"
+            r"營業(?:利益|淨利|虧損|損益)|稅前(?:淨利|淨損|虧損|損益|利益)|"
+            r"本期(?:淨利|淨損|虧損|損益)|毛利|營業毛利",
+            row_text.strip(), re.IGNORECASE):
+        # A bottom-line component composes signed (operating
+        # loss -150 under loss before tax); the expense
+        # vocabulary below would deduct its magnitude again.
+        return False
     if re.search(r"enterprise\s+value|企業價值", total_text,
                  re.IGNORECASE) and re.search(
             r"^cash|現金及約當現金|現金$", row_text.strip(),
@@ -1344,12 +1362,13 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"depreciation|amortization|折舊|攤銷",
             row_text, re.IGNORECASE):
         return False  # EBITDA adds depreciation back
-    if re.search(r"operating\s+(?:income|profit)|pretax|"
-                 r"income\s+before\s+tax|net\s+(?:income|profit)|"
+    if re.search(r"operating\s+(?:income|profit|loss)|pretax|"
+                 r"(?:income|loss)\s+before\s+(?:income\s+)?tax|"
+                 r"net\s+(?:income|profit|loss)|"
                  r"net\s+earnings|ebit|income\s+from\s+operations|"
                  r"(?:profit|earnings)\s+before\s+tax|"
                  r"gross\s+profit|營業毛利|毛利|"
-                 r"營業利益|營業淨利|稅前淨利|淨利|淨收入|損益|息稅前",
+                 r"營業利益|營業淨利|稅前淨利|淨利|淨損|虧損|淨收入|損益|息稅前",
                  total_text, re.IGNORECASE) and re.search(
             r"sg&a|g&a|operating\s+expenses?|expenses?|opex|"
             r"r&d|research|selling|general\s+and\s+administrative|"
@@ -1360,7 +1379,7 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"損失|loss(?:es)?\b|impairment|減損|匯兌損失|"
             r"費用|费用", row_text, re.IGNORECASE):
         return True
-    if re.search(r"net\s+(?:income|profit)|淨利|淨收入|淨利潤",
+    if re.search(r"net\s+(?:income|profit|loss)|淨利|淨損|虧損|淨收入|淨利潤",
                  total_text, re.IGNORECASE) and re.search(
             r"^(?:income\s+)?tax(?:\s+expense)?$|"
             r"^(?:所得稅|所得税)(?:費用)?$|"
@@ -3717,7 +3736,9 @@ def _decode_csv(raw: bytes) -> str:
         "Итого", "Всего", "Сумма", "Σύνολο", "รวม",
         "סך הכל", "المجموع", "Razem", "razem", "Toplam",
         "Összesen", "Celkem", "Spolu", "Ukupno",
-        "Общо", "Разом", "Suma", "Summa"))))
+        "Общо", "Разом", "Suma", "Summa", "Välisumma",
+        "Yhteensä", "Å betale", "At betale", "Kopā",
+        "Укупно", "plată", "betala", "betalen"))))
 
     def score(text: str) -> float:
         # Labels are scanned over the FULL text (one C-speed
@@ -3750,8 +3771,24 @@ def _decode_csv(raw: bytes) -> str:
         # Script characters alone are weak evidence (a
         # cp1252 euro sign decodes as Cyrillic under
         # cp1251); they count only with a label match.
+        # A lone CJK/kana char fused to ASCII letters is the
+        # signature of a cp125x high byte + ASCII letter
+        # misread as Big5/Shift_JIS (Välisumma), not of a
+        # real CJK sheet, whose script chars cluster.
+        fused = sum(
+            1 for i, ch in enumerate(text)
+            if ("㐀" <= ch <= "鿿"
+                or "぀" <= ch <= "ヿ")
+            and ((i > 0 and text[i - 1].isascii()
+                  and text[i - 1].isalpha())
+                 or (i + 1 < len(text)
+                     and text[i + 1].isascii()
+                     and text[i + 1].isalpha())))
+        latin = sum(1 for ch in text
+                    if "À" <= ch <= "ÿ" and ch.isalpha())
         return labels * 100 + cjk + kana_hangul * 2 \
             + (script if labels else 0) + currency * 5 \
+            + latin * 2 - fused * 20 \
             - bad * 50 - mojibake * 5
 
     best = None
@@ -9593,6 +9630,20 @@ class _Evaluator:
                 numbers.append(_num)
         return numbers
 
+    @staticmethod
+    def _explicit_shape(bounds):
+        """(rows, cols) of an explicit finite range, else
+        None for whole-column/row refs (which clamp to the
+        used range). Shape checks must use this, not the
+        clamped grid: D2:D4 in a 3-row CSV is 3 rows even
+        though only 2 exist, so SUMPRODUCT/XLOOKUP against
+        a 2-row range is Excel #VALUE!, not a silent trim."""
+        r_lo, r_hi, c_lo, c_hi = bounds
+        if r_hi - r_lo + 1 >= 1048576 \
+                or c_hi - c_lo + 1 >= 16384:
+            return None
+        return (r_hi - r_lo + 1, c_hi - c_lo + 1)
+
     def range_grid(self, bounds, sheet=None):
         r_lo, r_hi, c_lo, c_hi = bounds
         _src = sheet if sheet is not None else self.sheet
@@ -9955,6 +10006,18 @@ class _Evaluator:
                 value = self.eval(item)
                 if isinstance(value, _Range):
                     cells = self.range_grid(value.bounds, sheet=value.sheet)
+                    _shape = self._explicit_shape(value.bounds)
+                    if _shape is not None \
+                            and _shape != (rows, cols):
+                        raise _KnownError(
+                            "SUMPRODUCT size mismatch")
+                    # Explicit range past the used area:
+                    # missing rows/cols are blanks, pad them
+                    # instead of erroring or trimming shape.
+                    cells = [row + [None] * (cols - len(row))
+                             for row in cells]
+                    while len(cells) < rows:
+                        cells.append([None] * cols)
                     if len(cells) != rows or \
                             (cells and len(cells[0]) != cols):
                         raise _KnownError(
@@ -11148,12 +11211,15 @@ class _Evaluator:
             return result
         if fn == "SUMPRODUCT":
             grids = []
+            _shapes = []
             for arg in args:
                 try:
                     value = self.eval(arg)
                 except _Unknown:
                     value = None
                 if isinstance(value, _Range):
+                    _shapes.append(
+                        self._explicit_shape(value.bounds))
                     grid = []
                     for row in self.range_grid(value.bounds, sheet=value.sheet):
                         values = []
@@ -11174,6 +11240,8 @@ class _Evaluator:
                     # Array condition: --(A1:A3>2),
                     # (A1:A3>2)*B1:B3, (A1:A3="x")*1 ...
                     grid = self.array_grid(arg)
+                    _shapes.append(
+                        (len(grid), len(grid[0]) if grid else 0))
                     grids.append([[
                         0.0 if isinstance(v, bool) or
                         v is None or isinstance(v, str)
@@ -11181,6 +11249,9 @@ class _Evaluator:
                         for v in row] for row in grid])
             if not grids:
                 raise _Unknown("SUMPRODUCT arity")
+            _known = [s for s in _shapes if s is not None]
+            if len(set(_known)) > 1:
+                raise _KnownError("SUMPRODUCT size mismatch")
             rows = len(grids[0])
             cols = len(grids[0][0]) if grids[0] else 0
             total = 0.0
@@ -11258,6 +11329,12 @@ class _Evaluator:
             index = int(self.number(self.eval(args[2])))
             exact = len(args) == 4 and not self.boolean(
                 self.eval(args[3]))
+            if exact and lookup is None:
+                # Blank lookup reference: Excel MATCH/
+                # VLOOKUP/HLOOKUP exact is #N/A, it does
+                # not match a blank key (XMATCH/XLOOKUP do).
+                raise _KnownError(
+                    "blank lookup value", kind="na")
             grid = self.range_grid(table.bounds, sheet=table.sheet)
             if fn == "HLOOKUP":
                 grid = [list(row) for row in zip(*grid)] if grid else []
@@ -11371,6 +11448,9 @@ class _Evaluator:
                 raise _Unknown("MATCH range")
             match_type = int(self.number(self.eval(args[2]))) \
                 if len(args) == 3 else 1
+            if match_type == 0 and lookup is None:
+                raise _KnownError(
+                    "blank lookup value", kind="na")
             grid = self.range_grid(table.bounds, sheet=table.sheet)
             if len(grid) > 1 and len(grid[0]) > 1:
                 # MATCH's lookup array is one row or one
@@ -11739,6 +11819,16 @@ class _Evaluator:
                 raise _Unknown("XLOOKUP range")
             key_grid = self.range_grid(keys.bounds, sheet=keys.sheet)
             value_grid = self.range_grid(values.bounds, sheet=values.sheet)
+            _ks = self._explicit_shape(keys.bounds)
+            _vs = self._explicit_shape(values.bounds)
+            if _ks is not None and _vs is not None:
+                # Clamped grids hide a longer explicit range
+                # past the used area; compare true shapes.
+                _klen = _ks[0] if _ks[1] == 1 else _ks[1]
+                _vlen = _vs[0] if _ks[1] == 1 else _vs[1]
+                if _klen != _vlen:
+                    raise _KnownError(
+                        "XLOOKUP size mismatch")
             if len(key_grid) > 1 and len(key_grid[0]) > 1:
                 # Lookup array must be one row or column;
                 # a 2-D range is #VALUE!, not its first row.
@@ -17436,7 +17526,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 r"net|overall|combined|total|總計|合計|總額|淨",
                 normalize_label(_top_lab.value),
                 re.IGNORECASE) or re.search(
-                r"subtotal|小計|gross",
+                r"subtotal|小計|gross|"
+                # Net income/loss atop a cash-flow or equity
+                # statement is a starting component, not a
+                # total-at-top: the activity/bottom lines
+                # below it still claim their own sums.
+                r"net\s+(?:income|loss|earnings)|"
+                r"本期(?:淨利|淨損|虧損|損益)|淨利|淨損",
                 normalize_label(_top_lab.value),
                 re.IGNORECASE):
             continue
@@ -18525,6 +18621,15 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         # contribute their magnitude under a
                         # net-flow magnitude total.
                         value = abs(value)
+                    if re.search(
+                            r"tax\s+benefit|所得稅利益|稅務利益",
+                            row_label) and re.search(
+                            r"net\s+(?:income|loss|profit)|"
+                            r"淨利|淨損|虧損|損益",
+                            total_label_text):
+                        # Benefit adds to the bottom line
+                        # whether shown 40 or (40).
+                        value = abs(value)
                     # A bare 0.5 tax/discount row is 0.5 of
                     # currency, not 50%: only a % sign, percent
                     # format, or an explicit rate label makes
@@ -18841,8 +18946,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             _cf.append(_o.number)
                         signed = _cf
                         percent_row = False
-                if _is_decrease_total(total_label_text) \
-                        and signed and sum(signed) < 0:
+                if signed and sum(signed) < 0 and (
+                        _is_decrease_total(total_label_text)
+                        or (target > 0 and _cashflow_activity(
+                            total_label_text) and re.search(
+                            r"流出|used\s+in|outflow",
+                            total_label_text))):
                     # 淨減少/Net decrease: positive magnitude,
                     # negate the composed signed sum (see
                     # _is_decrease_total). Authoritative: the
@@ -18929,6 +19038,65 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                     _named.append(_vals[0])
                         if len(_named) >= 2:
                             _combined = _named
+                    if _combined is None and _sec in (
+                            "assets", "liabilities", "equity",
+                            "資產", "負債", "權益",
+                            "资产", "负债", "权益"):
+                        # Total liabilities after Total assets:
+                        # compose only its own sub-section
+                        # totals (current + non-current), never
+                        # the other side's section total.
+                        _subs, _other_bs = [], False
+                        for _trow in sorted(total_rows):
+                            if _trow >= r:
+                                continue
+                            _tlab = label_of(_trow)
+                            _tsec = _section_name(
+                                _tlab.value) if _tlab else None
+                            if not _tsec:
+                                continue
+                            _tc = sheet.get(_trow, col)
+                            if _tc is None \
+                                    or _tc.number is None:
+                                continue
+                            if _tsec != _sec and (
+                                    _tsec.endswith(" " + _sec)
+                                    or (_tsec in _BS_SECTIONS
+                                        and _tsec.endswith(
+                                            _sec))):
+                                _subs.append(_tc.number)
+                            elif _tsec in _BS_SECTIONS \
+                                    and _tsec != _sec:
+                                _other_bs = True
+                        if len(_subs) >= 2 and _other_bs:
+                            _combined = _subs
+                    if _combined is None and re.search(
+                            r"net\s+(?:increase|decrease)"
+                            r"\s+in\s+cash|現金(?:及約當現金)?"
+                            r"(?:淨)?(?:增加|減少)(?:數)?$",
+                            total_label_text):
+                        _acts = []
+                        for _trow in sorted(total_rows):
+                            if _trow >= r:
+                                continue
+                            _tlab = label_of(_trow)
+                            _tt = normalize_label(
+                                _tlab.value).casefold() \
+                                if _tlab else ""
+                            if not _cashflow_activity(_tt):
+                                continue
+                            _tc = sheet.get(_trow, col)
+                            if _tc is None \
+                                    or _tc.number is None:
+                                continue
+                            _v = _tc.number
+                            if _v > 0 and re.search(
+                                    r"流出|used\s+in|outflow",
+                                    _tt):
+                                _v = -_v
+                            _acts.append(_v)
+                        if len(_acts) >= 2:
+                            _combined = _acts
                     _act = _cashflow_activity(total_label_text)
                     _prev_act = _cashflow_activity(_lt_text)
                     _seg_has = any(
@@ -18963,6 +19131,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                     and _prev_sec not in _sec)):
                         _parallel = True
                 if _combined is not None:
+                    if sum(_combined) < 0 and (
+                            _is_decrease_total(
+                                total_label_text)
+                            or (target > 0 and re.search(
+                                r"流出|used\s+in|outflow",
+                                total_label_text))):
+                        _combined = [-v for v in _combined]
                     signed = _combined
                     candidates = [signed]
                     signed_authoritative = True
@@ -18988,6 +19163,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         break
                     if _ded_subtotal and all(
                             v <= 0 for v in _segment):
+                        _segment = [-v for v in _segment]
+                    if sum(_segment) < 0 < target and re.search(
+                            r"流出|used\s+in|outflow",
+                            total_label_text):
+                        # Magnitude convention: 淨現金流出 80
+                        # over signed details summing -80.
                         _segment = [-v for v in _segment]
                     signed = _segment
                     candidates = [signed]
@@ -22156,18 +22337,20 @@ def _emit(text: str) -> bool:
         sys.stdout.write(text)
         sys.stdout.flush()
         return True
-    except OSError:
+    except (OSError, AttributeError, ValueError):
+        # AttributeError: stdout fd closed at startup leaves
+        # sys.stdout None; still exit 2, never traceback/1.
         try:
             print("gridgumshoe: cannot write report to "
                   "stdout", file=sys.stderr)
-        except OSError:
+        except (OSError, AttributeError, ValueError):
             pass
         try:
             # Keep the interpreter shutdown flush from
             # turning exit 2 into 120 on a full device.
             _fd = os.open(os.devnull, os.O_WRONLY)
             os.dup2(_fd, sys.stdout.fileno())
-        except (OSError, ValueError):
+        except (OSError, ValueError, AttributeError):
             pass
         return False
 
@@ -22188,7 +22371,7 @@ def _fail(path: Path, fmt: str, message: str) -> int:
             indent=2, ensure_ascii=False) + "\n")
     try:
         print(f"gridgumshoe: {message}", file=sys.stderr)
-    except OSError:
+    except (OSError, AttributeError, ValueError):
         pass
     return 2
 
@@ -22235,7 +22418,7 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 print(f"gridgumshoe: {message}",
                       file=sys.stderr)
-            except OSError:
+            except (OSError, AttributeError, ValueError):
                 pass
             raise SystemExit(2)
 
@@ -22307,7 +22490,10 @@ def main(argv: list[str] | None = None) -> int:
     if not any(cell.formula or cell.number is not None
                or isinstance(cell.value, bool)
                or (isinstance(cell.value, str)
-                   and cell.value.strip())
+                   # A lone ";;;" is an empty European export
+                   # whose delimiter sniff fell back to comma,
+                   # not checked content.
+                   and cell.value.strip(" \t;,|"))
                for sheet in sheets for cell in sheet.cells.values()):
         # Nothing was checked, so "no problems found" would be a
         # false green -- exactly what this tool exists to prevent.

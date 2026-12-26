@@ -11318,3 +11318,139 @@ class ProbeRound20261226NightC(unittest.TestCase):
             f"Total,{i}\n" for i in range(3000))
         f = self.run_csv(text)
         self.assertIn("total-mismatch", {c for c, _ in codes(f)})
+
+
+class ProbeRound20261226Late(unittest.TestCase):
+    """20:22 round A/B/C P1s: shape truncation past CSV end,
+    blank exact lookup, BS/CF/loss statement composition,
+    cp1252 label decoding, closed stdout, empty ;;; export."""
+
+    run_csv = CsvChecks.run_csv
+
+    def assert_clean(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertNotIn("total-mismatch", got, text)
+        self.assertNotIn("formula-error", got, text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertIn(code, got, text)
+
+    def test_sumproduct_xlookup_shape_past_csv_end(self):
+        self.assert_flags(
+            'item,val,x,y\na,"=SUMPRODUCT(C2:C3,D2:D4)",1,1\n'
+            'b,2,2,2\n', "formula-error")
+        self.assert_flags(
+            'item,val,x,y,z\na,"=XLOOKUP(E2,C2:C4,D2:D3)",5,7,5\n'
+            'b,2,6,8,\n', "formula-error")
+        # Explicit range past the end with matching shape is
+        # blanks, not an error.
+        self.assert_clean(
+            'item,val,x\na,"=SUMPRODUCT(--(C2:C4>0))",1\nb,2,2\n')
+
+    def test_blank_exact_lookup_is_na(self):
+        self.assert_flags(
+            'item,amount,key,val,lookup\na,10,5,7,\nb,20,,30,\n'
+            'Total,"=VLOOKUP(E2,C2:D3,2,FALSE)",,,\n',
+            "formula-error")
+        self.assert_flags(
+            'a,b,c\nx,,5\ny,1,6\nTotal,"=MATCH(B2,B2:B3,0)",\n',
+            "formula-error")
+
+    def test_total_liabilities_excludes_total_assets(self):
+        base = ("Item,Amount\nTotal assets,500\n"
+                "Total current liabilities,100\n"
+                "Total non-current liabilities,150\n")
+        self.assert_clean(base + "Total liabilities,250\n")
+        self.assert_flags(base + "Total liabilities,750\n")
+        zh = ("項目,金額\n資產總計,500\n流動負債合計,100\n"
+              "非流動負債合計,150\n")
+        self.assert_clean(zh + "負債總計,250\n")
+        self.assert_flags(zh + "負債總計,999\n")
+
+    def test_cashflow_ending_composition(self):
+        base = ("Item,Amount\n"
+                "Net cash provided by operating activities,240\n"
+                "Net cash used in investing activities,(80)\n"
+                "Net cash used in financing activities,(20)\n")
+        self.assert_clean(
+            base + "Net increase in cash,140\n"
+            "Cash at beginning of period,60\n"
+            "Cash at end of period,200\n")
+        self.assert_flags(
+            base + "Net increase in cash,140\n"
+            "Cash at beginning of period,60\n"
+            "Cash at end of period,999\n")
+        self.assert_flags(base + "Net increase in cash,999\n")
+        zh = ("項目,金額\n營業活動之淨現金流入,240\n"
+              "投資活動之淨現金流出,(80)\n"
+              "籌資活動之淨現金流出,(20)\n"
+              "本期現金及約當現金增加數,140\n"
+              "期初現金及約當現金,60\n")
+        self.assert_clean(zh + "期末現金及約當現金,200\n")
+        self.assert_flags(zh + "期末現金及約當現金,999\n")
+
+    def test_full_cashflow_activity_lines_checked(self):
+        clean = ("Item,Amount\nNet income,200\n"
+                 "Depreciation and amortization,50\n"
+                 "Increase in inventory,(30)\n"
+                 "Increase in accrued liabilities,20\n"
+                 "Net cash provided by operating activities,240\n"
+                 "Capital expenditures,(100)\n"
+                 "Proceeds from sale of equipment,20\n"
+                 "Net cash used in investing activities,(80)\n"
+                 "Net increase in cash,160\n"
+                 "Cash at beginning of period,60\n"
+                 "Cash at end of period,220\n")
+        self.assert_clean(clean)
+        self.assert_flags(clean.replace(
+            "operating activities,240",
+            "operating activities,999"))
+
+    def test_net_loss_bottom_line(self):
+        self.assert_clean(
+            "Item,Amount\nLoss before income taxes,(200)\n"
+            "Income tax benefit,40\nNet loss,(160)\n")
+        self.assert_flags(
+            "Item,Amount\nLoss before income taxes,(200)\n"
+            "Income tax benefit,40\nNet loss,(999)\n")
+        full = ("Item,Amount\nRevenue,500\n"
+                "Cost of goods sold,400\nGross profit,100\n"
+                "Operating expenses,250\nOperating loss,(150)\n"
+                "Interest expense,50\n"
+                "Loss before income taxes,(200)\n"
+                "Income tax benefit,(40)\nNet loss,(160)\n")
+        self.assert_clean(full)
+        self.assert_flags(full.replace("Net loss,(160)",
+                                       "Net loss,(240)"))
+        self.assert_clean(
+            "項目,金額\n稅前淨損,(200)\n所得稅利益,40\n"
+            "本期淨損,(160)\n")
+        self.assert_flags(
+            "項目,金額\n稅前淨損,(200)\n所得稅利益,40\n"
+            "本期淨損,(999)\n")
+
+    def test_cp1252_total_labels_decode(self):
+        for label in ("Välisumma", "Å betale"):
+            raw = (f"item,amt\na,10\nb,20\n{label},999\n"
+                   .encode("cp1252"))
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.csv"
+                p.write_bytes(raw)
+                f = cs.check(cs.load(p))
+            self.assertIn("total-mismatch",
+                          {c for c, _ in codes(f)}, label)
+
+    def test_empty_semicolon_export_and_closed_stdout(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "e.csv"
+            p.write_text(";;;\n;;;\n", encoding="utf-8")
+            self.assertEqual(cs.main([str(p)]), 2)
+        proc = subprocess.run(
+            [sys.executable, "-c",
+             "import sys; sys.stdout = None; "
+             "import gridgumshoe; "
+             "raise SystemExit(gridgumshoe.main(['--help']))"],
+            cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2, proc.stderr)
+        self.assertNotIn("Traceback", proc.stderr)

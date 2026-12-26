@@ -4,6 +4,23 @@
 
 ### Fixed
 
+- SUMPRODUCT/XLOOKUP array shapes compare the explicit
+  range, not the grid clamped to the used area: a range
+  one row past the CSV end is Excel `#VALUE!`, not a
+  silent trim. Blank exact MATCH/VLOOKUP/HLOOKUP lookup
+  is `#N/A`, not a match on a blank key.
+- Balance sheet: `Total liabilities` after `Total assets`
+  composes only current + non-current liabilities.
+  Cash flow: activity lines under a leading `Net income`
+  are checked again, `Net increase in cash` composes the
+  activity lines, and `Cash at end/beginning of period`
+  (期末/期初現金及約當現金） reconcile. `Net loss` /
+  `本期淨損` bottom lines are checked like net income.
+- Windows-1252 `Välisumma` / `Å betale` labels decode as
+  cp1252 instead of Big5/Shift_JIS mojibake; a `;;;`-only
+  empty export exits 2; closed stdout exits 2 without a
+  traceback.
+
 - A header row wider or narrower than every data row now
   reports `ragged-row` instead of silently dropping a
   column; one-field title rows stay exempt.
@@ -64,7 +81,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-458 tests.
+466 tests.
 
 ## v0.1.0 — 2026-12-26
 
