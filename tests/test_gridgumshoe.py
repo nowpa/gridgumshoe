@@ -8985,5 +8985,195 @@ class FreezeRound20261226PropertyText(unittest.TestCase):
                 "店,成交%\nA,30%\nB,50%\n總計,80%\n")})
 
 
+class FreezeRound20261226Table(unittest.TestCase):
+    """Structured-reference parser: CF/DV/DN/calc/cell share
+    one validation; non-sum totals judged by declared fn."""
+    parts = FreezeRound20261226A.parts
+
+    def book(self, formula=None, cached=None, row=10,
+             fn="sum", label="Total", totals_val=50,
+             extra_sheet="", wb_extra="", calc=None,
+             sheet2=None, cols=("Qty", "Price", "Amount")):
+        import html as _h
+        esc = lambda s: _h.escape(str(s), quote=True)
+        fcell = (f'<row r="{row}"><c r="E{row}"><f>'
+                 f'{esc(formula)}</f><v>{cached}</v></c></row>'
+                 if formula else "")
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1">'
+                 + "".join(
+                     f'<c r="{chr(65+i)}1" t="inlineStr"><is>'
+                     f'<t>{esc(c)}</t></is></c>'
+                     for i, c in enumerate(cols))
+                 + '</row>'
+                 '<row r="2"><c r="A2"><v>1</v></c>'
+                 '<c r="B2"><v>10</v></c><c r="C2"><v>10</v>'
+                 '</c></row>'
+                 '<row r="3"><c r="A3"><v>2</v></c>'
+                 '<c r="B3"><v>20</v></c><c r="C3"><v>40</v>'
+                 '</c></row>'
+                 f'<row r="4"><c r="A4" t="inlineStr"><is>'
+                 f'<t>{esc(label)}</t></is></c>'
+                 f'<c r="C4"><v>{totals_val}</v></c></row>'
+                 + fcell + '</sheetData>' + extra_sheet
+                 + '</worksheet>')
+        calc_xml = (f'<calculatedColumnFormula>{esc(calc)}'
+                    '</calculatedColumnFormula>' if calc else "")
+        col_xml = (
+            '<tableColumn id="1" name="Qty" '
+            'totalsRowLabel="Total"/>'
+            '<tableColumn id="2" name="Price"/>'
+            f'<tableColumn id="3" name="{esc(cols[2])}" '
+            f'totalsRowFunction="{fn}">{calc_xml}'
+            '</tableColumn>')
+        sheets = '<sheet name="Data" sheetId="1" r:id="rId1"/>'
+        rels = ('<Relationship Id="rId1" '
+                'Target="worksheets/sheet1.xml"/>')
+        parts = {
+            "[Content_Types].xml": _PKG_CT,
+            "_rels/.rels": _PKG_RELS,
+            "xl/worksheets/sheet1.xml": sheet,
+            "xl/worksheets/_rels/sheet1.xml.rels":
+                '<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships"><Relationship Id="rId9" '
+                'Target="../tables/table1.xml"/>'
+                '</Relationships>',
+            "xl/tables/table1.xml":
+                '<table name="Table1" displayName="Table1" '
+                'ref="A1:C4" totalsRowCount="1">'
+                f'<tableColumns count="3">{col_xml}'
+                '</tableColumns></table>'}
+        if sheet2 is not None:
+            sheets += ('<sheet name="Other" sheetId="2" '
+                       'r:id="rId2"/>')
+            rels += ('<Relationship Id="rId2" '
+                     'Target="worksheets/sheet2.xml"/>')
+            parts["xl/worksheets/sheet2.xml"] = sheet2
+        parts["xl/workbook.xml"] = (
+            '<workbook xmlns:r="http://schemas.'
+            'openxmlformats.org/officeDocument/2006/'
+            f'relationships"><sheets>{sheets}</sheets>'
+            + wb_extra + '</workbook>')
+        parts["xl/_rels/workbook.xml.rels"] = (
+            '<Relationships xmlns="http://schemas.'
+            'openxmlformats.org/package/2006/'
+            f'relationships">{rels}</Relationships>')
+        return self.parts(parts)
+
+    def test_structured_forms_paired(self):
+        for formula, ok in [
+                ("SUM(Table1[[#Data],[Qty]:[Amount]])", 83),
+                ("SUM(Table1[[#Totals],[Qty]:[Amount]])", 50),
+                ("SUM(Table1[[#Headers],[Qty]:[Amount]])", 0),
+                ("SUM(Table1)", 83),
+                ("SUM(Table1[@[Qty]:[Amount]])", None),
+                ("SUM(Table1[[@],[Amount]])", None)]:
+            row = 2 if ok is None else 10
+            ok = 21 if "Qty" in formula and row == 2 else \
+                10 if row == 2 else ok
+            self.assertEqual(
+                self.book(formula, ok, row=row), [], formula)
+            bad = self.book(formula, 999, row=row)
+            self.assertIn("stale-or-wrong-total",
+                          {f.code for f in bad}, formula)
+        for formula in ("SUM(Table1[Missing])",
+                        "SUM(MissingTable[Amount])",
+                        "SUM(Table1[#Bogus])",
+                        "Table1[@Missing]"):
+            f = self.book(formula, 0, row=2)
+            self.assertTrue(f, formula)
+
+    def test_cf_dv_dn_structured_rot(self):
+        def cf(formula):
+            return self.book(extra_sheet=(
+                '<conditionalFormatting sqref="E10">'
+                '<cfRule type="expression" priority="1">'
+                f'<formula>{formula}&gt;0</formula>'
+                '</cfRule></conditionalFormatting>'))
+        for bad in ("Table1[@Missing]", "Table1[#Bogus]",
+                    "MissingTable[Amount]"):
+            self.assertIn("unread-content",
+                          {f.code for f in cf(bad)}, bad)
+        for good in ("Table1[[#Data],[Amount]]",
+                     "Table1[[Amount]:[Qty]]",
+                     "Table1[@Amount]"):
+            self.assertEqual(cf(good), [], good)
+        def dv(formula):
+            return self.book(extra_sheet=(
+                '<dataValidations><dataValidation '
+                'type="list" sqref="E10"><formula1>'
+                f'{formula}</formula1></dataValidation>'
+                '</dataValidations>'))
+        self.assertEqual(dv("Table1[[#Data],[Amount]]"), [])
+        self.assertIn("unread-content", {f.code for f in
+                      dv("Table1[[#Data],[Missing]]")})
+        for target, clean in [
+                ("SUM(Table1[Missing])", False),
+                ("SUM(Table1[[#Data],[Amount]])", True),
+                ("Table1", True)]:
+            f = self.book(wb_extra=(
+                '<definedNames><definedName name="Sales">'
+                f'{target}</definedName></definedNames>'))
+            self.assertEqual(f == [], clean, target)
+
+    def test_nonsum_totals_not_labelled_sum(self):
+        for fn, ok in [("average", 25), ("min", 10),
+                       ("max", 40), ("count", 2),
+                       ("countNums", 2), ("stdDev", 21.21320344),
+                       ("var", 450)]:
+            self.assertEqual(
+                self.book(fn=fn, totals_val=ok), [], fn)
+            bad = self.book(fn=fn, totals_val=999)
+            self.assertIn("total-mismatch",
+                          {f.code for f in bad}, fn)
+        # fn=none keeps the labelled-sum judgement.
+        self.assertIn("total-mismatch", {f.code for f in
+                      self.book(fn="none", totals_val=999)})
+
+    def test_cross_sheet_and_unqualified(self):
+        other = ('<worksheet><sheetData><row r="1">'
+                 '<c r="E1"><f>SUM(Table1[Amount])</f>'
+                 '<v>50</v></c></row></sheetData>'
+                 '</worksheet>')
+        self.assertEqual(self.book(sheet2=other), [])
+        bad = other.replace("<v>50</v>", "<v>999</v>")
+        self.assertIn("stale-or-wrong-total",
+                      {f.code for f in self.book(sheet2=bad)})
+        # Unqualified calculated column, all spellings.
+        for calc in ("[@Qty]*[@Price]", "[@[Qty]]*[@[Price]]",
+                     "[[@],[Qty]]*[[@],[Price]]"):
+            self.assertEqual(self.book(calc=calc), [], calc)
+        self.assertIn("hardcoded-in-formula",
+                      {f.code for f in
+                       self.book(calc="[@Qty]*0.9",
+                                 totals_val=2.7)})
+        # Escaped column name X]2024.
+        f = self.book("SUM(Table1[X']2024])", 50,
+                      cols=("Qty", "Price", "X]2024"))
+        self.assertEqual(f, [])
+        f = self.book("SUM(Table1[X']2024])", 999,
+                      cols=("Qty", "Price", "X]2024"))
+        self.assertIn("stale-or-wrong-total",
+                      {x.code for x in f})
+
+    def test_table_double_count_no_label(self):
+        for formula, cached in [
+                ("SUM(Table1[Amount])+"
+                 "SUM(Table1[[#Totals],[Amount]])", 100),
+                ("SUBTOTAL(109,Table1[Amount],"
+                 "Table1[[#Totals],[Amount]])", 100),
+                ("SUM(Table1[#Data],Table1[#Totals])", 133)]:
+            f = self.book(formula, cached, label="—")
+            self.assertIn("double-counted-subtotal",
+                          {x.code for x in f}, formula)
+        self.assertEqual(
+            self.book("AVERAGE(Table1[[#All],[Amount]])",
+                      33.3333333333, label="—"), [])
+        self.assertEqual(
+            self.book("SUM(Table1[Amount])", 50, label="—"),
+            [])
+
+
 if __name__ == "__main__":
     unittest.main()

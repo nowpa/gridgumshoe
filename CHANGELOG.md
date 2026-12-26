@@ -36,6 +36,19 @@ https://github.com/nowpa/gridgumshoe#known-limitations
 
 ### Added
 
+- Structured references use one parser everywhere (cell,
+  conditional-format, data-validation, defined-name and
+  table calculated-column/totals formulas): missing table,
+  column or item specifier (`#Bogus`) is reported instead of
+  checking clean, correct nested forms
+  (`Table1[[#Data],[Qty]:[Amount]]`), bare `Table1`,
+  unqualified `[@Qty]`, escaped column names and cross-sheet
+  table references re-evaluate against the owning sheet.
+  Non-sum table totals (`average`/`min`/`max`/`count`/
+  `stdDev`/`var`/`custom`) are judged by their declared
+  function, not as labelled sums, and summing table data
+  plus its totals cell double-counts with or without a
+  Total label.
 - Freeze rounds 6-7 (2026-12-26): uncached formula chains
   re-evaluate through other formula cells (CSV included)
   and genuinely unresolvable CSV formulas disclose instead
@@ -73,7 +86,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   text-comparison criteria over numbers, legacy
   CEILING/FLOOR negative directions, LOG10/QUOTIENT/SUMSQ/
   SERIESSUM/MULTINOMIAL, and auto/retail/F&B bounded KPIs.
-  376 tests.
+  381 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary

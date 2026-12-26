@@ -3875,16 +3875,288 @@ def _bound_names(formula):
                 bound.add("_xlpm." + _nm.casefold())
     return bound
 
+# ------------------------------------------------ structured references
+# One parser for Excel table structured references, shared by
+# cell formulas, conditional-format / data-validation formulas,
+# defined names and table calculated-column / totals formulas:
+#   Table1[Amount]            Table1[#Data] / [#All] / [#Headers]
+#   Table1[#Totals]           Table1[@Amount] / [@[Amount]]
+#   Table1[[#Data],[Amount]]  Table1[[#Data],[Qty]:[Amount]]
+#   Table1[[Qty]:[Amount]]    Table1[[@],[Amount]]
+#   Table1[[#This Row],[Amount]]   [@Qty] / [@[Qty]] (unqualified,
+#   inside the table)         Table1 (bare = data body)
+# Column names escape [ ] # @ with a leading apostrophe
+# (Table1[X']2024] is the column named "X]2024"); an unescaped
+# ] ends the bracket.  A reference naming a missing table, a
+# missing column or an unknown item specifier (#Bogus) is rot
+# wherever it appears -- never silently clean, and a correct
+# nested form is never "unread" just for being nested.
+
+_STRUCT_SPECS = {
+    "#all": "all", "#data": "data", "#headers": "headers",
+    "#totals": "totals", "#this row": "thisrow",
+}
+_IDENT_RE = re.compile(
+    r"[A-Za-z_\\一-鿿][A-Za-z0-9_.一-鿿]*")
+
+
+def _unescape_column(name):
+    return re.sub(r"'([\[\]#@])", r"\1", name).strip()
+
+
+def _bracket_span(text, start):
+    """(inner, end) for the [...] starting at text[start], or
+    None.  Escaped brackets ('[ and ']) do not nest/close."""
+    if start >= len(text) or text[start] != "[":
+        return None
+    depth = 0
+    i = start
+    while i < len(text):
+        ch = text[i]
+        if ch == "'" and i + 1 < len(text) \
+                and text[i + 1] in "[]#@":
+            i += 2
+            continue
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return text[start + 1:i], i + 1
+        i += 1
+    return None
+
+
+def _structured_refs(text, first_only=False):
+    """[(start, end, table_name_or_None, inner)] for every
+    structured reference in scrubbed formula text.  External
+    [Book.xlsx]Sheet! references and LAMBDA optional-parameter
+    brackets ([x]) are not structured references."""
+    refs = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == "[":
+            # Unqualified this-row: [@Qty], [@[Qty]],
+            # [[@],[Qty]], [[#This Row],[Qty]].
+            rest = text[i + 1:i + 16].lstrip()
+            if rest.startswith("@") or \
+                    rest.casefold().startswith(("[@]", "[#this row]")):
+                span = _bracket_span(text, i)
+                if span:
+                    refs.append((i, span[1], None, span[0]))
+                    if first_only:
+                        return refs
+                    i = span[1]
+                    continue
+            i += 1
+            continue
+        m = _IDENT_RE.match(text, i)
+        if m and (i == 0 or not (text[i - 1].isalnum()
+                                 or text[i - 1] in "_.!]")):
+            j = m.end()
+            if j < len(text) and text[j] == "[":
+                span = _bracket_span(text, j)
+                if span:
+                    refs.append((i, span[1], m.group(0),
+                                 span[0]))
+                    if first_only:
+                        return refs
+                    i = span[1]
+                    continue
+                # Unbalanced bracket after a name: still a
+                # (broken) structured reference, not clean.
+                refs.append((i, len(text), m.group(0), None))
+                break
+            i = j
+            continue
+        i += 1
+    return refs
+
+
+def _parse_column_part(text):
+    """Column name or [first]:[last] span -> [names] or None."""
+    text = text.strip()
+    if not text:
+        return None
+    if text.startswith("["):
+        span = _bracket_span(text, 0)
+        if not span:
+            return None
+        first, end = span
+        rest = text[end:].strip()
+        if not rest:
+            name = _unescape_column(first)
+            return [name] if name else None
+        if rest.startswith(":"):
+            second = rest[1:].strip()
+            if second.startswith("["):
+                span2 = _bracket_span(second, 0)
+                if span2 and not second[span2[1]:].strip():
+                    a = _unescape_column(first)
+                    b = _unescape_column(span2[0])
+                    return [a, b] if a and b else None
+            return None
+        return None
+    # Plain column name; a colon span without brackets is not
+    # a structured form (column names containing ':' escape
+    # nothing, but Excel writes such spans bracketed).
+    if any(c in re.sub(r"'[\[\]#@]", "", text)
+           for c in "[],"):
+        return None
+    name = _unescape_column(text)
+    return [name] if name else None
+
+
+def _parse_structured(inner):
+    """(spec, [column names] or None) or None when the shape
+    is not a structured reference at all.  spec is one of
+    data/headers/totals/all/thisrow; columns None means the
+    whole specifier range.  Validity against a concrete
+    table is _structured_ok's job."""
+    if inner is None:
+        return None
+    text = inner.strip()
+    if not text:
+        return None
+    low = text.casefold()
+    if low in _STRUCT_SPECS:
+        if low == "#this row":
+            return None  # needs a column part
+        return _STRUCT_SPECS[low], None
+    if text.startswith("@"):
+        cols = _parse_column_part(text[1:])
+        return ("thisrow", cols) if cols else None
+    if text.startswith("["):
+        span = _bracket_span(text, 0)
+        if not span:
+            return None
+        first, end = span
+        rest = text[end:].strip()
+        spec = _STRUCT_SPECS.get(first.strip().casefold())
+        if first.strip() == "@":
+            spec = "thisrow"
+        if spec is not None:
+            if not rest.startswith(","):
+                return None
+            cols = _parse_column_part(rest[1:])
+            return (spec, cols) if cols else None
+        # [[Qty]:[Amount]] / [[Amount]]: column span, data rows.
+        cols = _parse_column_part(text)
+        return ("data", cols) if cols else None
+    if text.startswith("#"):
+        return None  # unknown item specifier, e.g. #Bogus
+    cols = _parse_column_part(text)
+    return ("data", cols) if cols else None
+
+
+def _structured_ok(inner, entry):
+    """True when inner names real columns/specs of entry
+    (bounds, columns, totals, headers[, owner])."""
+    parsed = _parse_structured(inner)
+    if parsed is None or entry is None:
+        return False
+    spec, cols = parsed
+    _bounds, columns, totals = entry[0], entry[1], entry[2]
+    headers = entry[3] if len(entry) > 3 else 1
+    if spec == "totals" and not totals:
+        return False
+    if spec == "headers" and not headers:
+        return False
+    if cols is not None:
+        names = {c.casefold() for c in columns}
+        if any(c.casefold() not in names for c in cols):
+            return False
+    return True
+
+
+def _structured_bounds(inner, entry, row=None):
+    """Bounds for a structured reference against entry, or
+    None (invalid, empty specifier range, or a this-row
+    reference outside the data rows)."""
+    if not _structured_ok(inner, entry):
+        return None
+    spec, cols = _parse_structured(inner)
+    (r_lo, r_hi, c_lo, c_hi), columns, totals = \
+        entry[0], entry[1], entry[2]
+    headers = entry[3] if len(entry) > 3 else 1
+    if spec == "thisrow":
+        if row is None or not (r_lo + headers <= row
+                               <= r_hi - totals):
+            return None
+        first = last = row
+    else:
+        first, last = {
+            "data": (r_lo + headers, r_hi - totals),
+            "headers": (r_lo, r_lo + headers - 1),
+            "totals": (r_hi - totals + 1, r_hi),
+            "all": (r_lo, r_hi),
+        }[spec]
+    if first > last:
+        return None
+    if cols is None:
+        return first, last, c_lo, c_hi
+    names = [c.casefold() for c in columns]
+    idx = [c_lo + names.index(c.casefold()) for c in cols]
+    return first, last, min(idx), max(idx)
+
+
+def _blank_structured(text, tables, context_entry=None):
+    """(blanked_text, rot): replace every structured
+    reference with spaces; rot when one names a missing
+    table/column/specifier.  Unqualified [@Col] validates
+    against context_entry (calculated column) or, without a
+    context, against any table that has the column -- the
+    cell-level check pins it to the containing table."""
+    refs = _structured_refs(text)
+    if not refs:
+        return text, False
+    chars = list(text)
+    rot = False
+    entries = list((tables or {}).values()) \
+        if isinstance(tables, dict) else []
+    for start, end, name, inner in refs:
+        if name is not None:
+            entry = (tables or {}).get(name.casefold()) \
+                if isinstance(tables, dict) else None
+            if entry is None or not _structured_ok(inner, entry):
+                rot = True
+        else:
+            # Unqualified inner is the whole bracket content:
+            # @Qty, @[Qty], [@],[Qty], [#This Row],[Qty].
+            probe = inner
+            if context_entry is not None:
+                ok = _structured_ok(probe, context_entry)
+            elif entries:
+                ok = any(_structured_ok(probe, e)
+                         for e in entries)
+            else:
+                ok = _parse_structured(probe) is not None \
+                    and False
+            if not ok:
+                rot = True
+        for k in range(start, min(end, len(chars))):
+            chars[k] = " "
+    return "".join(chars), rot
+
+
 def _formula_rot_parts(formula, defined_names, tables=(),
-                       qualified=None):
+                       qualified=None, context_entry=None):
     """(local_rot, referenced defined names) for one formula:
     unknown function, undefined name, #REF! or external
     [Book] reference in the formula text itself, plus the
     defined names it reads (whose own rot is the caller's
     graph problem, solved once with memoisation below)."""
     scrub = _scrub_strings(formula or "")
+    # Structured references validate against the real tables
+    # (missing table/column/specifier is rot) and are then
+    # blanked, so a correct nested form's column names are
+    # not mistaken for undefined names.
+    scrub, _struct_rot = _blank_structured(
+        scrub, tables if isinstance(tables, dict) else {},
+        context_entry)
     refs = set()
-    local = False
+    local = _struct_rot
     # LET/LAMBDA scope: bound names are legal only inside
     # their own span; arity and binding shapes are checked
     # (LET odd >=3 with identifier bindings, LAMBDA >=1).
@@ -4051,8 +4323,6 @@ def _formula_rot_parts(formula, defined_names, tables=(),
                   lambda m: " " * len(m.group(0)), scan)
     scan = _REF_TOKEN.sub(
         lambda m: " " * len(m.group(0)), scan)
-    scan = re.sub(r"[A-Za-z_][A-Za-z0-9_.]*\[[^\]]*\]",
-                  lambda m: " " * len(m.group(0)), scan)
     for _wm in re.finditer(
             r"[A-Za-z_\u4e00-\u9fff]"
             r"[A-Za-z0-9_.\u4e00-\u9fff]*", scan):
@@ -4165,12 +4435,13 @@ def _volatile_via_names(formula, defined_names) -> bool:
 
 
 def _formula_rot(formula, defined_names, tables=(),
-                 _depth=0, qualified=None):
+                 _depth=0, qualified=None, context_entry=None):
     """Unknown function, undefined/broken name, or external
     [Book] reference in a CF/DV/defined-name formula,
     following defined-name chains of any length."""
     local, refs = _formula_rot_parts(
-        formula, defined_names, tables, qualified)
+        formula, defined_names, tables, qualified,
+        context_entry)
     if local:
         return True
     if not refs:
@@ -5171,6 +5442,25 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         for elem in wb.iter())
     sheets = []
     total_cells = 0
+    # Table names are workbook-scoped, and CF/DV formulas are
+    # validated while their sheet is parsed: pre-scan every
+    # sheet's tables so a cross-sheet structured reference
+    # validates against the real table, not as missing.
+    _prescan_tables = {}
+    _all_table_entries = {}
+    for _pname, _ppart, _pstate in sheets_meta:
+        if _ppart not in names:
+            continue
+        _pt, _pf, _ps, _pu = _sheet_tables(zf, names, _ppart)
+        _prescan_tables[_ppart] = (_pt, _pf, _ps, _pu)
+        for _tk, _tv in _pt.items():
+            _entry = _tv + (_pname,)
+            if _tk in _all_table_entries and \
+                    _all_table_entries[_tk] != _entry:
+                raise ValueError(
+                    f"duplicate table name {_tk!r} with "
+                    "different ranges; the workbook is corrupt")
+            _all_table_entries[_tk] = _entry
     for sheet_index, (name, part, state) in enumerate(sheets_meta):
         _check_deadline()
         if part not in names:
@@ -5192,12 +5482,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         if sheet_index == 0:
             sheet.unread_parts = list(unread)
         sheet.tables, _table_filter, sheet.table_specs, \
-            _table_unread = _sheet_tables(zf, names, part)
+            _table_unread = _prescan_tables[part]
         for _lbl in _table_unread:
             if _lbl not in sheet.unread_parts:
                 sheet.unread_parts.append(_lbl)
-        sheet.tables = {
-            k: v + (name,) for k, v in sheet.tables.items()}
+        sheet.tables = dict(_all_table_entries)
         if _table_filter:
             sheet.has_active_filter = True
         rels_part = (part.rsplit("/", 1)[0] + "/_rels/"
@@ -5873,6 +6162,31 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         _list_ref = _qm.group(3)
                     _lb = _range_bounds(
                         _list_ref.replace("$", ""))
+                    if _lb is None:
+                        _srefs = _structured_refs(_list_ref)
+                        if len(_srefs) == 1 and \
+                                _srefs[0][0] == 0 and \
+                                _srefs[0][1] == len(_list_ref) \
+                                and _srefs[0][2] is not None:
+                            _entry = sheet.tables.get(
+                                _srefs[0][2].casefold())
+                            if _entry is not None and (
+                                    len(_entry) <= 4 or
+                                    _entry[4].casefold()
+                                    == name.casefold()):
+                                _lb = _structured_bounds(
+                                    _srefs[0][3], _entry)
+                                _qm = None
+                        elif _list_ref.casefold() \
+                                in sheet.tables:
+                            _entry = sheet.tables[
+                                _list_ref.casefold()]
+                            if len(_entry) <= 4 or \
+                                    _entry[4].casefold() \
+                                    == name.casefold():
+                                _lb = _structured_bounds(
+                                    "#Data", _entry)
+                                _qm = None
                     if _lb is not None and not _qm or (
                             _lb is not None and _qm and
                             (_qm.group(1) or _qm.group(2))
@@ -6004,26 +6318,6 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         r"(?:xlsx|xlsm|xlsb|xls|csv|xltx|xltm|"
                         r"xlam))\]",
                         _scrub, re.IGNORECASE)
-                    if not bad and "[" in text:
-                        # Table1[Amount] is fine only if the
-                        # table and column exist; an external
-                        # bracket anywhere else escapes.
-                        for _tm in re.finditer(
-                                r"([A-Za-z_][A-Za-z0-9_.]*)"
-                                r"\[([^\]]+)\]", text):
-                            _t = sheet.tables.get(
-                                _tm.group(1).casefold())
-                            _col = _tm.group(2).strip()
-                            if _t is None or (
-                                    not _col.startswith("#")
-                                    and not _col.startswith("@")
-                                    and _col.casefold() not in {
-                                        c.casefold()
-                                        for c in _t[1]}):
-                                bad = True
-                        if re.search(r"\[(?:\d+|[^\]]*\.)",
-                                     text):
-                            bad = True
                     if not bad and text and not text.startswith('"'):
                         # SUM(Missing!A1:A3) is as broken as a
                         # bare Missing!A1: scan every qualifier,
@@ -6064,6 +6358,8 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 r"[A-Za-z_\u4e00-\u9fff]"
                                 r"[A-Za-z0-9_.\u4e00-\u9fff]*)!",
                                 " ", _scan_dv)
+                            _scan_dv = _blank_structured(
+                                _scan_dv, sheet.tables)[0]
                             _dv_bound = set()
                             for _lm in re.finditer(
                                     r"\b(?:LET|LAMBDA)\s*\(",
@@ -6836,6 +7132,7 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
     # Structured-reference column names and array
     # constants are structure: Table1[2024 Amount],
     # INDEX({10,20;30,40},2,1).
+    scrubbed = _blank_structured(scrubbed, {})[0]
     scrubbed = re.sub(r"\[[^\]]*\]", " ", scrubbed)
     scrubbed = re.sub(r"\{[^}]*\}", " ", scrubbed)
     scrubbed = _blank_structural(scrubbed)
@@ -6978,132 +7275,89 @@ def _split_args(args_text: str) -> list[str]:
     return [a.strip() for a in args]
 
 
-def _arg_bounds(arg: str, sheet=None, _seen=(), row=None):
-    """Bounds for one aggregate argument, or None if not resolvable
-    to a same-sheet range (cross-sheet and computed arguments are
-    not re-evaluated rather than guessed at). A qualifier naming
-    this very sheet (SUM(Data!A1:A2) on Data) is same-sheet, and
-    defined names / table columns resolve to their ranges."""
-    sheet_name = sheet.name if sheet is not None else ""
-    arg = arg.strip()
+def _arg_bounds_ex(arg: str, sheet=None, _seen=(), row=None,
+                   col=None):
+    """(bounds, owner_sheet_name) for one aggregate argument,
+    or None.  Cross-sheet structured references and qualified
+    ranges resolve to their owning sheet; callers that read
+    cells must use the owner, never apply the coordinates to
+    the wrong sheet.  Bare Table1 is the data body;
+    unqualified [@Col] resolves against the table containing
+    (row, col) on this sheet."""
+    arg = (arg or "").strip().lstrip("=")
     while arg.startswith("(") and arg.endswith(")"):
         arg = arg[1:-1].strip()
     match = _ARG_REF.match(arg)
     if match:
         qualifier = match.group(1)
+        owner = sheet.name if sheet is not None else None
         if qualifier:
-            name = qualifier[1:-1].replace("''", "'") \
+            owner = qualifier[1:-1].replace("''", "'") \
                 if qualifier.startswith("'") else qualifier
-            if name.casefold() != sheet_name.casefold():
-                return None
         ref = _REF_TOKEN.fullmatch(
             re.sub(r"\s+", "", match.group(2)))
-        return _ref_bounds(ref) if ref else None
+        bounds = _ref_bounds(ref) if ref else None
+        return (bounds, owner) if bounds else None
     if sheet is None:
         return None
-    # Defined name: SUM(Sales) where Sales = Data!$A$1:$A$2.
+    # Structured reference, qualified or unqualified.
+    refs = _structured_refs(arg)
+    if len(refs) == 1 and refs[0][0] == 0 \
+            and refs[0][1] == len(arg):
+        _start, _end, name, inner = refs[0]
+        if name is not None:
+            entry = sheet.tables.get(name.casefold())
+            if entry is None:
+                return None
+            bounds = _structured_bounds(inner, entry, row=row)
+            owner = entry[4] if len(entry) > 4 else sheet.name
+            return (bounds, owner) if bounds else None
+        # Unqualified: the containing table on this sheet.
+        if row is None:
+            return None
+        candidates = []
+        for _bounds, _cols, _tot, _hdr, _specs, _tname \
+                in sheet.table_specs:
+            if _bounds[0] + _hdr <= row <= _bounds[1] - _tot \
+                    and (col is None
+                         or _bounds[2] <= col <= _bounds[3]):
+                candidates.append(
+                    (_bounds, _cols, _tot, _hdr, sheet.name))
+        if len(candidates) != 1:
+            return None
+        bounds = _structured_bounds(
+            inner, candidates[0], row=row)
+        return (bounds, sheet.name) if bounds else None
+    # Bare table name: the data body.
+    entry = sheet.tables.get(arg.casefold())
+    if entry is not None and _IDENT_RE.fullmatch(arg):
+        bounds = _structured_bounds("#Data", entry)
+        owner = entry[4] if len(entry) > 4 else sheet.name
+        return (bounds, owner) if bounds else None
+    # Defined name: SUM(Sales) where Sales = Data!$A$1:$A$2
+    # or Sales = Table1[[#Data],[Amount]].
     target = sheet.defined_names.get(arg.casefold())
     if target:
-        if len(_seen) > 64:
-            return None
-        if arg.casefold() in _seen:
-            return None  # name chain cycle: LoopA -> LoopB -> LoopA
-        return _arg_bounds(
-            target, sheet, _seen + (arg.casefold(),))
-    # Structured reference: SUM(Table1[Amount]) / Table1[[#Data],[Amount]]
-    table_match = re.fullmatch(
-        r"([A-Za-z_\u4e00-\u9fff]"
-        r"[A-Za-z0-9_.\u4e00-\u9fff]*)\[(.+)\]", arg)
-    if table_match:
-        table = sheet.tables.get(table_match.group(1).casefold())
-        if table and len(table) > 4 and \
-                table[4].casefold() != sheet.name.casefold():
-            # Bounds are coordinates on the owning sheet;
-            # applying them to this sheet reads the wrong
-            # cells (false clean / false alarm). Unresolved
-            # is the honest verdict here.
-            return None
-        if table:
-            (r_lo, r_hi, c_lo, c_hi), columns, totals = \
-                table[0], table[1], table[2]
-            headers = table[3] if len(table) > 3 else 1
-            inner = table_match.group(2).strip()
-            names = [c.casefold() for c in columns]
-
-            def column_bounds(column, first, last):
-                if first > last:
-                    return None
-                if column.casefold() in names:
-                    col = c_lo + names.index(column.casefold())
-                    return (first, last, col, col)
-                return None
-
-            if inner == "#All":
-                return (r_lo, r_hi, c_lo, c_hi)
-            if inner == "#Data":
-                return (r_lo + headers, r_hi - totals,
-                        c_lo, c_hi) \
-                    if r_lo + headers <= r_hi - totals else None
-            if inner == "#Headers":
-                return (r_lo, r_lo + headers - 1, c_lo, c_hi) \
-                    if headers else None
-            if inner == "#Totals":
-                return (r_hi - totals + 1, r_hi, c_lo, c_hi) \
-                    if totals else None
-            spec = re.fullmatch(
-                r"\[(#Data|#Headers|#Totals|#All|#This Row)\],"
-                r"\[([^\]]+)\]", inner)
-            if spec and spec.group(1) == "#This Row":
-                if row is None or not (
-                        r_lo + headers <= row
-                        <= r_hi - totals):
-                    return None
-                return column_bounds(
-                    re.sub(r"'([\[\]#@])", r"\1",
-                           spec.group(2).strip()), row, row)
-            if spec:
-                kind, column = spec.group(1), re.sub(r"'([\[\]#@])", r"\1", spec.group(2).strip())
-                if kind == "#Headers" and not headers:
-                    return None
-                spans = {"#Data": (r_lo + headers,
-                                   r_hi - totals),
-                         "#Headers": (r_lo,
-                                      r_lo + headers - 1),
-                         "#Totals": (r_hi - totals + 1, r_hi),
-                         "#All": (r_lo, r_hi)}
-                first, last = spans[kind]
-                return column_bounds(column, first, last)
-            def unescape(name):
-                return re.sub(r"'([\[\]#@])", r"\1", name)
-            if inner.startswith("@") or inner.startswith("[@]"):
-                # This-row: Table1[@Amount] / [[@],[Amount]].
-                # Outside the data rows there is no this-row
-                # intersection (Excel: #VALUE!); resolving
-                # it as a plain cell is a false clean.
-                if row is None or not (
-                        r_lo + headers <= row
-                        <= r_hi - totals):
-                    return None
-                column = inner[1:].strip("[], ")
-                if column.startswith(","):
-                    column = column[1:].strip("[] ")
-                return column_bounds(unescape(column), row, row)
-            range_match = re.fullmatch(
-                r"\[([^\]]+)\]:\[([^\]]+)\]", inner)
-            if range_match:
-                first = unescape(range_match.group(1).strip())
-                last = unescape(range_match.group(2).strip())
-                if first.casefold() in names and \
-                        last.casefold() in names:
-                    _ci = [c_lo + names.index(first.casefold()),
-                           c_lo + names.index(last.casefold())]
-                    return (r_lo + headers, r_hi - totals,
-                            min(_ci), max(_ci))
-                return None
-            column = unescape(inner.strip("[]"))
-            return column_bounds(column, r_lo + headers,
-                                 r_hi - totals)
+        if len(_seen) > 64 or arg.casefold() in _seen:
+            return None  # name chain cycle
+        return _arg_bounds_ex(
+            target, sheet, _seen + (arg.casefold(),),
+            row=row, col=col)
     return None
+
+
+def _arg_bounds(arg: str, sheet=None, _seen=(), row=None,
+                col=None):
+    """Same-sheet bounds only: cross-sheet coordinates must
+    never be read against this sheet's cells."""
+    found = _arg_bounds_ex(arg, sheet, _seen, row=row, col=col)
+    if not found:
+        return None
+    bounds, owner = found
+    if sheet is not None and owner is not None and \
+            owner.casefold() != sheet.name.casefold():
+        return None
+    return bounds
 
 
 def _blank_iferror(formula: str) -> str:
@@ -7244,6 +7498,17 @@ _TOKEN_RE = re.compile(r"""
 def _tokenize(formula: str):
     tokens, pos = [], 0
     while pos < len(formula):
+        # Structured references first: nested brackets and
+        # escaped column names (X']2024) defeat the regex.
+        _idm = _IDENT_RE.match(formula, pos)
+        if formula[pos] == "[" or (_idm and _idm.end() < len(formula)
+                                   and formula[_idm.end()] == "["):
+            _all = _structured_refs(formula[pos:], first_only=True)
+            if _all and _all[0][0] == 0:
+                _end = _all[0][1]
+                tokens.append(("table", formula[pos:pos + _end]))
+                pos += _end
+                continue
         match = _TOKEN_RE.match(formula, pos)
         if not match:
             raise _Unknown(formula[pos:pos + 10])
@@ -7515,8 +7780,9 @@ def _has_relative_ref(target) -> bool:
 
 class _Evaluator:
     def __init__(self, sheet, ordered, by_col, by_row, depth=0,
-                 row=None, env=None, resolving=None):
+                 row=None, env=None, resolving=None, col=None):
         self.row = row
+        self.col = col
         self.sheet = sheet
         self.ordered = ordered
         self.by_col = by_col
@@ -7550,7 +7816,8 @@ class _Evaluator:
             sub = _Evaluator(src, self.ordered, self.by_col,
                              self.by_row, self.depth + 1,
                              row=cell.row, env=dict(self.env),
-                             resolving=self.resolving)
+                             resolving=self.resolving,
+                             col=cell.col)
             result = sub.eval(_parse_formula(cell.formula))
             if isinstance(result, _Range):
                 result = sub.scalar(result)
@@ -7912,15 +8179,34 @@ class _Evaluator:
                 raise _Unknown("unresolvable reference")
             return _Range(bounds, sheet=_target_sheet)
         if kind == "table":
-            bounds = _arg_bounds(node[1], self.sheet,
-                                 row=self.row)
-            if bounds is None:
+            found = _arg_bounds_ex(node[1], self.sheet,
+                                   row=self.row, col=self.col)
+            if found is None:
                 raise _Unknown("unresolvable table reference")
-            return _Range(bounds)
+            bounds, owner = found
+            owner_sheet = self.sheet
+            if owner and owner.casefold() != \
+                    self.sheet.name.casefold():
+                owner_sheet = self.sheet.all_sheets.get(
+                    owner.casefold())
+                if owner_sheet is None:
+                    raise _Unknown("table on a missing sheet")
+            return _Range(bounds, sheet=owner_sheet)
         if kind == "name":
             key = node[1].casefold().removeprefix("_xlpm.")
             if key in self.env:
                 return self.env[key]
+            if key in self.sheet.tables and \
+                    key not in self.sheet.defined_names:
+                found = _arg_bounds_ex(node[1], self.sheet,
+                                       row=self.row,
+                                       col=self.col)
+                if found is None:
+                    raise _Unknown("empty table data body")
+                bounds, owner = found
+                owner_sheet = self.sheet.all_sheets.get(
+                    (owner or "").casefold(), self.sheet)
+                return _Range(bounds, sheet=owner_sheet)
             target = self.sheet.defined_names.get(key)
             if target is None:
                 raise _Unknown("undefined name")
@@ -7940,7 +8226,8 @@ class _Evaluator:
             cache = self.sheet.__dict__.setdefault(
                 "_name_value_cache", {})
             _row_dep = bool(re.search(
-                r"\b(?:ROW|COLUMN|OFFSET|INDIRECT)\s*\(",
+                r"\b(?:ROW|COLUMN|OFFSET|INDIRECT)\s*\(|"
+                r"\[@|#This Row",
                 target, re.IGNORECASE))
             if _row_dep:
                 # Value depends on the using cell: evaluate
@@ -7953,7 +8240,7 @@ class _Evaluator:
                         self.sheet, self.ordered, self.by_col,
                         self.by_row, self.depth + 1,
                         row=self.row, env=dict(self.env),
-                        resolving=self.resolving).eval(
+                        resolving=self.resolving, col=self.col).eval(
                             _parse_formula(target.lstrip("=")))
                 finally:
                     self.resolving.discard(key)
@@ -7978,9 +8265,14 @@ class _Evaluator:
                     raise _Unknown("undefined name")
                 if _has_relative_ref(cur_target):
                     raise _Unknown("relative defined name")
-                bounds = _arg_bounds(cur_target, self.sheet)
-                if bounds is not None:
-                    cache[cur] = _Range(bounds)
+                found = _arg_bounds_ex(
+                    cur_target, self.sheet, row=self.row,
+                    col=self.col)
+                if found is not None:
+                    bounds, owner = found
+                    owner_sheet = self.sheet.all_sheets.get(
+                        (owner or "").casefold(), self.sheet)
+                    cache[cur] = _Range(bounds, sheet=owner_sheet)
                     break
                 scrub = _scrub_strings(cur_target)
                 refs = {
@@ -8013,7 +8305,7 @@ class _Evaluator:
                         self.sheet, self.ordered, self.by_col,
                         self.by_row, self.depth + 1,
                         row=self.row, env=env,
-                        resolving=self.resolving)
+                        resolving=self.resolving, col=self.col)
                     cache[name_key] = sub.eval(node)
                 finally:
                     self.resolving.discard(name_key)
@@ -11455,7 +11747,7 @@ def _text_format(value, fmt, date1904=False):
 _EVAL_COUNT = [0]
 
 
-def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None):
+def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None, col=None):
     """(value, known_error): value None when not re-evaluable."""
     _EVAL_COUNT[0] += 1
     if _EVAL_COUNT[0] % 512 == 0:
@@ -11464,10 +11756,10 @@ def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None):
         return None, False
     try:
         node = _parse_formula(formula)
-        result = _Evaluator(sheet, ordered, by_col, by_row, row=row).eval(node)
+        result = _Evaluator(sheet, ordered, by_col, by_row, row=row, col=col).eval(node)
         if isinstance(result, _Range):
             result = _Evaluator(sheet, ordered, by_col,
-                                by_row, row=row).scalar(result)
+                                by_row, row=row, col=col).scalar(result)
             if result is None:
                 result = 0.0  # =B9 over a blank cell is 0
         if result is None:
@@ -11551,8 +11843,29 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                     f"totalsRowFunction={fn} but the table has "
                     "no totals row; the declared total was not "
                     "verified")
+            _entry = (bounds, columns, totals, headers,
+                      sheet.name)
+            for _meta_formula, _meta_row in (
+                    (calc, data_lo),
+                    (totals_formula, r_hi)):
+                if _meta_formula:
+                    _magic = _magic_numbers(
+                        _meta_formula.lstrip("="),
+                        sheet.decimal_comma)
+                    if _magic:
+                        add("warning", "hardcoded-in-formula",
+                            coord(_meta_row, col),
+                            f"table {name} column {col_name!r} "
+                            f"formula hard-codes number(s) "
+                            f"{', '.join(_magic)}: "
+                            f"={_meta_formula.lstrip('=')} — put "
+                            "the value in a cell so it can be "
+                            "audited and changed in one place")
             if calc and (len(calc) > MAX_FORMULA_CHARS
-                         or _formula_rot(calc, sheet.defined_names, sheet.tables)
+                         or _formula_rot(
+                             calc, sheet.defined_names,
+                             sheet.tables,
+                             context_entry=_entry)
                          or _VOLATILE_EXTERNAL.search(calc)):
                 add("warning", "unread-content",
                     coord(data_lo, col),
@@ -11587,7 +11900,7 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                         _this_row, formula)
                     expected, known_error = _eval_formula(
                         formula, sheet, ordered, by_col, by_row,
-                        row=row)
+                        row=row, col=col)
                     if known_error:
                         add("error", "stale-or-wrong-total",
                             cell.ref,
@@ -11640,11 +11953,25 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                 for c in data_cells)
             expected = None
             if totals_formula or fn == "custom":
+                if totals_formula and _formula_rot(
+                        totals_formula, sheet.defined_names,
+                        sheet.tables, context_entry=_entry):
+                    add("warning", "unread-content",
+                        coord(totals_row, col),
+                        f"table {name} column {col_name!r} has "
+                        "a custom totals-row formula that could "
+                        "not be re-evaluated; its stored total "
+                        "was not verified")
+                    continue
                 if totals_formula:
                     expected, _err = _eval_formula(
                         totals_formula.lstrip("="), sheet, ordered,
-                        by_col, by_row, row=totals_row)
+                        by_col, by_row, row=totals_row, col=col)
                 if expected is None or isinstance(expected, str):
+                    if not totals_formula and cell is not None \
+                            and cell.formula:
+                        continue  # cell formula verified as a
+                        # formula cell (stale/magic checks)
                     add("warning", "unread-content",
                         coord(totals_row, col),
                         f"table {name} column {col_name!r} has "
@@ -12047,7 +12374,26 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     _seen_unresolved = set()
     _error_cells = set()
 
+    # A table totals cell whose declared function is not a
+    # plain sum (average/min/max/count/stdDev/var/custom or a
+    # totals-row formula) is verified against that function
+    # by _check_table_specs; the labelled-total sum check
+    # must not also judge it as a sum (correct average 25
+    # under a Total label is not a wrong total of 50).
+    _nonsum_totals = set()
+    for _b, _cols, _tot, _hdr, _specs, _tname \
+            in sheet.table_specs:
+        if _tot < 1:
+            continue
+        for _i, (_fn, _lbl, _calc, _tf) in enumerate(_specs):
+            if _fn not in ("sum", "none") or _tf:
+                _nonsum_totals.add(coord(_b[1], _b[2] + _i))
+
     def add(sev, code, cell_ref, msg):
+        if code == "total-mismatch" \
+                and cell_ref in _nonsum_totals \
+                and msg.startswith("labelled total"):
+            return
         if sev == "error":
             _error_cells.add(cell_ref)
         # One unresolved/circular warning per cell: three
@@ -12586,9 +12932,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         # branch of IF(TRUE,...,1/0) / IF(FALSE,1/0,...).
         _div_scan = scrubbed
         _div_scan = _ERROR_TOKEN_RE.sub(" ", _div_scan)
-        _div_scan = re.sub(
-            r"[A-Za-z_一-鿿][A-Za-z0-9_.一-鿿]*"
-            r"\[(?:[^\[\]]|\[[^\]]*\])*\]", " ", _div_scan)
+        _div_scan = _blank_structured(_div_scan, sheet.tables)[0]
         for _gm in list(re.finditer(
                 r"\b(?:ISERROR|ISERR|IFERROR|ISNA|ISNUMBER|"
                 r"ISTEXT|ISBLANK|ISLOGICAL|ISREF|ISNONTEXT|ISFORMULA|"
@@ -12623,7 +12967,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 return None, False
             value, err = _eval_formula(
                 arg, sheet, ordered, by_col, by_row,
-                row=cell.row)
+                row=cell.row, col=cell.col)
             # String selectors coerce as Excel does:
             # IF("TRUE",...), CHOOSE("1",...), IFS("FALSE",...)
             # select a branch; IF("x",...) is a known error
@@ -12891,7 +13235,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 # because its stored value is not a number.
                 expected, known_error = _eval_formula(
                     formula, sheet, ordered, by_col, by_row,
-                    row=cell.row)
+                    row=cell.row, col=cell.col)
                 if known_error and "#REF!" not in scrubbed:
                     add("error", "formula-error", cell.ref,
                         f"={formula} evaluates to an error"
@@ -12989,9 +13333,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         _scan = re.sub(
             r"(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!",
             "", _scan)
-        _scan = re.sub(
-            r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*"
-            r"\[(?:[^\[\]]|\[[^\]]*\])*\]", " ", _scan)
+        _scan = _blank_structured(_scan, sheet.tables)[0]
         _scan = re.sub(
             r"[A-Za-z_][A-Za-z0-9_.]*\s*\(", "(", _scan)
         _scan = re.sub(r"\b\d+(?:\.\d*)?[eE][+-]?\d+\b|"
@@ -13065,7 +13407,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         _sum_bounds = []
         for _args_text, _st, _en in _sum_calls:
             for _arg in _split_args(_args_text):
-                _b = _arg_bounds(_arg, sheet)
+                _b = _arg_bounds(_arg, sheet, row=cell.row,
+                                 col=cell.col)
                 if _b:
                     _sum_bounds.append((_b, _st, _en, _arg))
         if _sum_bounds or "+" in scrubbed or any(
@@ -13138,6 +13481,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             # SUM(B1:B2)+B3. Text scanning missed all three
             # shapes. Subtracted leaves are exclusions.
             _terms = []
+            _xterms = []
             try:
                 _ast = _parse_formula(formula)
             except _Unknown:
@@ -13145,19 +13489,21 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             if _ast is not None:
                 _leaf = [0]
                 def _collect(node, sign, aggregate=False,
-                             sumlike=True, crit_sig=None):
+                             sumlike=True, crit_sig=None,
+                             kind=None):
                     if not isinstance(node, tuple) or not node:
                         return
                     if node[0] == "bin" and node[1] in "+-":
                         _collect(node[2], sign, aggregate,
-                                 sumlike, crit_sig)
+                                 sumlike, crit_sig, kind)
                         _collect(node[3], sign if node[1] == "+"
                                  else -sign, aggregate, sumlike,
-                                 crit_sig)
+                                 crit_sig, kind)
                     elif node[0] == "un":
                         _collect(node[2],
                                  -sign if node[1] == "-" else sign,
-                                 aggregate, sumlike, crit_sig)
+                                 aggregate, sumlike, crit_sig,
+                                 kind)
                     elif node[0] == "call" and node[1] in (
                             "SUM", "MAX", "MIN", "ABS",
                             "AVERAGE", "COUNT", "COUNTA",
@@ -13222,7 +13568,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 _a, sign, aggregate=True,
                                 sumlike=node[1] not in (
                                     "MAX", "MIN", "ABS"),
-                                crit_sig=crit_sig)
+                                crit_sig=crit_sig,
+                                kind=kind or node[1])
                     elif node[0] == "bin" and node[1] in "*/":
                         # SUM(B3)*1 is still adding B3.
                         for _side, _other in (
@@ -13231,7 +13578,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             if _other[0] == "num" and \
                                     _other[1] == 1:
                                 _collect(_side, sign, aggregate,
-                                         sumlike, crit_sig)
+                                         sumlike, crit_sig, kind)
                                 break
                     elif sign > 0 and node[0] in (
                             "ref", "name", "table"):
@@ -13243,14 +13590,21 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             if _q.casefold() != \
                                     sheet.name.casefold():
                                 return
-                        _b = _arg_bounds(_text, sheet)
-                        if _b:
+                        _found = _arg_bounds_ex(
+                            _text, sheet, row=cell.row,
+                            col=cell.col)
+                        if _found:
+                            _b, _owner = _found
+                            if _owner and _owner.casefold() \
+                                    != sheet.name.casefold():
+                                _xterms.append((_b, _owner, kind))
+                                return
                             _leaf[0] += 1
                             _terms.append((
                                 _b, _leaf[0],
                                 aggregate or _b[0] != _b[1]
                                 or _b[2] != _b[3], sumlike,
-                                crit_sig))
+                                crit_sig, kind))
                 try:
                     _collect(_ast, 1)
                 except RecursionError:
@@ -13306,6 +13660,72 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 _outer_ignores_subtotal = _ignores_nested(_ast)
             except RecursionError:
                 _outer_ignores_subtotal = False
+            # Table totals double-count, label or not:
+            # SUM(data)+SUM(totals), SUBTOTAL(109,data,totals)
+            # and SUM(#Data,#Totals) add the totals cell and
+            # the data it already sums.  AVERAGE(#All) is not
+            # a sum and stays clean; a SUBTOTAL outer call
+            # skips a nested SUBTOTAL totals cell by design.
+            def _table_double(bounds_list, specs, owner_sheet):
+                for _tb, _tcols, _ttot, _thdr, _tspecs, _tn \
+                        in specs:
+                    if _ttot < 1:
+                        continue
+                    for _i, (_fn, _l, _c, _tf) in \
+                            enumerate(_tspecs):
+                        if _fn not in ("sum", "custom") \
+                                and not _tf:
+                            continue
+                        _col = _tb[2] + _i
+                        _tot_cell = owner_sheet.get(
+                            _tb[1], _col) if owner_sheet else None
+                        if _tot_cell is None or \
+                                _tot_cell.number is None:
+                            continue
+                        _hits_tot = any(
+                            b[0] <= _tb[1] <= b[1]
+                            and b[2] <= _col <= b[3]
+                            for b in bounds_list)
+                        _hits_data = any(
+                            b[0] <= _tb[1] - _ttot
+                            and b[1] >= _tb[0] + _thdr
+                            and b[2] <= _col <= b[3]
+                            for b in bounds_list)
+                        if _hits_tot and _hits_data:
+                            return _tn, _tot_cell
+                return None
+            _sum_bounds_list = [
+                t[0] for t in _terms
+                if len(t) < 6 or t[5] in (
+                    None, "SUM", "SUBTOTAL", "AGGREGATE",
+                    "PRODUCT")]
+            _td = _table_double(
+                _sum_bounds_list, sheet.table_specs, sheet)
+            if _td is None and _xterms:
+                _by_owner = {}
+                for _b, _owner, _kind in _xterms:
+                    if _kind in (None, "SUM", "SUBTOTAL",
+                                 "AGGREGATE", "PRODUCT"):
+                        _by_owner.setdefault(
+                            _owner.casefold(), []).append(_b)
+                for _owner_key, _blist in _by_owner.items():
+                    _osheet = sheet.all_sheets.get(_owner_key)
+                    if _osheet is not None:
+                        _td = _table_double(
+                            _blist, _osheet.table_specs, _osheet)
+                        if _td:
+                            break
+            if _td is not None and not (
+                    _outer_ignores_subtotal
+                    and _td[1].formula and re.match(
+                        r"\s*\+?\(?\s*(?:_xlfn\.)?"
+                        r"(?:SUBTOTAL|AGGREGATE)\s*\(",
+                        _td[1].formula, re.IGNORECASE)):
+                add("warning", "double-counted-subtotal",
+                    cell.ref,
+                    f"formula adds the table {_td[0]} totals "
+                    f"cell {_td[1].ref} and the data it "
+                    "already totals, counting them twice")
             _dc_labelled = None
             _sumlike = _sumlike_ids()
             # Only labelled totals inside a term's bounds can
@@ -13512,7 +13932,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 # SUM(B3,B1:B2) where B3 is the subtotal of
                 # B1:B2 counts them twice across arguments.
                 _all_bounds = [b for b in (
-                    _arg_bounds(a, sheet)
+                    _arg_bounds(a, sheet, row=cell.row,
+                                col=cell.col)
                     for a in _split_args(args_text)) if b]
                 _dc = False
                 for _r_lo, _r_hi, _c_lo, _c_hi in _all_bounds:
@@ -13572,7 +13993,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     if isinstance(opt_value, (int, float)):
                         aggregate_option = int(opt_value)
             for arg in _split_args(args_text):
-                bounds = _arg_bounds(arg, sheet)
+                bounds = _arg_bounds(arg, sheet, row=cell.row,
+                                     col=cell.col)
                 if bounds is None and fn == "SUMPRODUCT":
                     for _rm in _REF_TOKEN.finditer(arg):
                         _rb = _ref_bounds(_rm)
@@ -13591,6 +14013,34 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 "values still count")
                             break
                 if bounds is None:
+                    _xfound = _arg_bounds_ex(
+                        arg, sheet, row=cell.row, col=cell.col)
+                    if _xfound is not None:
+                        # Cross-sheet range/table: the
+                        # evaluator verifies the cached value
+                        # against the owning sheet; here only
+                        # the hidden-in-aggregate disclosure
+                        # needs the owner's hidden rows/cols.
+                        _xb, _xowner = _xfound
+                        _xsheet = sheet.all_sheets.get(
+                            (_xowner or "").casefold())
+                        if _xsheet is not None and fn not in (
+                                "SUBTOTAL", "AGGREGATE") and any(
+                                _xb[0] <= o.row <= _xb[1]
+                                and _xb[2] <= o.col <= _xb[3]
+                                and (o.row in _xsheet.hidden_rows
+                                     or o.col
+                                     in _xsheet.hidden_cols)
+                                and (o.number is not None
+                                     or o.formula)
+                                for o in _xsheet.cells.values()):
+                            add("warning",
+                                "hidden-in-aggregate", cell.ref,
+                                f"{fn}({arg}) includes hidden "
+                                "row(s)/column(s) on sheet "
+                                f"{_xsheet.name}; hidden values "
+                                "still count")
+                        continue
                     if fn in ("SUM", "AVERAGE", "COUNT", "MIN", "MAX",
                               "PRODUCT") and arg.upper() not in (
                             "TRUE", "FALSE") and arg.casefold() not in {
@@ -13785,7 +14235,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         if cell.number is not None and not circular:
             expected, known_error = _eval_formula(
                 formula, sheet, ordered, by_col, by_row,
-                row=cell.row)
+                row=cell.row, col=cell.col)
             if expected is None and not known_error and re.fullmatch(
                     r'"(?:[^"]|"")*"', formula.strip()):
                 literal = parse_number(
@@ -18151,6 +18601,18 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 f"but the {len(nums) - 1} numbers to its "
                 f"right add up to "
                 f"{_fmt(sum(o.number for o in nums[1:]))}"))
+    # Non-sum table totals cells are judged by their
+    # declared function, not as labelled sums.
+    _nonsum = set()
+    for _b, _cols, _tot, _hdr, _specs, _tn in sheet.table_specs:
+        if _tot >= 1:
+            for _i, (_fn, _l, _c, _tf) in enumerate(_specs):
+                if _fn not in ("sum", "none") or _tf:
+                    _nonsum.add(coord(_b[1], _b[2] + _i))
+    if _nonsum:
+        findings = [f for f in findings if not (
+            f.code == "total-mismatch" and f.cell in _nonsum
+            and f.message.startswith("labelled total"))]
     return findings
 
 
