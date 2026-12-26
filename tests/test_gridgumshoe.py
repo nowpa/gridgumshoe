@@ -15,9 +15,30 @@ ROOT = Path(__file__).resolve().parent.parent
 def codes(findings):
     return {(f.code, f.cell) for f in findings}
 
+_PKG_CT = (
+    '<Types xmlns="http://schemas.openxmlformats.org/package/'
+    '2006/content-types"><Default Extension="rels" ContentType='
+    '"application/vnd.openxmlformats-package.relationships+xml"/>'
+    '<Default Extension="xml" ContentType="application/xml"/>'
+    '<Override PartName="/xl/workbook.xml" ContentType='
+    '"application/vnd.openxmlformats-officedocument.'
+    'spreadsheetml.sheet.main+xml"/></Types>')
+_PKG_RELS = (
+    '<Relationships xmlns="http://schemas.openxmlformats.org/'
+    'package/2006/relationships"><Relationship Id="rId1" '
+    'Type="http://schemas.openxmlformats.org/officeDocument/'
+    '2006/relationships/officeDocument" '
+    'Target="xl/workbook.xml"/></Relationships>')
+
+
+def write_pkg(z):
+    z.writestr("[Content_Types].xml", _PKG_CT)
+    z.writestr("_rels/.rels", _PKG_RELS)
+
 
 def make_xlsx(path, sheet_xml, shared=None):
     with zipfile.ZipFile(path, "w") as z:
+        write_pkg(z)
         z.writestr("xl/workbook.xml",
                    '<workbook xmlns:r="http://schemas.openxmlformats.org/'
                    'officeDocument/2006/relationships"><sheets>'
@@ -482,6 +503,7 @@ class PreReleaseProbes(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 z.writestr("xl/workbook.xml",
                            '<workbook xmlns:r="http://schemas.'
                            'openxmlformats.org/officeDocument/2006/'
@@ -699,6 +721,7 @@ class CheckerB3AndA(unittest.TestCase):
                 make_xlsx(p, sheet_xml, shared)
             else:
                 with zipfile.ZipFile(p, "w") as z:
+                    write_pkg(z)
                     z.writestr("xl/workbook.xml", wb or (
                         '<workbook xmlns:r="http://schemas.openxmlformats'
                         '.org/officeDocument/2006/relationships"><sheets>'
@@ -863,6 +886,7 @@ class CheckerAStaticTickets(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 z.writestr("xl/workbook.xml", wb or (
                     '<workbook xmlns:r="http://schemas.openxmlformats.org/'
                     'officeDocument/2006/relationships"><sheets>'
@@ -1087,6 +1111,7 @@ class ProbeRound20261225Late(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 z.writestr(
                     "xl/workbook.xml",
                     '<workbook xmlns:r="http://schemas.openxmlformats'
@@ -1108,6 +1133,7 @@ class ProbeRound20261225Late(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 z.writestr(
                     "xl/workbook.xml",
                     '<workbook xmlns:r="http://schemas.openxmlformats'
@@ -2355,6 +2381,7 @@ class DirectionModel20261226(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 z.writestr(
                     "xl/workbook.xml",
                     '<workbook xmlns:r="http://schemas.'
@@ -2404,6 +2431,7 @@ class ClosingProbe20261226(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 for name, body in parts.items():
                     z.writestr(name, body)
             return cs.check(cs.load(p))
@@ -5779,6 +5807,7 @@ class FreezeProbe34_20261226(unittest.TestCase):
         with _tf.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 z.writestr(
                     "xl/workbook.xml",
                     '<workbook xmlns:r="http://schemas.'
@@ -5879,6 +5908,7 @@ class FreezeProbe35_20261226(unittest.TestCase):
         with _tf.TemporaryDirectory() as d:
             p = Path(d) / "t.xlsx"
             with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
                 z.writestr(
                     "xl/workbook.xml",
                     '<workbook xmlns:r="http://schemas.'
@@ -6316,3 +6346,739 @@ class FreezeProbe41_20261226(unittest.TestCase):
                  "item,amt\nSubtotal,100\nAlennus,10%\nTotal,999\n")]:
             self.assertEqual(self.run_csv(good), [], good)
             self.assertTrue(self.run_csv(bad), bad)
+
+
+class FreezeRound20261226B(unittest.TestCase):
+    """B vocabulary sets: discount/total/subtotal per language,
+    amount + percent paired clean/flag."""
+    run_csv = CsvChecks.run_csv
+
+    LANGS = [
+        # (discount, subtotal, total)
+        ("Έκπτωση", "Υποσύνολο", "Σύνολο"),
+        ("Reducere", "Subtotal", "Total de plată"),
+        ("Отстъпка", "Междинна сума", "Общо"),
+        ("Знижка", "Підсумок", "Разом"),
+        ("Popust", "Međuzbir", "Ukupno"),
+        ("Попуст", "Међузбир", "Укупно"),
+        ("Popust", "Međuzbroj", "Sveukupno"),
+        ("Zľava", "Medzisúčet", "Spolu"),
+        ("Nuolaida", "Tarpinė suma", "Iš viso"),
+        ("Atlaide", "Starpsumma", "Kopā"),
+        ("Allahindlus", "Vahesumma", "Kokku"),
+        ("Soodustus", "Vahesumma", "Kokku"),
+        ("Popust", "Vmesna vsota", "Skupaj"),
+        ("İndirim", "Ara Toplam", "Toplam"),
+        ("Iskonto", "Ara Toplam", "Genel Toplam"),
+        ("تخفیف", "جمع فرعی", "جمع کل"),
+        ("رعایت", "ذیلی کل", "کل رقم"),
+        ("తగ్గింపు", "ఉపమొత్తం", "మొత్తం"),
+        ("ರಿಯಾಯಿತಿ", "ಉಪಮೊತ್ತ", "ಒಟ್ಟು"),
+        ("കിഴിവ്", "ഉപആകെ", "ആകെ"),
+        ("ਛੋਟ", "ਉਪ-ਕੁੱਲ", "ਕੁੱਲ"),
+        ("છૂટ", "પેટા કુલ", "કુલ"),
+        ("सूट", "उपएकूण", "एकूण"),
+        ("Punguzo", "Jumla ndogo", "Jumla kuu"),
+        ("Rangwame", "Ƙaramin jimla", "Jimla"),
+        ("Ẹ̀dinwó", "Àpapọ̀ kékeré", "Àpapọ̀"),
+        ("Mbelata", "Obere ngụkọta", "Ngụkọta"),
+        ("ቅናሽ", "ንዑስ ድምር", "ድምር"),
+        ("छुट", "उपजम्मा", "जम्मा"),
+        ("လျှော့စျေး", "ပေါင်းချုပ်", "စုစုပေါင်း"),
+        ("បញ្ចុះតម្លៃ", "សរុបរង", "សរុប"),
+        ("වට්ටම", "උප එකතුව", "එකතුව"),
+        ("ສ່ວນຫຼຸດ", "ຍອດຍ່ອຍ", "ລວມທັງໝົດ"),
+        ("Chegirma", "Oraliq jami", "Jami"),
+        ("Чегирма", "Оралик жами", "Жами"),
+        ("Жеңілдік", "Аралық сома", "Барлығы"),
+        ("Жеңилдик", "Аралык сумма", "Бардыгы"),
+        ("Тахфиф", "Ҷамъи мобайнӣ", "Ҳамагӣ"),
+        ("Хөнгөлөлт", "Завсрын дүн", "Нийт дүн"),
+        ("Зніжка", "Прамежкавая сума", "Разам"),
+        ("ფასდაკლება", "შუალედური ჯამი", "სულ"),
+        ("Զեղչ", "Ենթագումար", "Ընդամենը"),
+        ("Endirim", "Ara cəm", "Cəmi"),
+        ("Descompte", "Subtotal", "Import total"),
+        ("Deskontua", "Azpitotala", "Guztira"),
+        ("Disgownt", "Is-gyfanswm", "Cyfanswm"),
+        ("Lascaine", "Fo-iomlán", "Iomlán"),
+        ("Skont", "Subtotali", "Totali"),
+        ("Zbritje", "Nëntotali", "Shuma totale"),
+        ("Afsláttur", "Millisumma", "Samtals"),
+        ("Ermässigung", "Zwischentotal", "Gesamttotal"),
+        ("Vergünstigung", "Zwischentotal", "Endtotal"),
+        ("Sniženje", "Međuzbir", "Ukupni iznos"),
+        ("Снижење", "Међузбир", "Укупни износ"),
+    ]
+
+    def test_amount_and_percent_paired(self):
+        for disc, sub, total in self.LANGS:
+            good = (f"Item,Amount\na,100\n{sub},100\n"
+                    f"{disc},10\n{total},90\n")
+            bad = good.replace(",90\n", ",999\n")
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+            good_pct = (f"Item,Amount\na,100\n{sub},100\n"
+                        f"{disc},10%\n{total},90\n")
+            bad_pct = good_pct.replace(",90\n", ",999\n")
+            self.assertEqual(self.run_csv(good_pct), [],
+                             good_pct)
+            self.assertTrue(self.run_csv(bad_pct), bad_pct)
+
+    def test_substring_traps_not_discounts(self):
+        for word in ("İndirimli fiyat", "सूटकेस", "છૂટક",
+                     "ਛੋਟਾ", "छुट्टी"):
+            self.assertFalse(cs._is_subtractive(word), word)
+        for word in ("کل", "Umumiy", "Жалпы"):
+            self.assertFalse(cs.is_total_label(word), word)
+
+    def test_segment_single_item_subtotals(self):
+        good = ("Položka,Suma\na,10\nMedzisúčet,10\nb,20\n"
+                "Medzisúčet,20\nSpolu,30\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("Spolu,30", "Spolu,999")))
+
+
+class FreezeRound20261226A(unittest.TestCase):
+    """A package/styles/elements + performance probes."""
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def parts(self, parts, expect_error=False):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                for name, body in parts.items():
+                    z.writestr(name, body)
+            if expect_error:
+                with self.assertRaises(ValueError):
+                    cs.load(p)
+                return None
+            return cs.check(cs.load(p))
+
+    def book(self, sheet, wb_extra="", extra=None,
+             wb_rels_extra=""):
+        parts = {
+            "[Content_Types].xml": _PKG_CT,
+            "_rels/.rels": _PKG_RELS,
+            "xl/workbook.xml":
+                '<workbook xmlns:r="http://schemas.'
+                'openxmlformats.org/officeDocument/2006/'
+                'relationships"><sheets><sheet name="Data" '
+                'sheetId="1" r:id="rId1"/></sheets>'
+                + wb_extra + '</workbook>',
+            "xl/_rels/workbook.xml.rels":
+                '<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships"><Relationship Id="rId1" '
+                'Target="worksheets/sheet1.xml"/>'
+                + wb_rels_extra + '</Relationships>',
+            "xl/worksheets/sheet1.xml": sheet}
+        if extra:
+            parts.update(extra)
+        return self.parts(parts)
+
+    SHEET = ('<worksheet><sheetData><row r="1">'
+             '<c r="A1"><v>1</v></c></row>'
+             '</sheetData></worksheet>')
+
+    def test_missing_package_parts_exit_2(self):
+        base = {
+            "xl/workbook.xml":
+                '<workbook xmlns:r="http://schemas.'
+                'openxmlformats.org/officeDocument/2006/'
+                'relationships"><sheets><sheet name="Data" '
+                'sheetId="1" r:id="rId1"/></sheets></workbook>',
+            "xl/_rels/workbook.xml.rels":
+                '<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships"><Relationship Id="rId1" '
+                'Target="worksheets/sheet1.xml"/>'
+                '</Relationships>',
+            "xl/worksheets/sheet1.xml": self.SHEET}
+        self.parts(base, expect_error=True)
+        good = dict(base, **{
+            "[Content_Types].xml": _PKG_CT,
+            "_rels/.rels": _PKG_RELS})
+        self.assertEqual(self.parts(good), [])
+
+    def test_decoy_workbook_not_read(self):
+        # _rels/.rels points at the real workbook (999);
+        # xl/workbook.xml is a clean decoy.
+        ct = _PKG_CT.replace("/xl/workbook.xml",
+                             "/xl/real/workbook.xml")
+        rels = _PKG_RELS.replace("xl/workbook.xml",
+                                 "xl/real/workbook.xml")
+        wb = ('<workbook xmlns:r="http://schemas.'
+              'openxmlformats.org/officeDocument/2006/'
+              'relationships"><sheets><sheet name="Data" '
+              'sheetId="1" r:id="rId1"/></sheets></workbook>')
+        wb_rels = ('<Relationships xmlns="http://schemas.'
+                   'openxmlformats.org/package/2006/'
+                   'relationships"><Relationship Id="rId1" '
+                   'Target="worksheets/sheet1.xml"/>'
+                   '</Relationships>')
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="2"><c r="B2"><v>10</v></c></row>'
+                 '<row r="3"><c r="B3"><v>5</v></c></row>'
+                 '<row r="4"><c r="A4" t="inlineStr"><is>'
+                 '<t>Total</t></is></c><c r="B4"><v>999</v>'
+                 '</c></row></sheetData></worksheet>')
+        f = self.parts({
+            "[Content_Types].xml": ct, "_rels/.rels": rels,
+            "xl/workbook.xml": wb,
+            "xl/_rels/workbook.xml.rels": wb_rels,
+            "xl/worksheets/sheet1.xml": self.SHEET,
+            "xl/real/workbook.xml": wb,
+            "xl/real/_rels/workbook.xml.rels": wb_rels,
+            "xl/real/worksheets/sheet1.xml": sheet})
+        self.assertIn("total-mismatch",
+                      {c for c, _ in codes(f)})
+
+    def test_duplicate_sheet_part_exit_2(self):
+        wb = ('<workbook xmlns:r="http://schemas.'
+              'openxmlformats.org/officeDocument/2006/'
+              'relationships"><sheets>'
+              '<sheet name="A" sheetId="1" r:id="rId1"/>'
+              '<sheet name="B" sheetId="2" r:id="rId2"/>'
+              '</sheets></workbook>')
+        wb_rels = ('<Relationships xmlns="http://schemas.'
+                   'openxmlformats.org/package/2006/'
+                   'relationships">'
+                   '<Relationship Id="rId1" '
+                   'Target="worksheets/sheet1.xml"/>'
+                   '<Relationship Id="rId2" '
+                   'Target="worksheets/sheet1.xml"/>'
+                   '</Relationships>')
+        self.parts({
+            "[Content_Types].xml": _PKG_CT,
+            "_rels/.rels": _PKG_RELS,
+            "xl/workbook.xml": wb,
+            "xl/_rels/workbook.xml.rels": wb_rels,
+            "xl/worksheets/sheet1.xml": self.SHEET},
+            expect_error=True)
+
+    def test_fallback_skipped_choice_checked(self):
+        cf = ('<conditionalFormatting sqref="A1"><cfRule '
+              'type="cellIs" operator="greaterThan" '
+              'dxfId="0"><formula>{}</formula></cfRule>'
+              '</conditionalFormatting>')
+        styles = ('<styleSheet><dxfs count="1"><dxf><font>'
+                  '<color rgb="FFFFFFFF"/></font></dxf>'
+                  '</dxfs></styleSheet>')
+        alt = ('<mc:AlternateContent '
+               'xmlns:mc="http://schemas.openxmlformats.org/'
+               'markup-compatibility/2006"><mc:Choice '
+               'Requires="x14">{}</mc:Choice><mc:Fallback>'
+               '{}</mc:Fallback></mc:AlternateContent>')
+        good = ('<worksheet><sheetData><row r="1">'
+                '<c r="A1"><v>1</v></c></row></sheetData>'
+                + alt.format(cf.format("$A$1"),
+                             cf.format("#REF!"))
+                + '</worksheet>')
+        f = self.book(good, extra={"xl/styles.xml": styles})
+        self.assertNotIn("unread-content",
+                         {c for c, _ in codes(f)})
+        bad = good.replace(cf.format("$A$1"),
+                           cf.format("#REF!"), 1)
+        f = self.book(bad, extra={"xl/styles.xml": styles})
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+
+    def test_dangling_tableparts_and_orphan_table(self):
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>1</v></c></row></sheetData>'
+                 '<tableParts count="1"><tablePart '
+                 'xmlns:r="http://schemas.openxmlformats.'
+                 'org/officeDocument/2006/relationships" '
+                 'r:id="rId9"/></tableParts></worksheet>')
+        f = self.book(sheet)
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+        self.assertEqual(self.book(self.SHEET), [])
+        f = self.book(self.SHEET, extra={
+            "xl/tables/table1.xml": "<table/>"})
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+
+    def test_media_diagram_cellimages_unread(self):
+        for part in ("xl/media/image1.png",
+                     "xl/diagrams/data1.xml",
+                     "xl/cellImages.xml"):
+            f = self.book(self.SHEET, extra={part: b"x"})
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, part)
+
+    def test_dangling_drawing_and_ole(self):
+        for elem in (
+                '<drawing xmlns:r="http://schemas.'
+                'openxmlformats.org/officeDocument/2006/'
+                'relationships" r:id="rId9"/>',
+                '<oleObjects><oleObject '
+                'xmlns:r="http://schemas.openxmlformats.'
+                'org/officeDocument/2006/relationships" '
+                'r:id="rId9"/></oleObjects>'):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     '<c r="A1"><v>1</v></c></row>'
+                     '</sheetData>' + elem + '</worksheet>')
+            f = self.book(sheet)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, elem)
+
+    def test_hidden_defined_name_and_bookview(self):
+        wb_extra = ('<bookViews><workbookView '
+                    'showSheetTabs="0"/></bookViews>'
+                    '<definedNames><definedName '
+                    'name="Secret" hidden="1">Data!$A$1'
+                    '</definedName></definedNames>')
+        f = self.book(self.SHEET, wb_extra=wb_extra)
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+        wb_extra = ('<definedNames><definedName '
+                    'name="_xlnm.Print_Area" hidden="1">'
+                    'Data!$A$1</definedName></definedNames>')
+        self.assertEqual(
+            self.book(self.SHEET, wb_extra=wb_extra), [])
+
+    def test_header_footer_sheetview_pagesetup(self):
+        for frag in (
+                '<headerFooter><oddHeader>Total 999'
+                '</oddHeader></headerFooter>',
+                '<sheetViews><sheetView zoomScale="10"/>'
+                '</sheetViews>',
+                '<sheetViews><sheetView '
+                'topLeftCell="Z10000"/></sheetViews>',
+                '<pageSetup scale="10"/>',
+                '<sheetFormatPr zeroHeight="1"/>'):
+            sheet = ('<worksheet>' + frag + '<sheetData>'
+                     '<row r="1"><c r="A1"><v>1</v></c>'
+                     '</row></sheetData></worksheet>')
+            f = self.book(sheet)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, frag)
+        sheet = ('<worksheet><sheetViews><sheetView '
+                 'zoomScale="100" topLeftCell="A1"/>'
+                 '</sheetViews><pageSetup scale="100"/>'
+                 '<sheetData><row r="1"><c r="A1"><v>1</v>'
+                 '</c></row></sheetData></worksheet>')
+        self.assertEqual(self.book(sheet), [])
+
+    def test_col_row_style_hides(self):
+        styles = ('<styleSheet><numFmts count="1"><numFmt '
+                  'numFmtId="164" formatCode=";;;"/></numFmts>'
+                  '<fonts count="1"><font/></fonts>'
+                  '<fills count="1"><fill/></fills>'
+                  '<cellXfs count="2"><xf numFmtId="0"/>'
+                  '<xf numFmtId="164" applyNumberFormat="1"/>'
+                  '</cellXfs></styleSheet>')
+        for sheet in (
+                '<worksheet><cols><col min="2" max="2" '
+                'style="1"/></cols><sheetData>'
+                '<row r="1"><c r="B1"><v>5</v></c></row>'
+                '</sheetData></worksheet>',
+                '<worksheet><sheetData>'
+                '<row r="1" s="1" customFormat="1">'
+                '<c r="B1"><v>5</v></c></row>'
+                '</sheetData></worksheet>'):
+            f = self.book(sheet,
+                          extra={"xl/styles.xml": styles})
+            self.assertIn("hidden-by-format",
+                          {c for c, _ in codes(f)}, sheet)
+
+    def test_dxf_numfmt_does_not_unhide(self):
+        styles = ('<styleSheet><numFmts count="1"><numFmt '
+                  'numFmtId="164" formatCode=";;;"/></numFmts>'
+                  '<fonts count="1"><font/></fonts>'
+                  '<fills count="1"><fill/></fills>'
+                  '<cellXfs count="2"><xf numFmtId="0"/>'
+                  '<xf numFmtId="164" applyNumberFormat="1"/>'
+                  '</cellXfs><dxfs count="1"><dxf><numFmt '
+                  'numFmtId="164" formatCode="0.00"/></dxf>'
+                  '</dxfs></styleSheet>')
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="B1" s="1"><v>5</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(sheet, extra={"xl/styles.xml": styles})
+        self.assertIn("hidden-by-format",
+                      {c for c, _ in codes(f)})
+
+    def test_named_style_inheritance_and_dangling(self):
+        styles = ('<styleSheet><numFmts count="1"><numFmt '
+                  'numFmtId="164" formatCode=";;;"/></numFmts>'
+                  '<fonts count="1"><font/></fonts>'
+                  '<fills count="1"><fill/></fills>'
+                  '<cellStyleXfs count="1">'
+                  '<xf numFmtId="164"/></cellStyleXfs>'
+                  '<cellXfs count="2"><xf numFmtId="0"/>'
+                  '<xf numFmtId="0" xfId="0"/></cellXfs>'
+                  '</styleSheet>')
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="B1" s="1"><v>5</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(sheet, extra={"xl/styles.xml": styles})
+        self.assertIn("hidden-by-format",
+                      {c for c, _ in codes(f)})
+        sheet = sheet.replace('s="1"', 's="99"')
+        f = self.book(sheet, extra={"xl/styles.xml": styles})
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+
+    def test_cell_type_and_metadata_attrs(self):
+        for cell in ('<c r="A1" t="zzz"><v>1</v></c>',
+                     '<c r="A1" cm="0"><v>1</v></c>',
+                     '<c r="A1" vm="0"/>'):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     + cell + '</row></sheetData>'
+                     '</worksheet>')
+            f = self.book(sheet)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, cell)
+
+    def test_deep_formula_disclosed_not_crash(self):
+        formula = "+".join(["A1"] * 1000)
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>1</v></c></row>'
+                 f'<row r="2"><c r="B2"><f>{formula}</f>'
+                 '<v>1000</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(sheet)
+        self.assertIn("unresolved-reference",
+                      {c for c, _ in codes(f)})
+
+    def test_repeated_subtotal_performance(self):
+        import time
+        rows = ["Item,Amount"]
+        for i in range(2000):
+            rows += [f"a{i},10", f"Subtotal,10"]
+        rows.append("Total,20000")
+        start = time.monotonic()
+        self.assertEqual(
+            self.run_csv("\n".join(rows) + "\n"), [])
+        self.assertLess(time.monotonic() - start, 10)
+        rows[-1] = "Total,999"
+        self.assertTrue(self.run_csv("\n".join(rows) + "\n"))
+
+    def test_chain_performance(self):
+        import time
+        rows = ["x,1"] + [f"x,=B{i}+1" for i in range(1, 3000)]
+        start = time.monotonic()
+        self.run_csv("\n".join(rows) + "\n")
+        self.assertLess(time.monotonic() - start, 10)
+
+
+class FreezeRound20261226A2(unittest.TestCase):
+    run_xlsx = XlsxChecks.run_xlsx
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    SHEET = FreezeRound20261226A.SHEET
+
+    def test_xhhhh_escape_label_decoded(self):
+        # "Total" disguised with an OOXML escape for "l".
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="2"><c r="A2" t="inlineStr"><is>'
+                 '<t>a</t></is></c><c r="B2"><v>10</v></c>'
+                 '</row><row r="3"><c r="A3" t="inlineStr">'
+                 '<is><t>Tota_x006C_</t></is></c>'
+                 '<c r="B3"><v>999</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(sheet)
+        self.assertIn("total-mismatch",
+                      {c for c, _ in codes(f)})
+        self.assertEqual(self.book(sheet.replace("999", "10")),
+                         [])
+
+    def test_invisible_rich_run_not_part_of_label(self):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="2"><c r="A2" t="inlineStr"><is>'
+                 '<t>a</t></is></c><c r="B2"><v>10</v></c>'
+                 '</row><row r="3"><c r="A3" t="inlineStr">'
+                 '<is><r><t>Total</t></r><r><rPr><color '
+                 'rgb="FFFFFFFF"/></rPr><t>x</t></r></is></c>'
+                 '<c r="B3"><v>999</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(sheet)
+        self.assertIn("total-mismatch",
+                      {c for c, _ in codes(f)})
+
+    def test_dv_inline_str_uses_main_value(self):
+        # DV list "ok"; cell inlineStr "bad" with a stray
+        # <v>ok</v> and phonetic guide must still flag.
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1" t="inlineStr"><is><t>bad</t>'
+                 '<rPh><t>ok</t></rPh></is><v>ok</v></c>'
+                 '</row></sheetData>'
+                 '<dataValidations count="1">'
+                 '<dataValidation type="list" sqref="A1">'
+                 '<formula1>"ok"</formula1></dataValidation>'
+                 '</dataValidations></worksheet>')
+        f = self.book(sheet)
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
+        good = sheet.replace("<t>bad</t>", "<t>ok</t>")
+        self.assertEqual(self.book(good), [])
+
+
+class FreezeRound20261226B2(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_local_variants_paired(self):
+        pairs = [
+            ("Item,Amount\na,100\nRabais,10\nTotal,90\n",
+             "Item,Amount\na,100\nRabais,10\nTotal,999\n"),
+            ("Item,Amount\na,100\nRistourne,10%\nTotal,90\n",
+             "Item,Amount\na,100\nRistourne,10%\nTotal,999\n"),
+            ("Item,Amount\na,100\nPrijsvermindering,10\n"
+             "Totaalbedrag,90\n",
+             "Item,Amount\na,100\nPrijsvermindering,10\n"
+             "Totaalbedrag,999\n"),
+            ("Item,Amount\na,100\nEndbetrag,100\n",
+             "Item,Amount\na,100\nEndbetrag,999\n"),
+            ("Item,Amount\na,100\nTe betalen,100\n",
+             "Item,Amount\na,100\nTe betalen,999\n"),
+            ("Item,Amount\na,100\nTotal à payer,100\n",
+             "Item,Amount\na,100\nTotal à payer,999\n"),
+            ("Item,Amount\na,100\nBalance owing,100\n",
+             "Item,Amount\na,100\nBalance owing,999\n"),
+            ("Item,Amount\na,100\nBTW,21\n"
+             "Totaalbedrag incl. btw,121\n",
+             "Item,Amount\na,100\nBTW,21\n"
+             "Totaalbedrag incl. btw,999\n"),
+            ("Item,Amount\na,100\nUSt,19\n"
+             "Gesamtbetrag inkl. USt,119\n",
+             "Item,Amount\na,100\nUSt,19\n"
+             "Gesamtbetrag inkl. USt,999\n"),
+        ]
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+
+class FreezeRound20261226A3(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    SHEET = FreezeRound20261226A.SHEET
+    run_csv = CsvChecks.run_csv
+
+    def test_cf_missing_sqref_or_rule(self):
+        for frag in (
+                '<conditionalFormatting><cfRule '
+                'type="cellIs" operator="greaterThan" '
+                'dxfId="0"><formula>1</formula></cfRule>'
+                '</conditionalFormatting>',
+                '<conditionalFormatting sqref="A1">'
+                '</conditionalFormatting>',
+                '<conditionalFormatting sqref="Missing!A1">'
+                '<cfRule type="cellIs" '
+                'operator="greaterThan" dxfId="0">'
+                '<formula>1</formula></cfRule>'
+                '</conditionalFormatting>'):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     '<c r="A1"><v>1</v></c></row>'
+                     '</sheetData>' + frag + '</worksheet>')
+            f = self.book(sheet)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, frag)
+
+    def test_hyperlink_ref_and_schemes(self):
+        for frag in (
+                '<hyperlinks><hyperlink ref="ZZZ" '
+                'location="Data!A1"/></hyperlinks>',
+                '<hyperlinks><hyperlink ref="A1" '
+                'location="mailto:x@example.com"/>'
+                '</hyperlinks>',
+                '<hyperlinks><hyperlink ref="A1" '
+                'location="javascript:alert(1)"/>'
+                '</hyperlinks>',
+                '<hyperlinks><hyperlink ref="A1" '
+                'location="file:///etc/passwd"/>'
+                '</hyperlinks>'):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     '<c r="A1"><v>1</v></c></row>'
+                     '</sheetData>' + frag + '</worksheet>')
+            f = self.book(sheet)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, frag)
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>1</v></c></row></sheetData>'
+                 '<hyperlinks><hyperlink ref="A1" '
+                 'location="Data!A1"/></hyperlinks>'
+                 '</worksheet>')
+        self.assertEqual(self.book(sheet), [])
+
+    def test_autofilter_sortstate_validation(self):
+        for frag in (
+                '<autoFilter ref="ZZZ"/>',
+                '<autoFilter ref="A1:B2"><filterColumn '
+                'colId="5"><filters><filter value="x"/>'
+                '</filters></filterColumn></autoFilter>',
+                '<sortState ref="A1:B2"><sortCondition '
+                'ref="D1:D2"/></sortState>'):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     '<c r="A1"><v>1</v></c></row>'
+                     '</sheetData>' + frag + '</worksheet>')
+            f = self.book(sheet)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, frag)
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>1</v></c><c r="B1"><v>2</v>'
+                 '</c></row></sheetData>'
+                 '<autoFilter ref="A1:B1"/>'
+                 '<sortState ref="A1:B1"><sortCondition '
+                 'ref="A1:A1"/></sortState></worksheet>')
+        self.assertEqual(self.book(sheet), [])
+
+    def test_dv_date_custom_list_name_text(self):
+        def dv(cell, rule):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     + cell + '</row></sheetData>'
+                     '<dataValidations count="1">' + rule
+                     + '</dataValidations></worksheet>')
+            return {c for c, _ in codes(self.book(sheet))}
+        # date threshold DATE(2026,1,1)=46023; value before
+        self.assertIn("unread-content", dv(
+            '<c r="A1"><v>45000</v></c>',
+            '<dataValidation type="date" '
+            'operator="greaterThan" sqref="A1">'
+            '<formula1>DATE(2026,1,1)</formula1>'
+            '</dataValidation>'))
+        self.assertNotIn("unread-content", dv(
+            '<c r="A1"><v>47000</v></c>',
+            '<dataValidation type="date" '
+            'operator="greaterThan" sqref="A1">'
+            '<formula1>DATE(2026,1,1)</formula1>'
+            '</dataValidation>'))
+        # custom cannot be re-evaluated: disclosed
+        self.assertIn("unread-content", dv(
+            '<c r="A1"><v>1</v></c>',
+            '<dataValidation type="custom" sqref="A1">'
+            '<formula1>A1&gt;0</formula1>'
+            '</dataValidation>'))
+        # range list
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1" t="inlineStr"><is>'
+                 '<t>bad</t></is></c><c r="C1" t="inlineStr">'
+                 '<is><t>ok</t></is></c></row></sheetData>'
+                 '<dataValidations count="1">'
+                 '<dataValidation type="list" sqref="A1">'
+                 '<formula1>$C$1:$C$1</formula1>'
+                 '</dataValidation></dataValidations>'
+                 '</worksheet>')
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(self.book(sheet))})
+        self.assertEqual(self.book(
+            sheet.replace("<t>bad</t>", "<t>ok</t>")), [])
+        # text in numeric DV
+        self.assertIn("unread-content", dv(
+            '<c r="A1" t="inlineStr"><is><t>x</t></is></c>',
+            '<dataValidation type="whole" '
+            'operator="between" sqref="A1">'
+            '<formula1>1</formula1><formula2>10</formula2>'
+            '</dataValidation>'))
+        # no-r cell still DV-checked
+        self.assertIn("unread-content", dv(
+            '<c><v>99</v></c>',
+            '<dataValidation type="whole" '
+            'operator="between" sqref="A1">'
+            '<formula1>1</formula1><formula2>10</formula2>'
+            '</dataValidation>'))
+
+    def test_tax_components_and_deductions_paired(self):
+        pairs = [
+            ("Item,Amount\na,100\nNHIL,5\nGETFund,5\n"
+             "Total,110\n",
+             "Item,Amount\na,100\nNHIL,5\nGETFund,5\n"
+             "Total,999\n"),
+            ("Item,Amount\na,100\nWHT,10\nTotal,90\n",
+             "Item,Amount\na,100\nWHT,10\nTotal,999\n"),
+            ("Item,Amount\na,100\nTDS,10\nTotal,90\n",
+             "Item,Amount\na,100\nTDS,10\nTotal,999\n"),
+            ("Item,Amount\na,100\nTCS,5\nTotal,105\n",
+             "Item,Amount\na,100\nTCS,5\nTotal,999\n"),
+            ("Item,Amount\na,100\nCGST,9\nSGST,9\n"
+             "Total Amount Payable,118\n",
+             "Item,Amount\na,100\nCGST,9\nSGST,9\n"
+             "Total Amount Payable,999\n"),
+            ("Item,Amount\na,100\nIGST,18\n"
+             "VAT-inclusive total,118\n",
+             "Item,Amount\na,100\nIGST,18\n"
+             "VAT-inclusive total,999\n"),
+        ]
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+
+class FreezeRound20261226B3(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_native_vat_withholding_paired(self):
+        pairs = [
+            ("Item,Amount\na,100\nमूल्य अभिवृद्धि कर,13\n"
+             "जम्मा,113\n",
+             "Item,Amount\na,100\nमूल्य अभिवृद्धि कर,13\n"
+             "जम्मा,999\n"),
+            ("Item,Amount\na,100\nඅගය එකතු කළ බද්ද,18\n"
+             "එකතුව,118\n",
+             "Item,Amount\na,100\nඅගය එකතු කළ බද්ද,18\n"
+             "එකතුව,999\n"),
+            ("Item,Amount\na,100\nSSCL,5\nAPIT,5\n"
+             "Total,110\n",
+             "Item,Amount\na,100\nSSCL,5\nAPIT,5\n"
+             "Total,999\n"),
+            ("Item,Amount\nGross salary,1000\nEPF,80\n"
+             "NSSF,50\nNet pay,870\n",
+             "Item,Amount\nGross salary,1000\nEPF,80\n"
+             "NSSF,50\nNet pay,999\n"),
+            ("Item,Amount\na,1000\nअग्रिम कर कट्टी,100\n"
+             "जम्मा,900\n",
+             "Item,Amount\na,1000\nअग्रिम कर कट्टी,100\n"
+             "जम्मा,999\n"),
+        ]
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+
+class FreezeRound20261226A4(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    SHEET = FreezeRound20261226A.SHEET
+
+    def test_extlst_unknown_payload(self):
+        for frag in (
+                '<extLst><ext><sparklineGroups>'
+                '<sparklineGroup><sparkline>'
+                '<f>Data!A1:A2</f><sqref>B1</sqref>'
+                '</sparkline></sparklineGroup>'
+                '</sparklineGroups><evil/></ext></extLst>',
+                '<extLst><evil/></extLst>',
+                '<extLst><ext><sparklineGroups/>'
+                '</ext></extLst>',
+                '<extLst><ext><sparklineGroups>'
+                '<sparklineGroup><sparkline>'
+                '<f>Data!A1:A2</f><f>#REF!</f>'
+                '<sqref>B1</sqref></sparkline>'
+                '</sparklineGroup></sparklineGroups>'
+                '</ext></extLst>'):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     '<c r="A1"><v>1</v></c></row>'
+                     '</sheetData>' + frag + '</worksheet>')
+            f = self.book(sheet)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)}, frag)
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>1</v></c></row></sheetData>'
+                 '<extLst><ext><sparklineGroups>'
+                 '<sparklineGroup><sparkline>'
+                 '<f>Data!A1:A2</f><sqref>B1</sqref>'
+                 '</sparkline></sparklineGroup>'
+                 '</sparklineGroups></ext></extLst>'
+                 '</worksheet>')
+        self.assertEqual(self.book(sheet), [])
+
+    def test_workbook_extlst_unknown(self):
+        f = self.book(self.SHEET, wb_extra=(
+            '<extLst><ext><evil/></ext></extLst>'))
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})

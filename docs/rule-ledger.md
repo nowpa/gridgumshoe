@@ -26,7 +26,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R006 noreply commit identity: applies — `git log --format='%ae %ce' | sort -u` noreply-only, publish-day gate in QUEUE.md.
 - R007 README demo verified: applies — README demo block + examples/messy.csv exit 1 / clean.csv exit 0, CI demo step in ci.yml.
 - R008 install path verified: applies — README Install (git clone, one file); fresh-clone gate in QUEUE.md.
-- R009 tests pass: applies — tests/test_gridgumshoe.py, CI matrix 9 jobs in .github/workflows/ci.yml; exact-commit run recorded in QUEUE.md dry-run ledger.
+- R009 tests pass: applies — tests/test_gridgumshoe.py, CI 11 jobs (9 test matrix + 2 action-no-setup) in .github/workflows/ci.yml; exact-commit run recorded in QUEUE.md dry-run ledger.
 - R010 CHANGELOG/tag/Release/SHA-256 agree: applies — CHANGELOG.md v0.1.0 — 2026-12-26 freeze + release.yml zip/.sha256/attestation.
 - R011 no empty Wiki: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
 - R012 no empty Projects: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
@@ -34,14 +34,14 @@ R107, R112-R118, R127, Q13, Q20).
 - R014 no empty FUNDING: applies — no FUNDING file; QUEUE.md recorded decision.
 - R015 one release per day queue: applies — QUEUE.md publish-day checklist (coordinator-assigned date, one per day).
 - R016 staging checklist: applies — QUEUE.md publish-day checklist (completed at freeze).
-- R017 exact-commit CI green: applies — exact-commit CI 9/9 gate in QUEUE.md; cancelled/queued does not count.
+- R017 exact-commit CI green: applies — exact-commit CI 11/11 gate in QUEUE.md; cancelled/queued does not count.
 - R018 cancelled CI not passing: applies — QUEUE.md exact-commit CI item (cancelled/queued does not count).
 - R019 Dependabot SLA: applies — QUEUE.md Dependabot item (PR #1/#2 disposed 2026-12-26) + .github/dependabot.yml.
 - R020 flaky root-cause fix: applies — tests/test_gridgumshoe.py paired regression tests; no retry-masking in ci.yml.
 - R021 rename synchronisation: applies — dash naming decision in README/QUEUE.md (gridgumshoe vs grid-gumshoe).
 - R022 documentation staleness sweep: applies — README/CHANGELOG/QUEUE/skill truth sync; freeze grep list in QUEUE.md.
-- R023 performance budget: applies — caps in gridgumshoe.py (256 MiB, 2M cells/fields, 10k zip entries, 1,024 sheets, 100k names, 8,192-char formulas, 55s budget).
-- R024 resource caps: applies — same caps as R023; over-cap exits 2, never truncated clean.
+- R023 performance budget: applies — caps in gridgumshoe.py (256 MiB, 2M cells/fields, 10k zip entries, 1,024 sheets, 100k names, 55s budget; formulas over 8,192 chars warn unresolved, not exit 2).
+- R024 resource caps: applies — same caps as R023; over-cap input and the 55s budget exit 2, never truncated clean; over-long formulas warn unresolved.
 - R025 path safety: applies — read-only input, no writes; zip/XML guards in load_xlsx (DOCTYPE/ENTITY refused).
 - R026 atomic output: applies — checker never writes input; report to stdout only (README Usage).
 - R027 deterministic output: applies — deterministic sorted findings in check(); JSON schema_version 1.

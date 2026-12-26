@@ -220,7 +220,7 @@ the shape of each tool is what matters.
 | Install | `git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
-| Recalculation | Re-evaluates aggregates, `*IF` family, lookups and arithmetic against cached values (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
+| Recalculation | Re-evaluates same-sheet/resolvable aggregates, `*IF` family, lookups and arithmetic against cached values; cross-sheet formulas are not recomputed (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
 | Agent surface | Bundled skill in `skills/grid-gumshoe/`, GitHub Action (`action.yml`), pre-commit hook | Agent Skill for Claude/Codex, claude.ai and Claude API skill upload, Cursor skill, plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | SARIF 2.1.0, HTML report, annotated workbook, config file and fingerprint suppressions, benchmark (self-reported by that project, not independently reproduced here: 2,729 workbooks; 278/314 assessable findings rated useful (88.5%), with the caveat that its samples overlap and earlier labels guided improvements, and 80.2% reported for its 0.4.0; 77% recall on injected faults found at the faulty cell), release archives with SHA-256 | Rule selection, JSON/Markdown findings, MCP server (SARIF on roadmap) |
 
@@ -511,7 +511,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 265 tests (repo only;
+python3 -m unittest discover -s tests   # 296 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

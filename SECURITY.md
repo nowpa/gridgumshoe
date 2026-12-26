@@ -42,9 +42,15 @@ GridGumshoe is built to be pointed at untrusted spreadsheets:
   Formulas over Excel's 8,192-character limit warn
   `unresolved-reference` instead (they are disclosed, not
   silently checked clean),
-  never a truncated or partial clean. A crafted file can still
-  consume memory or CPU up to those caps, so run with ordinary
-  OS limits if that matters in your environment.
+  never a truncated or partial clean. The 55-second budget is
+  enforced at checkpoints between load/check stages; a single
+  XML part parse is not interruptible mid-parse, and an XML
+  tree can occupy several times its decompressed size in
+  memory before element counts are known, so peak memory can
+  exceed the 256 MiB decompressed cap by that amplification
+  factor. A crafted file can still consume memory or CPU up
+  to those caps, so run with ordinary OS limits if that
+  matters in your environment.
 - Findings quote cell contents back to you. If you paste a report
   into a public issue, check it does not contain private data from
   the spreadsheet first.

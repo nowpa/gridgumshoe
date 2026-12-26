@@ -27,6 +27,31 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 
 ### Added
 
+- Freeze round (A/B/C, 2026-12-26): repeated-subtotal and
+  per-formula scans are indexed (24k-row subtotal sheet and
+  20k formula chains run in seconds, not past the budget);
+  CF/DV ranges iterate actual cells only; deep formulas are
+  disclosed, not a crash. OOXML package validation
+  ([Content_Types].xml + officeDocument relationship, decoy
+  workbook parts, duplicate worksheet parts/relationship
+  ids), mc:Fallback skipped, tableParts/cache/drawing/OLE/
+  media/diagram/cell-image parts disclosed, column/row/named
+  style inheritance and dxf format conflicts resolved,
+  hidden defined names, workbook-view/calcPr/header-footer/
+  sheet-view/page-setup concealment disclosed, DV
+  date/custom/range-list/name-threshold rules evaluated or
+  disclosed. Total/discount/subtotal vocabulary extended
+  across ~60 additional languages and local variants
+  (Greek, Romanian, Bulgarian, Ukrainian, Serbian, Croatian,
+  Slovak, Lithuanian, Latvian, Estonian, Slovenian, Turkish,
+  Persian, Urdu, six Indian languages, Swahili, Hausa,
+  Yoruba, Igbo, Amharic, Nepali, Burmese, Khmer, Sinhala,
+  Lao, Central Asian, Belarusian, Georgian, Armenian,
+  Azerbaijani, Catalan, Basque, Welsh, Irish, Maltese,
+  Luxembourgish, Albanian, Icelandic, Macedonian, Swiss,
+  Bosnian/Montenegrin, Moldovan, and tax/deduction variants
+  NHIL/GETFund/WHT/TDS/TCS/GST family), each with paired
+  clean/flag tests.
 - Freeze probe round 36 (A/B/C, 2026-12-26): a 100k-char
   label no longer hangs the checker (label regexes are
   length-capped), overflow numbers (1e999, 400-digit

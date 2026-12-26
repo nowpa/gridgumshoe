@@ -14,13 +14,17 @@
 - **Want a new check or format?** Open a
   [feature request](https://github.com/nowpa/gridgumshoe/issues/new?template=feature_request.md)
   with a concrete example shape and its false-positive risk.
-- **Questions about a finding** are welcome as issues; include the
-  finding code (for example `total-mismatch`) and the relevant
-  cells.
+- **Questions about a finding** are welcome as
+  [question issues](https://github.com/nowpa/gridgumshoe/issues/new?template=question.md);
+  include the finding code (for example `total-mismatch`) and
+  the relevant cells.
+- **Accessibility problems** with the report or docs: open an
+  [accessibility report](https://github.com/nowpa/gridgumshoe/issues/new?template=accessibility.md).
 - **Security issues** go through the private channel in
   [SECURITY.md](SECURITY.md), not public issues. Conduct problems
-  follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), which is a
-  different channel again.
+  follow [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): there is no
+  private conduct inbox, so conduct reports are public issues
+  (minimum detail only), not a private channel.
 - **Want to fix it yourself?** [CONTRIBUTING.md](CONTRIBUTING.md)
   explains the ground rules (zero dependencies, false positives
   are bugs, dual test cases).

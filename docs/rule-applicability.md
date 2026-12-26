@@ -38,10 +38,13 @@ recorded below with reasons, not silently skipped.
 - Flaky tests fixed at the root cause, never retried away.
 - Rename synchronisation across code, docs and artifacts.
 - Documentation staleness sweep each release (check-count
-  guard is derived from the README table, not a fixed string).
+  guard derives from CHECK_CODES in gridgumshoe.py, the
+  single source; the README table is compared against it).
 - Performance/resource caps: 256 MiB input/decompressed,
   2M cells, 10k zip entries, 1,024 worksheets, 100k defined
-  names, 8,192-char formulas; over-cap input exits 2.
+  names; over-cap input and the 55s budget exit 2. A
+  formula over 8,192 chars is not re-evaluated and warns
+  `unresolved-reference` instead (not exit 2).
 - Path safety, atomic/deterministic output, exit-code
   contract (0/1/2), JSON `schema_version`.
 - Accessibility statement, encoding/locale handling,

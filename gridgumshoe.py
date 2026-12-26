@@ -69,8 +69,8 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB|due))?"
     r"(?:\s+(?:ex-tax|ex tax))?"
-    r"(?:\s+(?:incl\.?|excl\.?|including|excluding)\s+"
-    r"(?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?)"
+    r"(?:\s+(?:incl\.?|inkl\.?|inc\.?|excl\.?|exkl\.?|ex|including|excluding)\s+"
+    r"(?:tax|vat|gst|pst|hst|qst|btw|tps|tvq|ust|mwst|tva|iva|kdv|shipping|discount|payment|returns|allowance|fees?)"
     r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
@@ -157,9 +157,89 @@ TOTAL_LABEL = re.compile(
     r"összesen|végösszeg|fizetendő|részösszeg|"
     r"osszesen|vegosszeg|fizetendo|reszosszeg|"
     r"yhteensä|välisumma|maksettavaa|delsum|i\s+alt|totalt|"
-    r"å\s+betale|at\s+betale|summa|delsumma|att\s+betala)"
-    r"(?:\s+(?:ilman|ekskl\.?|exkl\.?|excl\.?|uten|uden)"
-    r"\s+\S+)?"
+    r"å\s+betale|at\s+betale|summa|delsumma|att\s+betala|"
+    # Greek/Romanian/Bulgarian/Ukrainian/Serbian/Croatian and
+    # Slovak/Lithuanian/Latvian/Estonian/Slovenian totals,
+    # anchored like every branch (prose starting with these
+    # words is not a label). Subtotal words here must stay in
+    # _SUBTOTAL_WORDS below so segment logic agrees.
+    r"σύνολο|υποσύνολο|πληρωτέο(?:\s+ποσό)?|"
+    r"γενικό\s+σύνολο|total\s+de\s+plată|"
+    r"общо|обща\s+сума|междинна\s+сума|"
+    r"сума\s+за\s+плащане|сума|"
+    r"разом|всього|усього|загальна\s+сума|"
+    r"сума\s+до\s+сплати|до\s+сплати|підсумок|"
+    r"ukupno|ukupan\s+iznos|za\s+uplatu|"
+    r"međuzbir|medjuzbir|укупно|међузбир|"
+    r"međuzbroj|medjuzbroj|za\s+platiti|sveukupno|"
+    r"medzisúčet|medzisucet|spolu|"
+    r"celkom(?:\s+k\s+(?:úhrade|uhrade))?|"
+    r"tarpinė\s+suma|tarpine\s+suma|iš\s+viso|is\s+viso|"
+    r"mokėtina\s+suma|moketina\s+suma|"
+    r"starpsumma|kopā|kopa|kopsumma|"
+    r"vahesumma|kokku|"
+    r"vmesna\s+vsota|skupaj|skupna\s+vsota|"
+    r"za\s+plačilo|za\s+placilo|"
+    # Turkish/Persian/Urdu, Indian, African, SE-Asian,
+    # Central-Asian and Caucasus totals (anchored; bare
+    # کل/umumiy/жалпы are not totals on their own).
+    r"toplam|genel\s+toplam|ara\s+toplam|"
+    r"ödenecek\s+tutar|odenecek\s+tutar|"
+    r"toplam\s*\(kdv\s+(?:hariç|haric|dahil)\)|"
+    r"kdv\s+(?:hariç|haric)\s+toplam|"
+    r"جمع\s*کل|جمع\s*فرع[یي]|مبلغ\s+قابل\s+پرداخت|"
+    r"کل\s+رقم|ذیلی\s+کل|قابل\s+ادائیگی\s+رقم|"
+    r"మొత్తం|ఉపమొత్తం|చెల్లించాల్సిన\s+మొత్తం|"
+    r"ಒಟ್ಟು|ಉಪಮೊತ್ತ|ಪಾವತಿಸಬೇಕಾದ\s+ಮೊತ್ತ|"
+    r"ആകെ|ഉപആകെ|അടയ്ക്കേണ്ട\s+തുക|"
+    r"ਕੁੱਲ|ਉਪ[-\s]?ਕੁੱਲ|"
+    r"કુલ|પેટા\s+કુલ|"
+    r"एकूण|उपएकूण|देय\s+रक्कम|एकूण\s+देय|"
+    r"jumla\s+kuu|jumla\s+ndogo|"
+    r"jimla|[ƙk]aramin\s+jimla|"
+    r"àpapọ̀|àpapọ̀\s+kékeré|apapo|apapo\s+kekere|"
+    r"ngụkọta|obere\s+ngụkọta|ngukota|obere\s+ngukota|"
+    r"ድምር|ንዑስ\s+ድምር|ጠቅላላ|"
+    r"जम्मा|उपजम्मा|कुल\s+जम्मा|तिर्नुपर्ने\s+रकम|"
+    r"စုစုပေါင်း|ပေါင်းချုပ်|ကျသင့်ငွေ|"
+    r"សរុប|សរុបរួម|សរុបរង|"
+    r"එකතුව|උප\s+එකතුව|"
+    r"ລວມທັງໝົດ|ລວມທັງຫມົດ|ຍອດຍ່ອຍ|"
+    r"jami|oraliq\s+jami|umumiy\s+summa|"
+    r"жами|оралик\s+жами|"
+    r"барлығы|аралық\s+сома|жалпы\s+сома|"
+    r"barlyğy|barlygy|aralyq\s+soma|jalpy\s+soma|"
+    r"бардыгы|аралык\s+сумма|жыйынтык|"
+    r"ҳамагӣ|ҷамъ|ҷамъи\s+мобайнӣ|"
+    r"нийт\s+дүн|завсрын\s+дүн|"
+    r"разам|усяго|прамежкавая\s+сума|"
+    r"სულ|საერთო\s+ჯამი|შუალედური\s+ჯამი|"
+    r"ընդամենը|ենթագումար|"
+    r"cəmi|cemi|yekun|ara\s+cəm|ara\s+cem|"
+    r"ödəniləcək\s+məbləğ|odenilecek\s+mebleg|"
+    r"import\s+total|total\s+a\s+pagar|"
+    r"guztira|azpitotala|ordaindzeko\s+guztira|"
+    r"cyfanswm|is[-\s]gyfanswm|"
+    r"iomlán|fo[-\s]iomlán|"
+    r"totali|subtotali|zwëschenzomm|ze\s+bezuelen|"
+    r"nëntotali|shuma\s+totale|samtals|millisumma|"
+    r"вкупно|меѓузбир|zwischentotal|gesamttotal|"
+    r"endtotal|totalbetrag|za\s+plaćanje|"
+    r"ukupni\s+iznos|за\s+плаћање|укупни\s+износ|"
+    r"spre\s+plată|spre\s+plata|suma\s+totală|"
+    r"suma\s+totala|total\s+general|endbetrag|"
+    r"rechnungssumme|zahlbetrag|te\s+betalen|"
+    r"totaalbedrag|total\s+à\s+payer|montant\s+dû|"
+    r"balance\s+owing|amount\s+owing|"
+    r"total\s+amount\s+payable|"
+    r"net\s+amount\s+payable|"
+    r"amount\s+due\s+incl\.?\s+vat|"
+    r"total\s+(?:inclusive|exclusive)\s+of\s+vat|"
+    r"vat[-\s]inclusive\s+total|"
+    r"vat[-\s]exclusive\s+total)"
+    r"(?:\s+(?:ilman|ekskl\.?|exkl\.?|excl\.?|uten|uden|"
+    r"eskluż|ouni|pa|án|без|hariç|haric|incl\.?|inkl\.?|"
+    r"inc\.?|ex)\s+\S+)?"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     # 應付金額/實領薪資/金額合計 are sums (net of the deduction
     # rows above them). 期末餘額/closing balance is handled by
@@ -204,7 +284,7 @@ TOTAL_LABEL = re.compile(
     r"gesamtbetrag|suma|importe\s+total|montant\s+total|"
     r"jumlah\s+(?:akhir|keseluruhan)|total\s+bayar|"
     r"kabuuang\s+(?:halaga|babayaran))"
-    r"(?:\s+(?:ohne|hors|sans|sin|exkl\.?|excluding|excl\.?)"
+    r"(?:\s+(?:ohne|hors|sans|sin|exkl\.?|excluding|excl\.?|incl\.?|inkl\.?|inc\.?|ex)"
     r"\s+\S+(?:\s+\S+)?)?(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:total|summe|suma|totale|totaal)\s+(?:ohne|hors|sans|sin|exclusief|zonder)\s+\S+(?:\s+\S+)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$",
@@ -246,6 +326,9 @@ _SUBTRACTIVE = re.compile(
     r"desconto|sconto|korting|скидк|купон|ส่วนลด|คูปอง|"
     r"giảm\s+giá|chiết\s+khấu|diskon|diskaun|potongan|"
     r"diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|alennus|"
+    r"reducer|έκπτωσ|отстъпк|намален|знижк|popust|попуст|"
+    r"descompte|deskontua|disgownt|lascaine|indirim(?!li)|iskonto(?!lu)|تخف[یي]ف|رعایت(?!ی)|తగ్గింపు|ರಿಯಾಯಿತಿ|കിഴിവ്|ਛੋਟ(?!ਾ)|છૂટ(?!ક)|सूट(?!केस)|punguzo|rangwame|ẹ̀dinwó|edinwo|mbelata|ቅናሽ|छुट(?!्टी)|လျှော့စျေး|បញ្ចុះតម្លៃ|වට්ටම|ສ່ວນຫຼຸດ|chegirma|чегирма|жеңілдік|jeñildik|jenildik|жеңилдик|чегирме|тахфиф|хөнгөлөлт|зніжка|ფასდაკლება|զեղչ|endirim|"
+    r"\bwht\b|\btds\b|\bvds\b|\bait\b|উৎসে\s+কর|अग्रिम\s+कर\s+कट्टी|රඳවා\s+ගැනීමේ\s+බද්ද|ពន្ធកាត់ទុក|ကြိုတင်ခွန်|\bepf\b|\bnssf\b|\bssf\b|rabais|ristourne|escompte|prijsvermindering|vermindering|skont|zbritje|afsláttur|ermässigung|vergünstigung|sniženje|umanjenje|снижење|умањење|rabat|рабат|zľav|zlava|nuolaid|atlaid|allahindl|soodust|"
     r"erstattung|retour|gutschrift|"
     r"扣薪|勞退自提|自提|已執行|已使用|已支出|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|回扣|耗損|盤虧|"
@@ -273,10 +356,46 @@ _RATE_WORDS = re.compile(
     r"remise|rabatt|descuento|desconto|sconto|korting|"
     r"скидк|купон|ส่วนลด|คูปอง|giảm\s+giá|chiết\s+khấu|"
     r"diskon|diskaun|potongan|diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|alennus|"
-    r"réduction|nachlass|tva|mwst|iva|btw|"
+    r"reducer|έκπτωσ|отстъпк|намален|знижк|popust|попуст|"
+    r"descompte|deskontua|disgownt|lascaine|indirim(?!li)|iskonto(?!lu)|تخف[یي]ف|رعایت(?!ی)|తగ్గింపు|ರಿಯಾಯಿತಿ|കിഴിവ്|ਛੋਟ(?!ਾ)|છૂટ(?!ક)|सूट(?!केस)|punguzo|rangwame|ẹ̀dinwó|edinwo|mbelata|ቅናሽ|छुट(?!्टी)|လျှော့စျေး|បញ្ចុះតម្លៃ|වට්ටම|ສ່ວນຫຼຸດ|chegirma|чегирма|жеңілдік|jeñildik|jenildik|жеңилдик|чегирме|тахфиф|хөнгөлөлт|зніжка|ფასდაკლება|զեղչ|endirim|"
+    r"\bwht\b|\btds\b|\bvds\b|\bait\b|উৎসে\s+কর|अग्रिम\s+कर\s+कट्टी|රඳවා\s+ගැනීමේ\s+බද්ද|ពន្ធកាត់ទុក|ကြိုတင်ခွန်|\bepf\b|\bnssf\b|\bssf\b|rabais|ristourne|escompte|prijsvermindering|vermindering|skont|zbritje|afsláttur|ermässigung|vergünstigung|sniženje|umanjenje|снижење|умањење|rabat|рабат|zľav|zlava|nuolaid|atlaid|allahindl|soodust|"
+    r"kdv|مال[یي]ات|ٹیکس|დღგ|աահ|ədv|пдв|"
+    r"réduction|nachlass|tva|mwst|iva|btw|tps|tvq|ust|"
+    r"\btcs\b|\b(?:c|s|i|ut)?gst\b|\bfed\b|\bsd\b|"
+    r"nhil|getfund|ভ্যাট|মূসক|আয়কর|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|\bsscl\b|\bapit\b|\btos\b|\bplt\b|"
     r"mehrwertsteuer", re.IGNORECASE)
 _TAX_LIKE = re.compile(
-    r"tax|vat|gst|pst|hst|qst|tva|mwst|iva|btw|alv|moms|mva|稅|税", re.IGNORECASE)
+    r"tax|vat|gst|pst|hst|qst|tva|mwst|iva|btw|alv|moms|mva|"
+    r"kdv|مال[یي]ات|ٹیکس|დღგ|աահ|ədv|пдв|tvsh|vsk|ддв|"
+    r"tps|tvq|ust|nhil|getfund|levy|sscl|apit|tos|plt|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|"
+    r"(?:c|s|i|ut)?gst|ভ্যাট|মূসক|আয়কর|稅|税",
+    re.IGNORECASE)
+# One subtotal vocabulary for segment logic in both
+# orientations: a subtotal word recognised by TOTAL_LABEL
+# must segment identically as a row label and as a column
+# header, or the grand total double-counts its segment.
+_SUBTOTAL_WORDS = re.compile(
+    r"sub[\s-]*total|sous[-\s]total|zwischensumme|小計|小计|소계|"
+    r"υποσύνολο|междинна\s+сума|підсумок|"
+    r"međuzbir|medjuzbir|међузбир|međuzbroj|medjuzbroj|"
+    r"medzisúčet|medzisucet|tarpinė\s+suma|tarpine\s+suma|"
+    r"starpsumma|vahesumma|vmesna\s+vsota|"
+    r"mezisoučet|mezisoucet|részösszeg|reszosszeg|"
+    r"azpitotala|is[-\s]gyfanswm|fo[-\s]iomlán|"
+    r"ara\s+toplam|جمع\s*فرع[یي]|ذیلی\s+کل|"
+    r"subtotali|zwëschenzomm|nëntotali|millisumma|"
+    r"меѓузбир|zwischentotal|"
+    r"ఉపమొత్తం|ಉಪಮೊತ್ತ|ഉപആകെ|ਉਪ[-\s]?ਕੁੱਲ|"
+    r"પેટા\s+કુલ|उपएकूण|jumla\s+ndogo|"
+    r"[ƙk]aramin\s+jimla|àpapọ̀\s+kékeré|apapo\s+kekere|"
+    r"obere\s+ngụkọta|obere\s+ngukota|ንዑስ\s+ድምር|"
+    r"उपजम्मा|ပေါင်းချုပ်|សរុបរង|උප\s+එකතුව|ຍອດຍ່ອຍ|"
+    r"oraliq\s+jami|оралик\s+жами|аралық\s+сома|"
+    r"aralyq\s+soma|аралык\s+сумма|ҷамъи\s+мобайнӣ|"
+    r"завсрын\s+дүн|прамежкавая\s+сума|"
+    r"შუალედური\s+ჯამი|ենթագումար|ara\s+cəm|ara\s+cem|"
+    r"välisumma|delsumma|delsum|subtotale|subtotaal|"
+    r"Q[1-4]\s*total|第[一二三四]季", re.IGNORECASE)
 # One identifier-header vocabulary for every consumer (row
 # totals, number-as-text, missing-value): three drifting
 # copies each missed headers the others knew.
@@ -294,6 +413,10 @@ _ID_HEADER = re.compile(
     r"班級|病歷號|床號|航班|座位|區碼|條碼", re.IGNORECASE)
 _EXCL_TAX = re.compile(
     r"excl\.?|exkl\.?|ekskl\.?|excluding|ex-tax|ex tax|hors\s|sans\s|ilman\s|uten\s|uden\s|"
+    r"hariç|haric|بدون\s+مال[یي]ات|ٹیکس\s+کے\s+بغیر|"
+    r"eskluż|ouni\s+tva|pa\s+tvsh|án\s+vsk|без\s+ддв|"
+    r"(?:ex|excl\.?|exkl\.?)\s*(?:btw|tps|tvq|ust|mwst)|"
+    r"(?:incl\.?|inkl\.?|inc\.?)\s*(?:btw|tps|tvq|ust|mwst)|"
     r"sin\s|ohne\s|exclusief\s|zonder\s|before\s+"
     r"(?:tax(?:es)?|vat|gst|shipping|discount|fees?)|未稅|不含稅|稅前|"
     r"未含|不含|不包括|未包括",
@@ -309,7 +432,7 @@ def _is_tax_component(component_text) -> bool:
         return False
     return bool(re.search(
         r"稅額|稅金|稅款|營業稅|所得稅|消費稅|增值稅|"
-        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva)"
+        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|kdv|tvsh|vsk|ддв|tps|tvq|ust|nhil|getfund|levy|sscl|apit|tos|plt|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|(?:c|s|i|ut)?gst|ভ্যাট|মূসক|আয়কর|টیکس)"
         r"(?![a-z])", component_text, re.IGNORECASE))
 
 
@@ -1461,6 +1584,9 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
         return False
     if _is_opening_label(text.strip()):
         return False  # the anchor itself never deducts
+    if re.search(r"ق[یي]مت.*تخف[یي]ف|رعایت.*قیمت|"
+                 r"قیمت.*رعایت", text):
+        return False  # discounted price, not a deduction
     if re.search(r"gift\s+cards?\s+(?:issued|sales|sold)|"
                  r"(?:stock|shares?)\s+issued|發行股票",
                  text, re.IGNORECASE):
@@ -2305,10 +2431,17 @@ def normalize_label(text: str) -> str:
     # (Тotal): a label with real Cyrillic/Greek letters
     # outside the map (Итого, Скидка) is that language, and
     # folding it to "Иtoro" would hide it from every vocab.
-    if not any("\u0370" <= ch <= "\u04ff"
-               and ord(ch) not in _HOMOGLYPHS for ch in folded):
+    # A label with no Latin letters at all is that language,
+    # even when every letter happens to be a lookalike
+    # (Сумма/Сума/Разом/Попуст): folding it to Cymma/Cyma/
+    # Pa3om hides it from its own vocabulary. Only mixed
+    # script (Тotal) is a spoofed Latin label.
+    if any("a" <= ch.lower() <= "z" and ch.isascii()
+           for ch in folded) and not any(
+            "\u0370" <= ch <= "\u04ff"
+            and ord(ch) not in _HOMOGLYPHS for ch in folded):
         folded = folded.translate(_HOMOGLYPHS)
-    folded = folded.replace("ſ", "s")
+    folded = folded.replace("ſ", "s").replace("i\u0307", "i").replace("İ", "i")
     folded = folded.translate(_SIMPLIFIED)
     # Emoji/symbol decoration is not part of the label:
     # "Total 🧮" / "總計✅" are totals. Currency symbols
@@ -2367,6 +2500,8 @@ class Cell:
     is_data_table: bool = False   # <f t="dataTable">
     merged_bounds: tuple | None = None
     legacy_prefix: bool = False  # CSV +A1/@SUM spelling
+    _number: object = field(default=None, repr=False,
+                            compare=False)
 
     @property
     def ref(self) -> str:
@@ -2374,7 +2509,12 @@ class Cell:
 
     @property
     def number(self) -> float | None:
-        return parse_number(self.value, self.decimal_comma)
+        # Parsed once: checks read .number millions of times
+        # on large sheets and value never changes after load.
+        if self._number is None:
+            self._number = (parse_number(
+                self.value, self.decimal_comma),)
+        return self._number[0]
 
 
 @dataclass
@@ -2664,7 +2804,17 @@ def _xml_fromstring(raw: bytes):
         raise ValueError(
             "workbook XML contains a DOCTYPE/ENTITY "
             "declaration; refusing to parse it")
-    return ElementTree.fromstring(raw)
+    root = ElementTree.fromstring(raw)
+    # mc:AlternateContent Fallback is legacy markup for
+    # readers that cannot process the Choice; Excel reads
+    # the Choice. Scanning the Fallback subtree reports
+    # faults (a legacy #REF! CF rule) that are not in the
+    # workbook as Excel sees it.
+    for parent in root.iter():
+        for child in list(parent):
+            if _local(child.tag) == "Fallback":
+                parent.remove(child)
+    return root
 
 
 def _local(tag: str) -> str:
@@ -2781,6 +2931,7 @@ def _sheet_tables(zf, names, sheet_part):
     tables = {}
     specs = []
     has_filter = False
+    table_unread = []
     rels_part = (sheet_part.rsplit("/", 1)[0] + "/_rels/"
                  + sheet_part.rsplit("/", 1)[1] + ".rels")
     targets = []
@@ -2808,6 +2959,9 @@ def _sheet_tables(zf, names, sheet_part):
                 f"table part {part} is referenced but missing "
                 "from the file; the workbook is corrupt")
         root = _xml_fromstring(zf.read(part))
+        if any(_local(e.tag) == "extLst"
+               for e in root.iter()):
+            table_unread.append("table extension (extLst)")
         # A table's own autoFilter hides rows exactly like a
         # worksheet autoFilter; SUBTOTAL excludes them.
         for elem in root.iter():
@@ -2923,7 +3077,7 @@ def _sheet_tables(zf, names, sheet_part):
                       col_specs,
                       root.get("displayName")
                       or root.get("name") or "table"))
-    return tables, has_filter, specs
+    return tables, has_filter, specs, table_unread
 
 
 _EXCEL_FUNCTIONS = {
@@ -3186,8 +3340,58 @@ def _formula_rot(formula, defined_names, tables=(),
                                          tables))
 
 
-def _cf_hides(ranges, row, col, number) -> bool:
+_CF_INDEX_CACHE = {}
+
+
+def _cf_index(ranges):
+    """Bucket CF hide ranges so a cell only tests ranges
+    that can cover it: scanning all 4000 rules per cell is
+    O(cells x rules). Small areas expand to cells, short
+    ranges bucket by row, narrow by column, the rest are
+    global (identical duplicates collapse first)."""
+    key = (id(ranges), len(ranges))
+    hit = _CF_INDEX_CACHE.get(key)
+    if hit is not None and hit[0] is ranges:
+        return hit[1]
+    by_cell, by_row, by_col, global_ = {}, {}, {}, []
+    seen = set()
     for entry in ranges:
+        sig = (entry[0], entry[1],
+               entry[2] if not isinstance(entry[2], tuple)
+               else entry[2],
+               entry[3] if len(entry) > 3 else None)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        (r_lo, r_hi, c_lo, c_hi) = entry[0]
+        height, width = r_hi - r_lo + 1, c_hi - c_lo + 1
+        if height * width <= 1024:
+            for r in range(r_lo, r_hi + 1):
+                for c in range(c_lo, c_hi + 1):
+                    by_cell.setdefault((r, c), []).append(entry)
+        elif height <= 64:
+            for r in range(r_lo, r_hi + 1):
+                by_row.setdefault(r, []).append(entry)
+        elif width <= 64:
+            for c in range(c_lo, c_hi + 1):
+                by_col.setdefault(c, []).append(entry)
+        else:
+            global_.append(entry)
+    index = (by_cell, by_row, by_col, global_)
+    if len(_CF_INDEX_CACHE) >= 4:
+        _CF_INDEX_CACHE.clear()
+    _CF_INDEX_CACHE[key] = (ranges, index)
+    return index
+
+
+def _cf_hides(ranges, row, col, number) -> bool:
+    if not ranges:
+        return False
+    by_cell, by_row, by_col, global_ = _cf_index(ranges)
+    candidates = (by_cell.get((row, col), [])
+                  + by_row.get(row, [])
+                  + by_col.get(col, []) + global_)
+    for entry in candidates:
         (r_lo, r_hi, c_lo, c_hi), operator, threshold = entry[:3]
         # A dxf numFmt may hide only some values ([White]0;-0,
         # [>100][White]0;0): it hides this cell only when the
@@ -3444,7 +3648,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             ("xl/volatileDependencies.xml",
              "volatile-dependencies part"),
             ("xl/revisions/", "revision part"),
-            ("xl/vmlDrawing", "VML drawing part")):
+            ("xl/vmlDrawing", "VML drawing part"),
+            ("xl/media/", "media/image part"),
+            ("xl/diagrams/", "diagram part"),
+            ("xl/cellImages.xml", "cell-image part")):
         if any(n.startswith(prefix.casefold())
                for n in _lower_names):
             unread.append(label)
@@ -3476,43 +3683,174 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         ("webextension", "web extension part"),
         ("volatiledependencies", "volatile-dependencies part"),
         ("dialogsheet", "dialog sheet part"),
-        ("chartsheet", "chart sheet part"))
-    for _part in names:
+        ("chartsheet", "chart sheet part"),
+        ("image", "media/image part"),
+        ("diagram", "diagram part"),
+        ("cellimage", "cell-image part"),
+        ("control", "form-control part"),
+        ("oleobject", "embedded OLE object"),
+        ("package", "embedded package part"),
+        ("person", "persons part"))
+    # Relationship/content-type scanning parses XML
+    # attributes: raw-text scanning is bypassed by UTF-16,
+    # single quotes, spacing or entities in Type values.
+    _all_rel_targets = set()
+    _package_rels = []
+    for _part in sorted(names):
         _low = _part.casefold()
-        if _low.endswith(".rels") or _low == "[content_types].xml":
-            try:
-                _text = zf.read(_part).decode(
-                    "utf-8", "ignore").casefold()
-            except Exception:
-                continue
+        if not (_low.endswith(".rels")
+                or _low == "[content_types].xml"):
+            continue
+        _check_deadline()
+        try:
+            _rel_root = _xml_fromstring(zf.read(_part))
+        except Exception:
+            if _low.endswith(".rels") or \
+                    _low == "[content_types].xml":
+                raise ValueError(
+                    f"package part {_part} is not readable "
+                    "XML; the workbook is corrupt")
+        _seen_rel_ids = {}
+        for _rel in _rel_root.iter():
+            _attrs = {k.casefold(): (v or "")
+                      for k, v in _rel.attrib.items()}
+            _type = _attrs.get("type", "").casefold()
+            _ctype = _attrs.get("contenttype", "").casefold()
             for _needle, _label in _rel_type_labels:
-                if _needle in _text and _label not in unread:
+                if (_type.rsplit("/", 1)[-1] == _needle
+                        or (_needle in _ctype
+                            and "relationships" not in _ctype)) \
+                        and _label not in unread:
                     unread.append(_label)
-            if 'targetmode="external"' in _text and "external relationship" not in unread:
+            if _attrs.get("targetmode", "").casefold() \
+                    == "external" and \
+                    "external relationship" not in unread:
                 unread.append("external relationship")
+            if _low.endswith(".rels") and \
+                    _local(_rel.tag) == "Relationship":
+                _rid = _rel.get("Id")
+                _sig = (_rel.get("Type", ""),
+                        _rel.get("Target", ""),
+                        _rel.get("TargetMode", ""))
+                if _rid is not None:
+                    if _rid in _seen_rel_ids and \
+                            _seen_rel_ids[_rid] != _sig:
+                        raise ValueError(
+                            f"duplicate relationship id "
+                            f"{_rid!r} in {_part}; the "
+                            "workbook is corrupt")
+                    _seen_rel_ids[_rid] = _sig
+                # Resolve target against the rels part's
+                # source folder for orphan detection.
+                import posixpath as _pp0
+                _src_dir = _pp0.dirname(
+                    _pp0.dirname(_part)) \
+                    if "/_rels/" in _part else ""
+                _tgt = _rel.get("Target", "")
+                if _tgt and _rel.get("TargetMode") != "External":
+                    _resolved = _pp0.normpath(
+                        _tgt.lstrip("/") if _tgt.startswith("/")
+                        else _pp0.join(_src_dir, _tgt))
+                    _all_rel_targets.add(_resolved.casefold())
+                if _part == "_rels/.rels":
+                    _package_rels.append(_rel)
 
-    def _rich_text(elem):
+    def _rich_text(elem, _top=True):
         parts = []
         for child in elem:
             if _local(child.tag) == "rPh":
                 continue  # phonetic guide, not the value
+            if _local(child.tag) == "r":
+                # An invisible run (white / near-zero font)
+                # appended to a label is not part of the
+                # label a reader sees; keeping it breaks
+                # label matching (Total + white "x").
+                _invisible = False
+                for _rpr in _children(child, "rPr"):
+                    for _e in _rpr.iter():
+                        if _local(_e.tag) == "color" and \
+                                (_e.get("rgb") or "").upper() \
+                                .endswith("FFFFFF"):
+                            _invisible = True
+                        if _local(_e.tag) == "sz":
+                            try:
+                                if float(_e.get("val")) <= 1:
+                                    _invisible = True
+                            except (TypeError, ValueError):
+                                pass
+                if _invisible:
+                    continue
             if _local(child.tag) == "t":
                 parts.append(child.text or "")
             else:
-                parts.append(_rich_text(child))
-        return "".join(parts)
-    shared: list[str] = []
-    if "xl/sharedStrings.xml" in names:
-        root = _xml_fromstring(zf.read("xl/sharedStrings.xml"))
-        for si in _children(root, "si"):
-            shared.append(_rich_text(si))
-
-    # sheet name -> worksheet part, via workbook.xml + rels
-    wb = _xml_fromstring(zf.read("xl/workbook.xml"))
+                parts.append(_rich_text(child, False))
+        # OOXML _xHHHH_ escapes encode characters XML
+        # cannot carry; an undecoded "_x005F_" disguises
+        # a label ("Total_x005F_" is "Total_").
+        text = "".join(parts)
+        if not _top:
+            return text
+        return re.sub(
+            r"_x([0-9A-Fa-f]{4})_",
+            lambda m: chr(int(m.group(1), 16)), text)
+    # Package validation: [Content_Types].xml and the
+    # package relationships decide which part is the
+    # workbook. Reading a hard-coded xl/workbook.xml while
+    # _rels/.rels points at xl/real/workbook.xml checks a
+    # decoy and reports the real workbook clean.
+    if "[Content_Types].xml" not in names:
+        raise ValueError(
+            "workbook has no [Content_Types].xml; it is not "
+            "a valid OOXML package")
+    if "_rels/.rels" not in names:
+        raise ValueError(
+            "workbook has no _rels/.rels; it is not a valid "
+            "OOXML package")
+    _office_docs = [
+        r for r in _package_rels
+        if (r.get("Type") or "").endswith("/officeDocument")]
+    if len(_office_docs) != 1:
+        raise ValueError(
+            "package relationships must name exactly one "
+            "officeDocument workbook part; the workbook "
+            "is corrupt")
+    _od = _office_docs[0]
+    if _od.get("TargetMode") == "External" or \
+            not _od.get("Target"):
+        raise ValueError(
+            "officeDocument relationship is external or "
+            "empty; the workbook is corrupt")
+    import posixpath as _pp
+    workbook_part = _pp.normpath(
+        _od.get("Target").lstrip("/"))
+    if workbook_part.startswith("../") or \
+            workbook_part not in names:
+        raise ValueError(
+            f"workbook part {workbook_part!r} named by "
+            "_rels/.rels is missing from the file")
+    _ct_root = _xml_fromstring(zf.read("[Content_Types].xml"))
+    _wb_ctype = None
+    for _ov in _ct_root.iter():
+        if _local(_ov.tag) == "Override" and \
+                (_ov.get("PartName") or "").lstrip("/") \
+                .casefold() == workbook_part.casefold():
+            _wb_ctype = (_ov.get("ContentType") or "").casefold()
+    if _wb_ctype is None or not (
+            "spreadsheetml.sheet.main" in _wb_ctype
+            or "macroenabled.main" in _wb_ctype
+            or "spreadsheetml.template.main" in _wb_ctype):
+        raise ValueError(
+            f"workbook part {workbook_part!r} has no "
+            "spreadsheet main content type in "
+            "[Content_Types].xml; the workbook is corrupt")
+    _wb_dir = _pp.dirname(workbook_part)
+    _wb_rels_part = (_wb_dir + "/_rels/"
+                     + _pp.basename(workbook_part) + ".rels") \
+        if _wb_dir else "_rels/" + workbook_part + ".rels"
     rels = {}
-    if "xl/_rels/workbook.xml.rels" in names:
-        rel_root = _xml_fromstring(
-            zf.read("xl/_rels/workbook.xml.rels"))
+    rel_types = {}
+    if _wb_rels_part in names:
+        rel_root = _xml_fromstring(zf.read(_wb_rels_part))
         for rel in rel_root:
             if rel.get("Id") in rels and \
                     rels[rel.get("Id")] != rel.get("Target", ""):
@@ -3521,6 +3859,43 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     f"{rel.get('Id')!r}; the workbook "
                     "is corrupt")
             rels[rel.get("Id")] = rel.get("Target", "")
+            rel_types[rel.get("Id")] = rel.get("Type", "")
+
+    def _rel_part(type_suffix, conventional):
+        """Part for a workbook relationship type; the rel
+        target wins over the conventional path (a decoy at
+        the conventional path must not be read instead)."""
+        for _rid, _type in rel_types.items():
+            if _type.endswith(type_suffix):
+                _t = rels.get(_rid, "")
+                _part = _pp.normpath(
+                    _t.lstrip("/") if _t.startswith("/")
+                    else _pp.join(_wb_dir, _t))
+                if _part not in names:
+                    raise ValueError(
+                        f"{type_suffix} part {_part!r} is "
+                        "referenced but missing from the "
+                        "file; the workbook is corrupt")
+                return _part
+        return conventional if conventional in names else None
+
+    shared: list[str] = []
+    _shared_part = _rel_part(
+        "/sharedStrings", "xl/sharedStrings.xml")
+    if _shared_part is not None:
+        _check_deadline()
+        root = _xml_fromstring(zf.read(_shared_part))
+        for _si_i, si in enumerate(_children(root, "si")):
+            if _si_i % 4096 == 0:
+                _check_deadline()
+            if _si_i >= MAX_CELLS:
+                raise ValueError(
+                    "more shared strings than the cell cap; "
+                    "over the resource cap")
+            shared.append(_rich_text(si))
+
+    # sheet name -> worksheet part, via workbook + rels
+    wb = _xml_fromstring(zf.read(workbook_part))
     sheets_meta = []
     _sheet_ids, _sheet_rids = set(), set()
     for sh in wb.iter():
@@ -3542,16 +3917,32 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     f"{rid!r}; the workbook is corrupt")
             _sheet_rids.add(rid)
         target = rels.get(rid, "")
-        import posixpath as _pp
         part = _pp.normpath(
             target.lstrip("/") if target.startswith("/")
-            else _pp.join("xl", target))
+            else _pp.join(_wb_dir, target))
         if part.startswith("../") or part == "..":
             raise ValueError(
                 f"worksheet target {target!r} escapes "
                 "the workbook package")
         sheets_meta.append((sh.get("name", "Sheet"), part,
                             sh.get("state", "visible")))
+    _sheet_parts_seen = set()
+    for _name, _part, _state in sheets_meta:
+        if _part.casefold() in _sheet_parts_seen:
+            raise ValueError(
+                f"two worksheets share part {_part!r}; "
+                "the workbook is corrupt")
+        _sheet_parts_seen.add(_part.casefold())
+    # Orphan table parts no relationship points at are
+    # never read; a referenced table is checked, an
+    # orphan must not pass silently.
+    for _part in sorted(names):
+        _low = _part.casefold()
+        if (_low.startswith("xl/tables/")
+                or _low == "xl/tablestyles.xml") and \
+                _low not in _all_rel_targets and \
+                "orphan table part" not in unread:
+            unread.append("orphan table part")
     _sheet_names_seen = set()
     for _name, _part, _state in sheets_meta:
         if _name.casefold() in _sheet_names_seen:
@@ -3594,6 +3985,20 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     f"{dn.get('name')!r} with different "
                     "targets; the workbook is corrupt")
             _scope[key] = dn.text.strip()
+            _dn_name = dn.get("name")
+            if (dn.get("hidden") in ("1", "true")
+                    or dn.get("function") in ("1", "true")
+                    or dn.get("xlm") in ("1", "true")) and not (
+                    _dn_name.casefold().startswith("_xlnm")
+                    or _dn_name.casefold().startswith("print_")):
+                _lbl = f"hidden defined name {_dn_name}"
+                if _lbl not in unread:
+                    unread.append(_lbl)
+            if len(dn.text.strip()) > MAX_FORMULA_CHARS and \
+                    "over-long defined-name formula" \
+                    not in unread:
+                unread.append(
+                    "over-long defined-name formula")
     if len(global_names) + sum(
             len(v) for v in local_names.values()) \
             > MAX_DEFINED_NAMES:
@@ -3611,14 +4016,38 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
     style_is_date: set[int] = set()
     style_is_percent: set[int] = set()
     dxf_hidden: set[int] = set()
+    _cell_xf_count = 0
     dxf_hidden_formats: dict[int, str] = {}
     _dxf_count = 0
-    if "xl/styles.xml" in names:
-        styles = _xml_fromstring(zf.read("xl/styles.xml"))
+    _styles_part = _rel_part("/styles", "xl/styles.xml")
+    if _styles_part is not None:
+        styles = _xml_fromstring(zf.read(_styles_part))
+        if any(_local(e.tag) == "extLst"
+               for e in styles.iter()) and \
+                "styles extension (extLst)" not in unread:
+            unread.append("styles extension (extLst)")
         formats = {}
-        for nf in styles.iter():
-            if _local(nf.tag) == "numFmt":
-                formats[nf.get("numFmtId")] = nf.get("formatCode", "")
+        _num_fmts = _find(styles, "numFmts")
+        if _num_fmts is not None:
+            for nf in _children(_num_fmts, "numFmt"):
+                formats[nf.get("numFmtId")] = \
+                    nf.get("formatCode", "")
+        # A dxf numFmt reusing a cell format id with a
+        # different code must not overwrite the cell format
+        # (that un-hides a ;;; cell); dxf codes stay in
+        # dxf_hidden_formats, conflicts are disclosed.
+        _dxfs_pre = _find(styles, "dxfs")
+        if _dxfs_pre is not None:
+            for _dxf in _children(_dxfs_pre, "dxf"):
+                for _nf in _dxf.iter():
+                    if _local(_nf.tag) == "numFmt" and \
+                            _nf.get("numFmtId") in formats and \
+                            formats[_nf.get("numFmtId")] != \
+                            _nf.get("formatCode", "") and \
+                            "dxf number-format id conflict" \
+                            not in unread:
+                        unread.append(
+                            "dxf number-format id conflict")
         fonts = _find(styles, "fonts")
         white_fonts = set()
         if fonts is not None:
@@ -3678,17 +4107,49 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         date_builtin = set(range(14, 23)) | set(range(27, 37)) | \
             {45, 46, 47, 50, 57}
         currency_builtin = {44: "USD"}  # accounting; symbol varies
+        _style_xfs = []
+        _csx = _find(styles, "cellStyleXfs")
+        if _csx is not None:
+            _style_xfs = _children(_csx, "xf")
         xfs = _find(styles, "cellXfs")
         if xfs is not None:
+            _cell_xf_count = len(_children(xfs, "xf"))
             for i, xf in enumerate(_children(xfs, "xf")):
                 fmt_id = xf.get("numFmtId", "")
+                font_id = xf.get("fontId", "")
+                fill_id = xf.get("fillId", "")
+                _xfid = xf.get("xfId")
+                if _xfid is not None:
+                    if not _xfid.isdigit() or \
+                            int(_xfid) >= len(_style_xfs):
+                        if "dangling style xfId" not in unread:
+                            unread.append("dangling style xfId")
+                    else:
+                        _base = _style_xfs[int(_xfid)]
+                        # Inherit fields the cell xf does not
+                        # apply: a default cell xf over a
+                        # ;;;/white named style still hides.
+                        if xf.get("applyNumberFormat") \
+                                in ("0", "false") or (
+                                xf.get("applyNumberFormat")
+                                is None
+                                and fmt_id in ("", "0")):
+                            fmt_id = _base.get("numFmtId", fmt_id)
+                        if xf.get("applyFont") \
+                                in ("0", "false") or (
+                                xf.get("applyFont") is None
+                                and font_id in ("", "0")):
+                            font_id = _base.get("fontId", font_id)
+                        if xf.get("applyFill") \
+                                in ("0", "false") or (
+                                xf.get("applyFill") is None
+                                and fill_id in ("", "0")):
+                            fill_id = _base.get("fillId", fill_id)
                 code = formats.get(fmt_id, "")
                 if code:
                     style_format_codes[i] = code
                 if _format_hides(code):
                     hidden_format_styles.add(i)
-                font_id = xf.get("fontId", "")
-                fill_id = xf.get("fillId", "")
                 if font_id.isdigit() and int(font_id) in white_fonts \
                         and not (fill_id.isdigit()
                                  and int(fill_id) in dark_fills):
@@ -3755,6 +4216,57 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             if not _font_hides and not _format_hides(
                                     _dxf_code):
                                 dxf_hidden_formats[i] = _dxf_code
+    for _elem in wb.iter():
+        _tag = _local(_elem.tag)
+        if _tag == "workbookView":
+            if _elem.get("showSheetTabs") in ("0", "false") \
+                    or _elem.get("tabRatio") in ("0", "0.0") \
+                    or _elem.get("visibility") == "hidden":
+                if "hidden workbook view (sheet tabs)" \
+                        not in unread:
+                    unread.append(
+                        "hidden workbook view (sheet tabs)")
+            _at = _elem.get("activeTab")
+            if _at is not None and (
+                    not _at.isdigit()
+                    or int(_at) >= max(1, len(sheets_meta))):
+                if "workbook view activeTab out of range" \
+                        not in unread:
+                    unread.append(
+                        "workbook view activeTab out of range")
+        elif _tag == "calcPr":
+            if _elem.get("fullPrecision") in ("0", "false") \
+                    and "calcPr fullPrecision=0" not in unread:
+                unread.append("calcPr fullPrecision=0")
+            if _elem.get("calcMode") == "manual" and \
+                    "manual calculation mode" not in unread:
+                unread.append("manual calculation mode")
+        elif _tag in ("pivotCache", "slicerCache",
+                      "timelineCache"):
+            _rid = next((v for k, v in _elem.attrib.items()
+                         if _local(k) == "id"), None)
+            if _rid is not None and _rid not in rels:
+                _lbl = f"dangling {_tag} declaration"
+                if _lbl not in unread:
+                    unread.append(_lbl)
+            elif _rid is not None and _tag in (
+                    "slicerCache", "timelineCache") and \
+                    not rel_types.get(_rid, "").casefold() \
+                    .endswith("/" + _tag.casefold()):
+                _lbl = f"{_tag} relationship type"
+                if _lbl not in unread:
+                    unread.append(_lbl)
+        elif _tag == "extLst":
+            for _sub in _elem.iter():
+                if _local(_sub.tag) not in (
+                        "extLst", "ext", "slicerCaches",
+                        "slicerCache", "timelineCaches",
+                        "timelineCache", "pivotCaches",
+                        "pivotCache") and \
+                        "workbook extension (extLst)" \
+                        not in unread:
+                    unread.append(
+                        "workbook extension (extLst)")
     full_calc = any(
         _local(elem.tag) == "calcPr"
         and elem.get("fullCalcOnLoad") in ("1", "true")
@@ -3785,8 +4297,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         sheet.date1904 = date1904
         if sheet_index == 0:
             sheet.unread_parts = list(unread)
-        sheet.tables, _table_filter, sheet.table_specs = \
-            _sheet_tables(zf, names, part)
+        sheet.tables, _table_filter, sheet.table_specs, \
+            _table_unread = _sheet_tables(zf, names, part)
+        for _lbl in _table_unread:
+            if _lbl not in sheet.unread_parts:
+                sheet.unread_parts.append(_lbl)
         sheet.tables = {
             k: v + (name,) for k, v in sheet.tables.items()}
         if _table_filter:
@@ -3815,12 +4330,23 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         if _local(k) == "id"), None)
             location = elem.get("location") or ""
             bad_hl = False
+            _hl_ref = elem.get("ref") or ""
+            _hl_b = _range_bounds(_hl_ref)
+            if _hl_b is None:
+                _m = _REF_TOKEN.fullmatch(_hl_ref)
+                _hl_b = _ref_bounds(_m) if _m else None
+            if _hl_b is None or not (
+                    1 <= _hl_b[0] and _hl_b[1] <= 1048576
+                    and 1 <= _hl_b[2] and _hl_b[3] <= 16384):
+                bad_hl = True
             if rid and rid not in _sheet_rel_ids:
                 bad_hl = True
             if location:
                 if "#REF" in location.upper() or re.search(
-                        r"://|\\\\|\.(?:xlsx|xlsm|xlsb|csv)\b",
-                        location, re.I):
+                        r"://|\\\\|\.(?:xlsx|xlsm|xlsb|csv)\b"
+                        r"|^(?:mailto|file|javascript|data|"
+                        r"vbscript|tel|sms):",
+                        location.strip(), re.I):
                     bad_hl = True
                 else:
                     qm = re.match(
@@ -3843,23 +4369,53 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         for ext_lst in root.iter():
             if _local(ext_lst.tag) != "extLst":
                 continue
+            for _child in ext_lst:
+                if _local(_child.tag) != "ext" and \
+                        "worksheet extension (extLst)" \
+                        not in sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "worksheet extension (extLst)")
             for ext in _children(ext_lst, "ext"):
                 _kinds = {_local(e.tag) for e in ext.iter()}
+                _known = {"ext", "sparklineGroups",
+                          "sparklineGroup", "sparkline", "f",
+                          "sqref", "conditionalFormatting",
+                          "cfRule", "formula", "dataValidation",
+                          "dataValidations", "formula1",
+                          "formula2"}
+                # CF/DV subtrees carry their own children;
+                # anything else unknown beside a known
+                # label is still unread payload.
+                _has_cf_dv = bool(_kinds & {
+                    "conditionalFormatting", "dataValidation"})
+                if not _has_cf_dv and _kinds - _known and \
+                        "worksheet extension (extLst)" \
+                        not in sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "worksheet extension (extLst)")
+                if "sparklineGroups" in _kinds and not any(
+                        _local(e.tag) == "sparkline"
+                        for e in ext.iter()):
+                    if "sparkline reference" not in \
+                            sheet.unread_parts:
+                        sheet.unread_parts.append(
+                            "sparkline reference")
                 if "sparklineGroups" in _kinds:
                     for spark in ext.iter():
                         if _local(spark.tag) != "sparkline":
                             continue
-                        _f = next(
-                            ((e.text or "").strip()
-                             for e in spark.iter()
-                             if _local(e.tag) == "f"), "")
+                        _fs = [(e.text or "").strip()
+                               for e in spark.iter()
+                               if _local(e.tag) == "f"]
+                        _f = _fs[0] if _fs else ""
                         _sq = next(
                             ((e.text or "").strip()
                              for e in spark.iter()
                              if _local(e.tag) == "sqref"), "")
                         _bad_spark = not _f or not _sq \
-                            or "#REF" in _f.upper() \
-                            or "[" in _f
+                            or any("#REF" in _x.upper()
+                                   or "[" in _x
+                                   for _x in _fs)
                         if not _bad_spark:
                             _qm = re.match(
                                 r"(?:'((?:[^']|'')+)'|"
@@ -3886,7 +4442,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             if _sb is None:
                                 _m = _REF_TOKEN.fullmatch(_sq)
                                 _sb = _ref_bounds(_m) if _m else None
-                            if _sb is None:
+                            if _sb is None or not (
+                                    1 <= _sb[0]
+                                    and _sb[1] <= 1048576
+                                    and 1 <= _sb[2]
+                                    and _sb[3] <= 16384):
                                 _bad_spark = True
                         if _bad_spark and "sparkline reference" \
                                 not in sheet.unread_parts:
@@ -3899,9 +4459,98 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         not in sheet.unread_parts:
                     sheet.unread_parts.append(
                         "worksheet extension (extLst)")
+        _col_styles: dict[int, int] = {}
+        _row_styles: dict[int, int] = {}
+        for _elem in root.iter():
+            _tag = _local(_elem.tag)
+            if _tag == "sheetFormatPr":
+                _drh = _elem.get("defaultRowHeight")
+                _dcw = _elem.get("defaultColWidth")
+                try:
+                    _tiny = _elem.get("zeroHeight") in \
+                        ("1", "true") or (
+                        _drh is not None
+                        and float(_drh) <= 1.0) or (
+                        _dcw is not None
+                        and float(_dcw) <= 0.5)
+                except ValueError:
+                    _tiny = False
+                if _tiny and "near-zero default row/column " \
+                        "size" not in sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "near-zero default row/column size")
+            elif _tag in ("oleObjects", "controls", "drawing",
+                          "legacyDrawing", "tableParts"):
+                _lbl = {"oleObjects": "embedded OLE object",
+                        "controls": "form-control part",
+                        "drawing": "drawing part",
+                        "legacyDrawing": "VML drawing part",
+                        "tableParts": None}[_tag]
+                if _lbl and _lbl not in sheet.unread_parts:
+                    sheet.unread_parts.append(_lbl)
+                for _sub in _elem.iter():
+                    _rid = next(
+                        (v for k, v in _sub.attrib.items()
+                         if _local(k) == "id"), None)
+                    if _rid is not None and \
+                            _rid not in _sheet_rel_ids:
+                        _dlbl = f"dangling {_tag} reference"
+                        if _dlbl not in sheet.unread_parts:
+                            sheet.unread_parts.append(_dlbl)
+            elif _tag == "headerFooter":
+                for _sub in _elem:
+                    _txt = "".join(_sub.itertext())
+                    _txt = re.sub(r"&[A-Za-z0-9]", "", _txt)
+                    if re.search(r"[0-9A-Za-z\u4e00-\u9fff]",
+                                 _txt) and \
+                            "header/footer text" not in \
+                            sheet.unread_parts:
+                        sheet.unread_parts.append(
+                            "header/footer text")
+            elif _tag == "sheetView":
+                _zoom = _elem.get("zoomScale")
+                try:
+                    _tiny_zoom = _zoom is not None and \
+                        float(_zoom) <= 30
+                except ValueError:
+                    _tiny_zoom = False
+                _tl = _elem.get("topLeftCell") or ""
+                _tlm = re.fullmatch(
+                    r"\$?([A-Za-z]{1,3})\$?(\d+)", _tl)
+                _far = bool(_tlm) and (
+                    int(_tlm.group(2)) >= 10000
+                    or col_to_num(_tlm.group(1)) >= 100)
+                if (_elem.get("showFormulas") in ("1", "true")
+                        or _tiny_zoom or _far) and \
+                        "sheet view hides the data area" \
+                        not in sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "sheet view hides the data area")
+            elif _tag == "pageSetup":
+                _scale = _elem.get("scale")
+                try:
+                    _tiny_scale = _scale is not None and \
+                        float(_scale) <= 30
+                except ValueError:
+                    _tiny_scale = False
+                if _tiny_scale and "print scale shrinks " \
+                        "the sheet" not in sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "print scale shrinks the sheet")
+            elif _tag == "row" and \
+                    _elem.get("customFormat") in ("1", "true") \
+                    and (_elem.get("s") or "").isdigit() \
+                    and (_elem.get("r") or "").isdigit():
+                _row_styles[int(_elem.get("r"))] = \
+                    int(_elem.get("s"))
         cols = _find(root, "cols")
         if cols is not None:
             for col in _children(cols, "col"):
+                if (col.get("style") or "").isdigit():
+                    _lo = max(1, int(col.get("min", 1)))
+                    _hi = min(16384, int(col.get("max", 1)))
+                    for _n in range(_lo, _hi + 1):
+                        _col_styles[_n] = int(col.get("style"))
                 width = col.get("width")
                 zero_width = False
                 if width is not None:
@@ -3916,6 +4565,45 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     for n in range(lo, hi + 1):
                         sheet.hidden_cols.add(n)
         for elem in root.iter():
+            if _local(elem.tag) in ("autoFilter", "sortState"):
+                _af_ref = elem.get("ref")
+                _af_b = _range_bounds(_af_ref) if _af_ref \
+                    else None
+                if _af_ref is not None and _af_b is None:
+                    _m = _REF_TOKEN.fullmatch(_af_ref)
+                    _af_b = _ref_bounds(_m) if _m else None
+                if _af_b is None or not (
+                        1 <= _af_b[0] and _af_b[1] <= 1048576
+                        and 1 <= _af_b[2] and _af_b[3] <= 16384):
+                    _lbl = f"{_local(elem.tag)} range"
+                    if _lbl not in sheet.unread_parts:
+                        sheet.unread_parts.append(_lbl)
+                elif _local(elem.tag) == "autoFilter":
+                    for _fc in _children(elem, "filterColumn"):
+                        _cid = _fc.get("colId")
+                        if not (_cid or "").isdigit() or \
+                                int(_cid) > _af_b[3] - _af_b[2]:
+                            if "autoFilter colId" not in \
+                                    sheet.unread_parts:
+                                sheet.unread_parts.append(
+                                    "autoFilter colId")
+                else:
+                    for _sc in _children(elem, "sortCondition"):
+                        _sc_ref = _sc.get("ref") or ""
+                        _sc_b = _range_bounds(_sc_ref)
+                        if _sc_b is None:
+                            _m = _REF_TOKEN.fullmatch(_sc_ref)
+                            _sc_b = _ref_bounds(_m) if _m \
+                                else None
+                        if _sc_b is None or not (
+                                _af_b[0] <= _sc_b[0]
+                                and _sc_b[1] <= _af_b[1]
+                                and _af_b[2] <= _sc_b[2]
+                                and _sc_b[3] <= _af_b[3]):
+                            if "sortState condition range" \
+                                    not in sheet.unread_parts:
+                                sheet.unread_parts.append(
+                                    "sortState condition range")
             if _local(elem.tag) == "autoFilter":
                 # Dropdowns alone hide nothing; criteria do. Rows
                 # a filter excludes are normally marked hidden,
@@ -3931,6 +4619,28 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         cf_hidden_ranges = []
         for elem in root.iter():
             if _local(elem.tag) == "conditionalFormatting":
+                _cf_sqref = elem.get("sqref") or " ".join(
+                    (_e.text or "") for _e in elem.iter()
+                    if _local(_e.tag) == "sqref")
+                if not _cf_sqref.split() or not _children(
+                        elem, "cfRule"):
+                    if "conditional-format range" not in \
+                            sheet.unread_parts:
+                        sheet.unread_parts.append(
+                            "conditional-format range")
+                for _ref in _cf_sqref.split():
+                    _qm = re.match(
+                        r"(?:'((?:[^']|'')+)'|([^\s!]+))!(.+)$",
+                        _ref)
+                    if _qm and (_qm.group(1)
+                                or _qm.group(2)).replace(
+                                    "''", "'").casefold() not in \
+                            {n.casefold() for n, _p, _st
+                             in sheets_meta}:
+                        if "conditional-format range" not in \
+                                sheet.unread_parts:
+                            sheet.unread_parts.append(
+                                "conditional-format range")
                 for rule in _children(elem, "cfRule"):
                     # A broken CF formula is workbook rot even
                     # when its format does not hide values, and
@@ -4095,14 +4805,60 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             for i, names_ in local_names.items()
             if i < len(sheets_meta)}
         _xml_values = {}
-        for _ce in root.iter():
-            if _local(_ce.tag) == "c" and _ce.get("r"):
-                _cm = _REF_TOKEN.fullmatch(_ce.get("r"))
+        _sheet_data = _find(root, "sheetData")
+        _dv_next_row = 1
+        for _row_elem in (_children(_sheet_data, "row")
+                          if _sheet_data is not None else ()):
+            try:
+                _row_no = int(_row_elem.get("r", _dv_next_row))
+            except ValueError:
+                _row_no = _dv_next_row
+            _dv_next_row = _row_no + 1
+            _next_col = 1
+            for _ce in _children(_row_elem, "c"):
+                _cm = _REF_TOKEN.fullmatch(_ce.get("r") or "")
                 _cb = _ref_bounds(_cm) if _cm else None
+                if _cb:
+                    _next_col = _cb[2] + 1
+                else:
+                    # No r attribute: position is the order
+                    # within the row, as the main parse
+                    # infers; skipping it exempts the cell
+                    # from DV value checks.
+                    _cb = (_row_no, _row_no, _next_col,
+                           _next_col)
+                    _next_col += 1
+                if _ce.get("t") == "inlineStr":
+                    # Same value the main parse reads: the
+                    # <is> rich text (phonetic rPh excluded),
+                    # never a stray <v> beside it.
+                    _is = next((e for e in _ce
+                                if _local(e.tag) == "is"), None)
+                    _xml_values[(_cb[0], _cb[2])] = \
+                        _rich_text(_is) if _is is not None \
+                        else ""
+                    continue
                 _ve = next((e for e in _ce
                             if _local(e.tag) == "v"), None)
-                if _cb and _ve is not None and _ve.text:
-                    _xml_values[(_cb[0], _cb[2])] = _ve.text
+                if _ve is not None and _ve.text:
+                    _raw_v = _ve.text
+                    if _ce.get("t") == "s" and \
+                            _raw_v.strip().isdigit() and \
+                            int(_raw_v) < len(shared):
+                        _raw_v = shared[int(_raw_v)]
+                    _xml_values[(_cb[0], _cb[2])] = _raw_v
+        # Actual cells by column for DV value checks: a
+        # sqref of A1:XFD1000 must not enumerate 16M
+        # coordinates per rule (and the old 1000-row cap
+        # silently skipped violations below it).
+        _xml_by_col = {}
+        for (_r, _c), _v in _xml_values.items():
+            _xml_by_col.setdefault(_c, []).append((_r, _v))
+        for _lst in _xml_by_col.values():
+            _lst.sort()
+        _xml_col_rows = {
+            c: [r for r, _v in lst]
+            for c, lst in _xml_by_col.items()}
         for elem in root.iter():
             if _local(elem.tag) == "dataValidation":
                 # Structure: sqref (attr or x14 xm:sqref
@@ -4146,21 +4902,114 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     sheet.unread_parts.append(
                         "data-validation structure")
                 # Current values violating a literal DV rule.
-                _dv_f1 = (_f1[0].text or "").strip() if _f1 else ""
-                _dv_f2 = (_f2[0].text or "").strip() if _f2 else ""
+                def _dv_text(_elems):
+                    # x14 wraps the formula:
+                    # <formula1><xm:f>..</xm:f></formula1>;
+                    # the wrapper's own text is empty.
+                    for _e in _elems:
+                        if (_e.text or "").strip():
+                            return _e.text.strip()
+                        for _sub in _e.iter():
+                            if _local(_sub.tag) == "f" and \
+                                    (_sub.text or "").strip():
+                                return _sub.text.strip()
+                    return ""
+                _dv_f1 = _dv_text(_f1)
+                _dv_f2 = _dv_text(_f2)
                 _dv_lo = parse_number(_dv_f1)
                 _dv_hi = parse_number(_dv_f2)
+                # A defined-name threshold resolves to its
+                # constant; DATE(y,m,d)/TIME(h,m,s) thresholds
+                # resolve to serials.
+                for _attr in ("lo", "hi"):
+                    _txt = _dv_f1 if _attr == "lo" else _dv_f2
+                    _val = _dv_lo if _attr == "lo" else _dv_hi
+                    if _val is None and _txt:
+                        _tgt = sheet.defined_names.get(
+                            _txt.casefold())
+                        if _tgt is not None:
+                            _val = parse_number(
+                                _tgt.strip().lstrip("="))
+                        _dm = re.fullmatch(
+                            r"DATE\((\d+),(\d+),(\d+)\)",
+                            _txt, re.I)
+                        if _dm:
+                            import datetime as _dt
+                            _val = (_dt.date(
+                                int(_dm.group(1)),
+                                int(_dm.group(2)),
+                                int(_dm.group(3)))
+                                - _dt.date(1899, 12, 30)).days
+                        _tm = re.fullmatch(
+                            r"TIME\((\d+),(\d+),(\d+)\)",
+                            _txt, re.I)
+                        if _tm:
+                            _val = (int(_tm.group(1)) * 3600
+                                    + int(_tm.group(2)) * 60
+                                    + int(_tm.group(3))) / 86400
+                    if _attr == "lo":
+                        _dv_lo = _val
+                    else:
+                        _dv_hi = _val
                 _dv_list = None
                 if _dv_type == "list" and len(_dv_f1) >= 2 \
                         and _dv_f1[0] == '"' \
                         and _dv_f1[-1] == '"':
                     _dv_list = [x.strip() for x in
                                 _dv_f1[1:-1].split(",")]
+                elif _dv_type == "list" and _dv_f1:
+                    # Range or defined-name list: resolve
+                    # same-sheet values; anything else is
+                    # disclosed below, never silently clean.
+                    _list_ref = _dv_f1
+                    _tgt = sheet.defined_names.get(
+                        _list_ref.casefold())
+                    if _tgt:
+                        _list_ref = _tgt.strip().lstrip("=")
+                    _qm = re.match(
+                        r"(?:'((?:[^']|'')+)'|([^\s!]+))!(.+)$",
+                        _list_ref)
+                    if _qm and (_qm.group(1)
+                                or _qm.group(2)).replace(
+                                    "''", "'").casefold() == \
+                            name.casefold():
+                        _list_ref = _qm.group(3)
+                    _lb = _range_bounds(
+                        _list_ref.replace("$", ""))
+                    if _lb is not None and not _qm or (
+                            _lb is not None and _qm and
+                            (_qm.group(1) or _qm.group(2))
+                            .replace("''", "'").casefold()
+                            == name.casefold()):
+                        _dv_list = [
+                            str(_xml_values[(_r, _c)]).strip()
+                            for _r in range(_lb[0], _lb[1] + 1)
+                            for _c in range(_lb[2], _lb[3] + 1)
+                            if (_r, _c) in _xml_values]
+                # Rules this checker cannot re-evaluate are
+                # disclosed, not silently clean.
+                _dv_evaluable = (
+                    _dv_type in (None, "any")
+                    or _dv_list is not None
+                    or (_dv_type in ("whole", "decimal",
+                                     "date", "time",
+                                     "textLength")
+                        and _dv_lo is not None))
                 if _dv_type in ("whole", "decimal", "list",
+                                "date", "time", "textLength",
+                                "custom") and \
+                        not _dv_evaluable and \
+                        "data-validation rule" not in \
+                        sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "data-validation rule")
+                if _dv_type in ("whole", "decimal", "list",
+                                "date", "time",
                                 "textLength") and (
                         _dv_list is not None
                         or _dv_lo is not None):
                     _dv_bad_value = False
+                    _dv_checked = 0
                     for _ref in _dv_sqref.split():
                         _b = _range_bounds(_ref)
                         if _b is None:
@@ -4168,15 +5017,19 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             _b = _ref_bounds(_m) if _m else None
                         if _b is None:
                             continue
-                        for _r in range(_b[0], min(_b[1],
-                                                   _b[0] + 999) + 1):
-                            for _c in range(_b[2], _b[3] + 1):
-                                _cell = sheet.get(_r, _c)
-                                _raw = (_cell.value if _cell
-                                        is not None else
-                                        _xml_values.get((_r, _c)))
-                                if _raw is None:
-                                    continue
+                        for _c in range(_b[2], _b[3] + 1):
+                            _lst = _xml_by_col.get(_c, ())
+                            _rows = _xml_col_rows.get(_c, ())
+                            for _r, _raw in _lst[
+                                    bisect.bisect_left(
+                                        _rows, _b[0]):
+                                    bisect.bisect_right(
+                                        _rows, _b[1])]:
+                                _dv_checked += 1
+                                if _dv_checked % 1024 == 0:
+                                    _check_deadline()
+                                if _dv_bad_value:
+                                    break
                                 if _dv_list is not None:
                                     _v = str(_raw).strip()
                                     if parse_number(_raw) \
@@ -4190,6 +5043,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 if _dv_type == "textLength":
                                     _v = len(str(_raw))
                                 if _v is None:
+                                    # Text in a numeric/date
+                                    # DV range violates it.
+                                    if str(_raw).strip():
+                                        _dv_bad_value = True
                                     continue
                                 _op = _dv_op or "between"
                                 if _op == "between" and _dv_hi \
@@ -4217,11 +5074,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 elif _op == "greaterThanOrEqual" \
                                         and not _v >= _dv_lo:
                                     _dv_bad_value = True
+                                _pn = parse_number(_raw)
                                 if _dv_type == "whole" and \
-                                        parse_number(_raw) \
-                                        is not None \
-                                        and parse_number(_raw) != int(
-                                            parse_number(_raw)):
+                                        _pn is not None \
+                                        and _pn != int(_pn):
                                     _dv_bad_value = True
                     if _dv_bad_value and \
                             "data-validation value" \
@@ -4597,11 +5453,37 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             f"cell {coord(row, col)} is a numeric "
                             f"cell holding {raw!r}; the file is "
                             "corrupt")
+                for _attr, _lbl in (
+                        ("cm", "cell metadata"),
+                        ("ph", "phonetic text"),
+                        ("vm", "value metadata")):
+                    if c_elem.get(_attr) is not None and \
+                            _lbl not in sheet.unread_parts:
+                        sheet.unread_parts.append(_lbl)
+                if cell_type is not None and cell_type not in (
+                        "n", "s", "str", "inlineStr", "b",
+                        "e", "d") and \
+                        "unknown cell type" not in \
+                        sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "unknown cell type")
                 if value is None and formula is None and shared_si is None:
                     continue
                 style = c_elem.get("s")
                 style_idx = int(style) if style is not None \
                     and style.isdigit() else None
+                if style is not None and (
+                        not style.isdigit()
+                        or (_cell_xf_count
+                            and style_idx >= _cell_xf_count)) \
+                        and "dangling cell style index" \
+                        not in sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "dangling cell style index")
+                if style_idx is None:
+                    # cell > row (customFormat) > column style
+                    style_idx = _row_styles.get(
+                        row, _col_styles.get(col))
                 f_type = formula_elem.get("t") \
                     if formula_elem is not None else None
                 if f_type in ("array", "dataTable") and formula_elem.get("ref"):
@@ -8014,30 +8896,32 @@ def _formula_ref_bounds(formula, sheet):
     except _Unknown:
         return None
     bounds = []
-
-    def walk(item):
-        if isinstance(item, tuple):
-            if item and item[0] == "ref":
-                if item[2]:
-                    name = item[2][1:-1].replace("''", "'") \
-                        if item[2].startswith("'") else item[2]
-                    if name.casefold() != sheet.name.casefold():
-                        raise _Unknown("cross-sheet")
-                found = _arg_bounds(item[1], sheet)
-                if found is None:
-                    raise _Unknown("ref")
-                bounds.append(found)
-                return
-            if item and item[0] in ("name", "table"):
-                raise _Unknown(item[0])
-            for part in item:
-                walk(part)
-        elif isinstance(item, list):
-            for part in item:
-                walk(part)
-
+    # Iterative: a flat A1+A1+... (1000 terms) tree is 1000
+    # deep and recursive walking crashed the whole check
+    # (exit 2) instead of disclosing one cell.
+    stack = [node]
     try:
-        walk(node)
+        while stack:
+            item = stack.pop()
+            if isinstance(item, tuple):
+                if item and item[0] == "ref":
+                    if item[2]:
+                        name = item[2][1:-1].replace(
+                            "''", "'") if item[2].startswith(
+                                "'") else item[2]
+                        if name.casefold() != \
+                                sheet.name.casefold():
+                            raise _Unknown("cross-sheet")
+                    found = _arg_bounds(item[1], sheet)
+                    if found is None:
+                        raise _Unknown("ref")
+                    bounds.append(found)
+                    continue
+                if item and item[0] in ("name", "table"):
+                    raise _Unknown(item[0])
+                stack.extend(reversed(item))
+            elif isinstance(item, list):
+                stack.extend(reversed(item))
     except _Unknown:
         return None
     return bounds
@@ -8066,7 +8950,18 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                     f"totalsRowFunction={fn} but the table has "
                     "no totals row; the declared total was not "
                     "verified")
+            if calc and (len(calc) > MAX_FORMULA_CHARS
+                         or _formula_rot(calc, sheet.defined_names, sheet.tables)
+                         or _VOLATILE_EXTERNAL.search(calc)):
+                add("warning", "unread-content",
+                    coord(data_lo, col),
+                    f"calculated column formula for table "
+                    f"{name} column {col_name!r} could not "
+                    "be re-evaluated (broken, volatile or "
+                    "over-long); its cells were not verified")
+                calc = None
             if calc:
+                _calc_unread = False
                 for row in range(data_lo, data_hi + 1):
                     cell = sheet.get(row, col)
                     if cell is None or cell.number is None:
@@ -8100,6 +8995,17 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                             f"{col_name!r} evaluates to an error "
                             f"but the stored value is "
                             f"{cell.number:g}")
+                    elif expected is None or isinstance(
+                            expected, str):
+                        if not _calc_unread:
+                            _calc_unread = True
+                            add("warning", "unread-content",
+                                cell.ref,
+                                f"calculated column formula "
+                                f"for table {name} column "
+                                f"{col_name!r} could not be "
+                                "re-evaluated; its cells were "
+                                "not verified")
                     elif isinstance(expected, float) and not _close(
                             cell.number, expected):
                         add("error", "stale-or-wrong-total",
@@ -8572,6 +9478,58 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         row for row, cells in by_row.items()
         if any(is_total_label(c.value) for c in cells
                if isinstance(c.value, str))}
+    # Indexes computed once, not per formula: recomputing
+    # header-total columns / scanning whole columns for every
+    # formula cell is O(formulas x cells) (5000-formula chain
+    # 11s, wide sheets worse). Windows below bisect into the
+    # sorted by_col/by_row lists instead of filtering them.
+    _sorted_total_label_rows = sorted(total_label_rows)
+    _col_rows = {col: [c.row for c in cells]
+                 for col, cells in by_col.items()}
+    _row_cols = {row: [c.col for c in cells]
+                 for row, cells in by_row.items()}
+    _header_total_cols = {
+        c.col for row in range(1, 6)
+        for c in by_row.get(row, ())
+        if isinstance(c.value, str)
+        and is_total_label(c.value)}
+    _total_label_col_rows = {}
+    for _c in ordered:
+        if isinstance(_c.value, str) and \
+                is_total_label(_c.value):
+            _total_label_col_rows.setdefault(
+                _c.col, []).append(_c.row)
+    _numeric_rows_by_col = {
+        col: [c.row for c in cells
+              if c.number is not None
+              and c.row not in total_label_rows]
+        for col, cells in by_col.items()}
+    _numeric_cols_by_row = {
+        row: [c.col for c in cells
+              if c.number is not None
+              and c.col not in _header_total_cols]
+        for row, cells in by_row.items()}
+    _agg_rows_by_col = {
+        col: [c.row for c in cells]
+        for col, cells in _agg_formula_by_col.items()}
+    _hidden_by_col = {}
+    for _c in hidden_numeric:
+        _hidden_by_col.setdefault(_c.col, []).append(_c)
+    _hidden_any_by_col = {}
+    for _c in hidden_any:
+        _hidden_any_by_col.setdefault(_c.col, []).append(_c)
+
+    def _col_window(col, lo, hi):
+        cells = by_col.get(col, ())
+        rows = _col_rows.get(col, ())
+        return cells[bisect.bisect_left(rows, lo):
+                     bisect.bisect_right(rows, hi)]
+
+    def _row_window(row, lo, hi):
+        cells = by_row.get(row, ())
+        cols = _row_cols.get(row, ())
+        return cells[bisect.bisect_left(cols, lo):
+                     bisect.bisect_right(cols, hi)]
     # Missing-value markers inside an otherwise numeric column
     # are silently excluded from every total over that column.
     markers = {"-", "—", "–", "n/a", "na", "null", "tbd", "pending",
@@ -8754,6 +9712,14 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 f"hyperlink / web service): ={formula[:80]}")
         scrubbed = _blank_iferror(_scrub_strings(
             _normalize_double_qualified(formula)))
+        if sum(scrubbed.count(_op) for _op in "+-*/^&") > 900:
+            # A1+A1+... x1000: evaluation/double-count walks
+            # hit recursion limits; disclose this cell instead
+            # of crashing (exit 2) or passing it silently.
+            add("warning", "unresolved-reference", cell.ref,
+                "formula has over 900 operators; it was not "
+                "fully re-evaluated, so its value was not "
+                "verified")
         for _ref in _REF_TOKEN.finditer(scrubbed):
             _b = _ref_bounds(_ref)
             if _b and not (1 <= _b[0] and _b[1] <= 1048576
@@ -9408,10 +10374,11 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         # involved, and SUM(A1:A3)+SUM(A2:A4) overlaps.
         # Subtraction is an intentional exclusion, not a
         # double count, and stays clean.
+        _agg_calls = list(_aggregate_calls(formula))
         _sum_calls = [
             (args_text, start_at, end_at)
             for fn, args_text, start_at, end_at
-            in _aggregate_calls(formula) if fn == "SUM"]
+            in _agg_calls if fn == "SUM"]
         _sum_bounds = []
         for _args_text, _st, _en in _sum_calls:
             for _arg in _split_args(_args_text):
@@ -9422,11 +10389,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 _f in ("SUMPRODUCT", "SUBTOTAL", "SUMIF",
                        "SUMIFS", "PRODUCT", "AGGREGATE",
                        "AVERAGE", "COUNT", "COUNTA")
-                for _f, _a, _s, _e in
-                _aggregate_calls(formula)):
+                for _f, _a, _s, _e in _agg_calls):
             _rest = list(scrubbed)
-            for _fn2, _at, _st, _en in _aggregate_calls(
-                    formula):
+            for _fn2, _at, _st, _en in _agg_calls:
                 for _i in range(_st, min(_en, len(_rest))):
                     _rest[_i] = " "
             _rest = "".join(_rest)
@@ -9654,92 +10619,126 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         and node[2][1][0] == "num"
                         and node[2][1][1] <= 3)
                 return False
-            _outer_ignores_subtotal = _ignores_nested(_ast)
+            try:
+                _outer_ignores_subtotal = _ignores_nested(_ast)
+            except RecursionError:
+                _outer_ignores_subtotal = False
             _dc_labelled = None
-            for _row in total_label_rows:
-                for _sub in by_row.get(_row, ()):
+            _sumlike = _sumlike_ids()
+            # Only labelled totals inside a term's bounds can
+            # double-count; enumerating every total row/column
+            # per formula is O(formulas x totals).
+            _dc_subs = {}
+            for _t in _terms:
+                _b = _t[0]
+                _lo = bisect.bisect_left(
+                    _sorted_total_label_rows, _b[0])
+                _hi = bisect.bisect_right(
+                    _sorted_total_label_rows, _b[1])
+                for _row in _sorted_total_label_rows[_lo:_hi]:
+                    for _sub in _row_window(
+                            _row, _b[2], _b[3]):
+                        _dc_subs[(_sub.row, _sub.col)] = _sub
+            for _sub in sorted(_dc_subs.values(),
+                               key=lambda c: (c.row, c.col)):
+                _row = _sub.row
+                if _sub.number is None or \
+                        (_sub.row, _sub.col) == \
+                        (cell.row, cell.col):
+                    continue
+                if _outer_ignores_subtotal and \
+                        _sub.formula and re.match(
+                            r"\s*\+?\(?\s*(?:_xlfn\.)?"
+                            r"(?:SUBTOTAL|AGGREGATE)\s*\(",
+                            _sub.formula, re.IGNORECASE):
+                    continue  # Excel skips nested SUBTOTAL
+                _sub_terms = _term_ids(_sub.row, _sub.col)
+                if not _sub_terms:
+                    continue
+                # Below-cells are this subtotal's inputs
+                # only when it sits at the top (nothing
+                # above it to total); otherwise they are
+                # the next segment (SUM(B3)+SUM(B4)).
+                _num_rows = _numeric_rows_by_col.get(
+                    _sub.col, ())
+                _has_above = bool(_num_rows) and \
+                    _num_rows[0] < _row
+                _dc_others = {}
+                for _t in _terms:
+                    _b = _t[0]
+                    if _b[2] <= _sub.col <= _b[3]:
+                        for _o in _col_window(
+                                _sub.col, _b[0], _b[1]):
+                            _dc_others[_o.row] = _o
+                for _o in sorted(_dc_others.values(),
+                                 key=lambda c: c.row):
+                    if _o.number is None or \
+                            _o.row in total_label_rows or \
+                            _o.row == _row:
+                        continue
+                    _o_terms = _term_ids(_o.row, _o.col)
+                    if not _o_terms:
+                        continue
+                    if (_o.row < _row and (
+                            _sub_terms & _sumlike
+                            or _o_terms - _sub_terms)) or \
+                            (not _has_above
+                             and _o_terms - _sub_terms):
+                        _dc_labelled = _sub
+                        break
+                if _dc_labelled:
+                    break
+            if _dc_labelled is None and _header_total_cols:
+                # Horizontal: subtotal under a Total header,
+                # inputs to its left (or right, across terms).
+                _dc_subs = {}
+                for _t in _terms:
+                    _b = _t[0]
+                    for _col in _header_total_cols:
+                        if _b[2] <= _col <= _b[3]:
+                            for _sub in _col_window(
+                                    _col, _b[0], _b[1]):
+                                _dc_subs[(_sub.row,
+                                          _sub.col)] = _sub
+                for _sub in sorted(_dc_subs.values(),
+                                   key=lambda c: (c.col,
+                                                  c.row)):
+                    _col = _sub.col
                     if _sub.number is None or \
                             (_sub.row, _sub.col) == \
                             (cell.row, cell.col):
                         continue
-                    if _outer_ignores_subtotal and \
-                            _sub.formula and re.match(
-                                r"\s*\+?\(?\s*(?:_xlfn\.)?"
-                                r"(?:SUBTOTAL|AGGREGATE)\s*\(",
-                                _sub.formula, re.IGNORECASE):
-                        continue  # Excel skips nested SUBTOTAL
-                    _sub_terms = _term_ids(_sub.row, _sub.col)
+                    _sub_terms = _term_ids(
+                        _sub.row, _sub.col)
                     if not _sub_terms:
                         continue
-                    # Below-cells are this subtotal's inputs
-                    # only when it sits at the top (nothing
-                    # above it to total); otherwise they are
-                    # the next segment (SUM(B3)+SUM(B4)).
-                    _has_above = any(
-                        o.number is not None
-                        and o.row < _row
-                        and o.row not in total_label_rows
-                        for o in by_col.get(_sub.col, ()))
-                    for _o in by_col.get(_sub.col, ()):
+                    _num_cols = _numeric_cols_by_row.get(
+                        _sub.row, ())
+                    _has_left = bool(_num_cols) and \
+                        _num_cols[0] < _col
+                    _dc_others = {}
+                    for _t in _terms:
+                        _b = _t[0]
+                        if _b[0] <= _sub.row <= _b[1]:
+                            for _o in _row_window(
+                                    _sub.row, _b[2], _b[3]):
+                                _dc_others[_o.col] = _o
+                    for _o in sorted(_dc_others.values(),
+                                     key=lambda c: c.col):
                         if _o.number is None or \
-                                _o.row in total_label_rows or \
-                                _o.row == _row:
+                                _o.col == _col or \
+                                _o.col in _header_total_cols:
                             continue
-                        _o_terms = _term_ids(_o.row, _o.col)
+                        _o_terms = _term_ids(
+                            _o.row, _o.col)
                         if not _o_terms:
                             continue
-                        if (_o.row < _row and (
-                                _sub_terms & _sumlike_ids()
-                                or _o_terms - _sub_terms)) or (
-                                not _has_above
-                                and _o_terms - _sub_terms):
+                        if (_o.col < _col and (
+                                _sub_terms & _sumlike
+                                or _o_terms - _sub_terms)) or \
+                                (not _has_left
+                                 and _o_terms - _sub_terms):
                             _dc_labelled = _sub
-                            break
-                    if _dc_labelled:
-                        break
-                if _dc_labelled:
-                    break
-            if _dc_labelled is None:
-                # Horizontal: subtotal under a Total header,
-                # inputs to its left (or right, across terms).
-                _header_total_cols = {
-                    c.col for cells in by_row.values()
-                    for c in cells
-                    if isinstance(c.value, str)
-                    and is_total_label(c.value)
-                    and c.row <= 5}
-                for _col in _header_total_cols:
-                    for _sub in by_col.get(_col, ()):
-                        if _sub.number is None or \
-                                (_sub.row, _sub.col) == \
-                                (cell.row, cell.col):
-                            continue
-                        _sub_terms = _term_ids(
-                            _sub.row, _sub.col)
-                        if not _sub_terms:
-                            continue
-                        _has_left = any(
-                            o.number is not None
-                            and o.col < _col
-                            and o.col not in _header_total_cols
-                            for o in by_row.get(_sub.row, ()))
-                        for _o in by_row.get(_sub.row, ()):
-                            if _o.number is None or \
-                                    _o.col == _col or \
-                                    _o.col in _header_total_cols:
-                                continue
-                            _o_terms = _term_ids(
-                                _o.row, _o.col)
-                            if not _o_terms:
-                                continue
-                            if (_o.col < _col and (
-                                    _sub_terms & _sumlike_ids()
-                                    or _o_terms - _sub_terms)) or (
-                                    not _has_left
-                                    and _o_terms - _sub_terms):
-                                _dc_labelled = _sub
-                                break
-                        if _dc_labelled:
                             break
                     if _dc_labelled:
                         break
@@ -9816,7 +10815,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     f"formula adds the labelled total at "
                     f"{_dc_labelled.ref} and the cells it "
                     "already totals, counting them twice")
-        for fn, args_text, start_at, end_at in _aggregate_calls(formula):
+        for fn, args_text, start_at, end_at in _agg_calls:
             _dc_fn = fn in ("SUM", "PRODUCT", "SUMIF",
                             "SUMIFS") or (
                 fn == "SUMPRODUCT"
@@ -9834,17 +10833,21 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     for a in _split_args(args_text)) if b]
                 _dc = False
                 for _r_lo, _r_hi, _c_lo, _c_hi in _all_bounds:
-                    for _row in total_label_rows:
-                        if not (_r_lo <= _row <= _r_hi):
-                            continue
-                        for _col in range(_c_lo, _c_hi + 1):
-                            _sub = sheet.cells.get((_row, _col))
-                            if _sub is None or _sub.number is None:
+                    _lo = bisect.bisect_left(
+                        _sorted_total_label_rows, _r_lo)
+                    _hi = bisect.bisect_right(
+                        _sorted_total_label_rows, _r_hi)
+                    for _row in _sorted_total_label_rows[
+                            _lo:_hi]:
+                        for _sub in _row_window(
+                                _row, _c_lo, _c_hi):
+                            _col = _sub.col
+                            if _sub.number is None:
                                 continue
                             _inputs = [
-                                o for o in by_col.get(_col, ())
-                                if o.row < _row
-                                and o.row not in total_label_rows
+                                o for o in _col_window(
+                                    _col, 1, _row - 1)
+                                if o.row not in total_label_rows
                                 and o.number is not None
                                 and any(
                                     b[0] <= o.row <= b[1]
@@ -9912,8 +10915,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     circular = True
                 # SUBTOTAL(101-111) excludes hidden rows by
                 # design, but hidden columns still count.
+                _hidden_src = (_hidden_any_by_col if fn in (
+                    "COUNTIF", "COUNTIFS", "COUNTA",
+                    "COUNTBLANK", "AVERAGEA", "MAXA",
+                    "MINA") else _hidden_by_col)
                 hidden = any(
-                    r_lo <= o.row <= r_hi and c_lo <= o.col <= c_hi
+                    r_lo <= o.row <= r_hi
                     and not (fn == "SUBTOTAL"
                              and o.row in sheet.filtered_rows
                              and o.col not in sheet.hidden_cols)
@@ -9926,10 +10933,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                              .strip() in ("1", "3", "5", "7")
                              and o.row in sheet.hidden_rows
                              and o.col not in sheet.hidden_cols)
-                    for o in (hidden_any if fn in (
-                        "COUNTIF", "COUNTIFS", "COUNTA",
-                        "COUNTBLANK", "AVERAGEA", "MAXA",
-                        "MINA") else hidden_numeric))
+                    for _hc, _hcs in _hidden_src.items()
+                    if c_lo <= _hc <= c_hi
+                    for o in _hcs)
                 if True:
                     if hidden:
                         add("warning", "hidden-in-aggregate", cell.ref,
@@ -9939,9 +10945,16 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     # SUM over a SUBTOTAL cell plus its inputs
                     # counts them twice (Excel SUBTOTAL would
                     # skip the nested subtotal; SUM does not).
-                    for o in (o for _c in range(c_lo, c_hi + 1)
-                              for o in _agg_formula_by_col.get(
-                                  _c, ())):
+                    for o in (o for _c in range(
+                            c_lo, min(c_hi, c_lo + 16383) + 1)
+                            for o in _agg_formula_by_col.get(
+                                _c, ())[
+                                bisect.bisect_left(
+                                    _agg_rows_by_col.get(
+                                        _c, ()), r_lo):
+                                bisect.bisect_right(
+                                    _agg_rows_by_col.get(
+                                        _c, ()), r_hi)]):
                         if not (r_lo <= o.row <= r_hi
                                 and c_lo <= o.col <= c_hi
                                 and o.formula and re.match(
@@ -9976,20 +10989,18 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     # Horizontal: =SUM(A2:C2) where C2 sits under
                     # a Subtotal header and A2:B2 are its inputs.
                     if r_lo == r_hi and c_lo < c_hi:
-                        for sub_col in range(c_lo, c_hi + 1):
-                            header = next(
-                                (o.value for o in by_col.get(
-                                    sub_col, ())
-                                 if o.row < r_lo
-                                 and isinstance(o.value, str)
-                                 and is_total_label(o.value)), None)
-                            sub_cell = sheet.cells.get(
-                                (r_lo, sub_col))
+                        for sub_cell in _row_window(
+                                r_lo, c_lo, c_hi):
+                            sub_col = sub_cell.col
+                            _hl_rows = _total_label_col_rows.get(
+                                sub_col, ())
+                            header = bool(_hl_rows) and \
+                                _hl_rows[0] < r_lo
                             left_inputs = [
-                                o for o in by_row.get(r_lo, ())
-                                if c_lo <= o.col < sub_col
-                                and o.number is not None]
-                            if header and sub_cell is not None \
+                                o for o in _row_window(
+                                    r_lo, c_lo, sub_col - 1)
+                                if o.number is not None]
+                            if header \
                                     and sub_cell.number is not None \
                                     and left_inputs:
                                 add("warning",
@@ -10005,15 +11016,19 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     # of B1:B2 counts those rows twice. Summing
                     # subtotals alone, or a subtotal plus rows
                     # after it, is legitimate and stays clean.
-                    for row in total_label_rows:
-                        if c_lo != c_hi:
-                            break
-                        if not (r_lo <= row <= r_hi) or row == cell.row:
+                    _tl_lo = bisect.bisect_left(
+                        _sorted_total_label_rows, r_lo)
+                    _tl_hi = bisect.bisect_right(
+                        _sorted_total_label_rows, r_hi)
+                    for row in (_sorted_total_label_rows[
+                            _tl_lo:_tl_hi]
+                            if c_lo == c_hi else ()):
+                        if row == cell.row:
                             continue
                         subtotal_cell = sheet.cells.get((row, c_lo))
-                        above = [o for o in by_col.get(c_lo, ())
-                                 if r_lo <= o.row < row
-                                 and o.row not in total_label_rows
+                        above = [o for o in _col_window(
+                                     c_lo, r_lo, row - 1)
+                                 if o.row not in total_label_rows
                                  and o.number is not None]
                         if subtotal_cell is not None \
                                 and subtotal_cell.number is not None \
@@ -10172,9 +11187,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         _seen_cells = 0
         for _r_lo, _r_hi, _c_lo, _c_hi in _bounds:
             for _col in range(_c_lo, _c_hi + 1):
-                for _o in by_col.get(_col, ()):
-                    if not _r_lo <= _o.row <= _r_hi:
-                        continue
+                for _o in _col_window(_col, _r_lo, _r_hi):
                     _seen_cells += 1
                     if _seen_cells > 10000:
                         break
@@ -10531,6 +11544,18 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         rows = _column_rows_cache[col]
         return cells[bisect.bisect_right(rows, lo):
                      bisect.bisect_left(rows, hi)]
+
+    def _col_iter(col, lo, hi):
+        """Same window as _col_slice without copying it: the
+        next-label lookahead runs per component row, and
+        copying the rest of a 50k column per row is O(n^2)."""
+        cells = _column_cells(col)
+        if col not in _column_rows_cache:
+            _column_rows_cache[col] = [o.row for o in cells]
+        rows = _column_rows_cache[col]
+        for i in range(bisect.bisect_right(rows, lo),
+                       bisect.bisect_left(rows, hi)):
+            yield cells[i]
     ordered = sorted(sheet.cells.values(),
                      key=lambda c: (c.row, c.col))
     # Header text per column: the text cell directly above the
@@ -10755,6 +11780,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                      r"期初庫存|庫存|進貨", _txt):
             _inv_flag_rows.append(_row)
     _neighbour_cur_cache = {}
+    _cum_col_cache = {}
+    _pct_written_cache = {}
     # Total-at-top: Net sales / Total first, components below
     # (Gross sales, Discount). The Gross row is a component of
     # the top total, not a total of what is above it.
@@ -10806,9 +11833,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         label_col = label.col if label else None
         label_multiplier = _label_scale(
             label.value if label else "")
-        is_subtotal = bool(label and re.search(
-            r"sub[\s-]*total|sous[-\s]total|zwischensumme|小計|小计|소계|Q[1-4]\s*total|第[一二三四]季", label.value,
-            re.IGNORECASE))
+        is_subtotal = bool(label and _SUBTOTAL_WORDS.search(
+            normalize_label(label.value)))
         for cell in by_row.get(r, ()):
             if cell.is_date_format or (
                     cell.col in non_amount_cols
@@ -11212,6 +12238,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     verdict = ("mixed", currencies)
                     break
                 candidates = [above, above_no_year, visible, non_text]
+                _segment_ids = set()
                 # Signed composition: Subtotal/Discount/Tax rows
                 # and A/Discount/Total deduct the discount row;
                 # the bare sum must not make a wrong total clean.
@@ -11443,7 +12470,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         excl_seen = True
                         continue
                     _next_label = ""
-                    for _no in _col_slice(col, other.row, r):
+                    for _no in _col_iter(col, other.row, r):
                         if _no.number is not None:
                             _nl = label_of(_no.row)
                             _next_label = normalize_label(
@@ -11797,6 +12824,10 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                 candidates = [segment]
                             else:
                                 candidates.append(segment)
+                            # A one-item segment is still this
+                            # subtotal's segment (Suma header
+                            # sheets lost it to the len>=2 gate).
+                            _segment_ids.add(id(segment))
                 # Total at the top: amounts below it.
                 if len(above_no_year) < 1 \
                         and not signed_authoritative \
@@ -11849,25 +12880,31 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     candidates.append(
                         [v * 100 for v in above_no_year])
                 if not signed_authoritative and signed and \
-                        last_total is not None and len([
-                            row for row in total_rows
-                            if row < r]) == 1:
+                        last_total is not None and \
+                        bisect.bisect_left(
+                            _sorted_total_rows, r) == 1:
                     candidates.append(signed)
                 # A Cumulative component row is already the
                 # running total: a plain Total below it equals
                 # that value, never the sum double-counting it.
-                _cum_rows = [
-                    o for o in _col_slice(col, segment_start, r)
-                    if True
-                    and o.row not in total_rows
-                    and o.row not in header_rows
-                    and o.number is not None
-                    and label_of(o.row) is not None
-                    and _metric_kind(normalize_label(
-                        label_of(o.row).value)) == "cumulative"]
-                if not _part_scaled and _cum_rows and re.fullmatch(
+                _cum_rows = []
+                if not _part_scaled and re.fullmatch(
                         r"totals?|合計|總計|总计|合计",
-                        total_label_text) and not any(
+                        total_label_text):
+                    if col not in _cum_col_cache:
+                        _cum_col_cache[col] = [
+                            o for o in _column_cells(col)
+                            if o.row not in total_rows
+                            and o.row not in header_rows
+                            and o.number is not None
+                            and label_of(o.row) is not None
+                            and _metric_kind(normalize_label(
+                                label_of(o.row).value))
+                            == "cumulative"]
+                    _cum_rows = [
+                        o for o in _cum_col_cache[col]
+                        if segment_start < o.row < r]
+                if _cum_rows and not any(
                         o.row > _cum_rows[-1].row
                         and o.row not in total_rows
                         and o.row not in header_rows
@@ -11881,13 +12918,15 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if is_share_col(col, header_text.get(col, "")):
                     # Percent-points (33.3) round at 0.05/row;
                     # fractions (0.333) at 0.0005/row.
-                    _pct_written = any(
-                        o.number is not None
-                        and o.row not in total_rows
-                        and (o.is_percent_format or (
-                            isinstance(o.value, str)
-                            and o.value.strip()[-1:] == "%"))
-                        for o in by_col.get(col, ()))
+                    if col not in _pct_written_cache:
+                        _pct_written_cache[col] = any(
+                            o.number is not None
+                            and o.row not in total_rows
+                            and (o.is_percent_format or (
+                                isinstance(o.value, str)
+                                and o.value.strip()[-1:] == "%"))
+                            for o in by_col.get(col, ()))
+                    _pct_written = _pct_written_cache[col]
                     scale = 0.0005 if _pct_written or not (
                         above_no_year
                         and max(above_no_year) > 1) else 0.05
@@ -11905,7 +12944,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
 
                 if any(close_enough(c) for c in usable
                        if len(c) >= 2 or c is above_no_year
-                       or c is signed):
+                       or c is signed
+                       or id(c) in _segment_ids):
                     if visible and above and \
                             _tol(target, sum(visible), len(visible)) \
                             and not _tol(target, sum(above), len(above)):
@@ -12049,9 +13089,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             subtotal_cols_d = [
                 o.col for o in left_cells_d
                 if is_total_label(header_by_col_d.get(o.col, ""))
-                and re.search(r"sub|sous|zwischensumme|小計|小计|소계",
-                              header_by_col_d.get(o.col, ""),
-                              re.IGNORECASE)]
+                and _SUBTOTAL_WORDS.search(
+                    header_by_col_d.get(o.col, ""))]
             segment_d = []
             if subtotal_cols_d:
                 keep = max(subtotal_cols_d)
@@ -12748,9 +13787,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             header_text.get(o.col, ""))]
                     if _seg_vals:
                         _row_segment_candidate = sum(_seg_vals)
-                total_is_subtotal = bool(re.search(
-                    r"sub|sous|zwischensumme|小計|小计|소계",
-                    header_text.get(c, ""), re.IGNORECASE))
+                total_is_subtotal = bool(_SUBTOTAL_WORDS.search(
+                    header_text.get(c, "")))
                 _sec = _section_name(header_text.get(c, ""))
                 _prev_sec = _section_name(
                     header_text.get(keep_from, ""))
@@ -12930,8 +13968,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         o.col in non_amount_cols
                         for o in left_cells):
                 if _prev_subtotal_value is not None and \
-                        re.search(r"sub|sous|zwischensumme|小計|小计|소계",
-                                  header_text.get(c, ""), re.I):
+                        _SUBTOTAL_WORDS.search(
+                                  header_text.get(c, "")):
                     _seg_hdr = next(
                         (header_text.get(o.col, "")
                          for o in left_cells
@@ -13440,8 +14478,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         - 2 * sum(abs(v) for v in subtractive)
                         if subtractive else
                         _prev_series[-1] + sum(left))
-            if _prev_subtotal_value is not None and re.search(
-                    r"sub|sous|zwischensumme|小計|小计|소계", total_header, re.I):
+            if _prev_subtotal_value is not None and _SUBTOTAL_WORDS.search(total_header):
                 # Cumulative subtotal column: previous subtotal
                 # plus this segment is as legitimate as the
                 # segment alone.
@@ -13840,6 +14877,12 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                     r"[A-Za-z_][A-Za-z0-9_.]*",
                     _scrub_strings(cell.formula))}
         for _f in sheet.cf_dv_formulas:
+            if len(_f) > MAX_FORMULA_CHARS and \
+                    "over-long CF/DV formula" not in \
+                    sheet.unread_parts:
+                sheet.unread_parts.append(
+                    "over-long CF/DV formula")
+                continue
             used_anywhere |= {t.casefold() for t in re.findall(
                 r"[A-Za-z_][A-Za-z0-9_.]*",
                 _scrub_strings(_f))}
@@ -13980,9 +15023,23 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                 formula_cells[(sheet.name.casefold(),
                                cell.row, cell.col)] = (sheet, cell)
     edges = {key: set() for key in formula_cells}
-    by_sheet_formula = {}
+    # Index formula cells by column and by row: scanning
+    # every formula cell per reference is O(formulas^2) on a
+    # chain (20000 links blew the budget on graph building
+    # alone, before any cycle check ran).
+    _fc_by_col = {}
+    _fc_by_row = {}
     for key in formula_cells:
-        by_sheet_formula.setdefault(key[0], []).append(key)
+        _fc_by_col.setdefault((key[0], key[2]), []).append(key)
+        _fc_by_row.setdefault((key[0], key[1]), []).append(key)
+    for _lst in _fc_by_col.values():
+        _lst.sort(key=lambda k: k[1])
+    for _lst in _fc_by_row.values():
+        _lst.sort(key=lambda k: k[2])
+    _fc_col_rows = {k: [x[1] for x in v]
+                    for k, v in _fc_by_col.items()}
+    _fc_row_cols = {k: [x[2] for x in v]
+                    for k, v in _fc_by_row.items()}
     for _i, (key, (sheet, cell)) in enumerate(formula_cells.items()):
         if _i % 256 == 0:
             _check_deadline()
@@ -14024,11 +15081,32 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                         else _arg_bounds(item[1])
                     if bounds is not None:
                         r_lo, r_hi, c_lo, c_hi = bounds
-                        for other in by_sheet_formula.get(
-                                target_sheet, ()):
-                            if r_lo <= other[1] <= r_hi and \
-                                    c_lo <= other[2] <= c_hi:
-                                edges[key].add(other)
+                        if c_hi - c_lo <= r_hi - r_lo:
+                            for _col in range(
+                                    c_lo, c_hi + 1):
+                                _lst = _fc_by_col.get(
+                                    (target_sheet, _col), ())
+                                _rows = _fc_col_rows.get(
+                                    (target_sheet, _col), ())
+                                for other in _lst[
+                                        bisect.bisect_left(
+                                            _rows, r_lo):
+                                        bisect.bisect_right(
+                                            _rows, r_hi)]:
+                                    edges[key].add(other)
+                        else:
+                            for _row in range(
+                                    r_lo, r_hi + 1):
+                                _lst = _fc_by_row.get(
+                                    (target_sheet, _row), ())
+                                _cols = _fc_row_cols.get(
+                                    (target_sheet, _row), ())
+                                for other in _lst[
+                                        bisect.bisect_left(
+                                            _cols, c_lo):
+                                        bisect.bisect_right(
+                                            _cols, c_hi)]:
+                                    edges[key].add(other)
                     continue
                 stack.extend(item)
             elif isinstance(item, list):

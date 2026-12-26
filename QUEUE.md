@@ -278,7 +278,9 @@ result, zip allowlist and gitleaks version/command here.
       freeze edits → push freeze commit → exact-commit CI
       9/9 while private → fresh-clone + gitleaks + zip
       allowlist on that commit → only then go public.
-- [ ] Push the freeze commit; CI green 9/9 on that exact
+- [ ] Push the freeze commit; CI green 11/11 (9 test
+      matrix + 2 action-no-setup; branch protection
+      required checks stay the 9 test checks) on that exact
       commit while still private (cancelled/queued does not
       count); dependency-review is the only expected
       private-staging failure.
@@ -363,7 +365,7 @@ result, zip allowlist and gitleaks version/command here.
       would block the maintainer's own v0.1.0 tag. Tagging
       is a manual gate: every box above checked first.
 - [ ] Contingency: if a post-public fix is needed before
-      tagging, land it by PR, re-run exact-commit CI 9/9,
+      tagging, land it by PR, re-run exact-commit CI 11/11,
       re-freeze CHANGELOG/CITATION, and restart this list;
       if the empty window exceeds one sitting or a setting
       cannot be applied, stop, record why, and ask nowpa
@@ -414,7 +416,8 @@ result, zip allowlist and gitleaks version/command here.
 
 ### Tag and verify
 
-- [ ] CI green 9/9 on the exact commit to be tagged
+- [ ] CI green 11/11 (9 test + 2 action-no-setup) on
+      the exact commit to be tagged
       (cancelled/queued does not count). Dependency-review
       ships under the first-release exemption recorded
       above; its first post-public PR run URL is recorded
