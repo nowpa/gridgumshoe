@@ -103,7 +103,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   optional parameters re-evaluate (omitted/empty-slot/
   supplied), illegal lambda shapes are errors;
   moving/warehouse/photo bounded rates, total labels and
-  ID headers. 425 tests.
+  ID headers. 438 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary

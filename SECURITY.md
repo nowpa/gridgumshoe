@@ -9,6 +9,18 @@ file or input that reproduces the problem (synthetic data only,
 never a real spreadsheet with someone's data) and what you
 expected instead. Fixes ship as a patch release with a changelog entry.
 
+If private vulnerability reporting is unavailable to you,
+open a public issue **without any vulnerability details**
+asking the maintainer to open a private channel, and wait
+for that channel before sharing specifics. Please do not
+post exploit details, proof-of-concept files, or personal
+data in public. (There is no security email address; do
+not send reports to any address claiming to be one.)
+Coordinated disclosure: please give the maintainer a
+reasonable window to ship a fix before publishing details;
+credit is offered in the changelog unless you prefer
+anonymity.
+
 ## Supported versions
 
 | Version | Supported |

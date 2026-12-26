@@ -30,6 +30,17 @@ change, see [SUPPORT.md](SUPPORT.md).
   checks table / known limitations and `CHANGELOG.md` (create the `## Unreleased` heading
   if absent) in the same
   pull request. Claims must match what the code actually does.
+- **Sync checklist.** Before opening a PR, check every
+  surface that repeats a fact: test count (README,
+  CHANGELOG, QUEUE — all three, same commit), version
+  (`__version__`, CITATION.cff, CHANGELOG heading, skill
+  version), check count/codes (README table, SKILL.md,
+  `CHECK_CODES`), known limitations, resource caps
+  (README + SECURITY.md), competitor table/baseline, and
+  the GitHub Action + pre-commit interfaces
+  (`action.yml`, `.pre-commit-hooks.yaml`, README
+  examples). A stale number in any one of them is a
+  release-blocking bug, not a typo.
 
 ## Development
 

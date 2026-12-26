@@ -28,15 +28,17 @@ On Windows use `py -3` instead of `python3` (the Microsoft Store `python3` stub 
   expected vs. stored values from the finding message.
 - Do not silently "fix" a total: a mismatch can mean the inputs are
   wrong, not the total. Ask which side is authoritative.
-- Any finding with severity `warning` (including
-  `broken-reference` and `total-mismatch` warning variants,
-  `hardcoded-in-formula`, `hidden-in-aggregate`,
-  `hidden-sheet`, `hidden-by-format`, `external-link`,
-  `number-as-text`, `mixed-currency`, `unresolved-reference`,
-  `double-counted-subtotal`, `volatile-function`,
-  `unread-content`, `missing-value`, `ragged-row`,
-  `formula-injection`) is a
-  judgement call — surface them, don't block on them.
+- Warning findings split in two. **Not verified — surface
+  first and never call the file clean on their account:**
+  `unresolved-reference`, `external-link`,
+  `unread-content`, and `formula-injection` (a security
+  signal, not a style nit). The remaining warnings
+  (`broken-reference` and `total-mismatch` warning
+  variants, `hardcoded-in-formula`, `hidden-in-aggregate`,
+  `hidden-sheet`, `hidden-by-format`, `number-as-text`,
+  `mixed-currency`, `double-counted-subtotal`,
+  `volatile-function`, `missing-value`, `ragged-row`) are
+  judgement calls — surface them, don't block on them.
 - A clean report means none of the 20 checks fired; it does not
   prove the numbers are right. Say so when the stakes matter.
 

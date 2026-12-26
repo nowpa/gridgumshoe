@@ -19,3 +19,9 @@ dist/
 .idea/
 .vscode/
 *.swp
+
+# Release/check artifacts
+*.zip.sha256
+*.sha256
+freeze-evidence/
+*.sarif

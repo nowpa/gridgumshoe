@@ -253,6 +253,16 @@ the shape of each tool is what matters.
 | Agent surface | Bundled skill in `skills/grid-gumshoe/`, GitHub Action (`action.yml`), pre-commit hook | Agent Skill for Claude/Codex, claude.ai and Claude API skill upload, Cursor skill, plus CLI | CLI, Python API, and MCP server |
 | Extras | Big5/UTF-16 CSV, decimal commas, money formats | SARIF 2.1.0, HTML report, annotated workbook, config file and fingerprint suppressions, benchmark (self-reported by that project, not independently reproduced here: 2,729 workbooks; 278/314 assessable findings rated useful (88.5%), with the caveat that its samples overlap and earlier labels guided improvements, and 80.2% reported for its 0.4.0; 77% recall on injected faults found at the faulty cell), release archives with SHA-256 | Rule selection, JSON/Markdown findings, MCP server (SARIF on roadmap) |
 
+Also in this niche (checked 2026-12-26):
+[devops-gm88/sheet-lint](https://github.com/devops-gm88/sheet-lint)
+(0 stars; 21 checks, also Python 3.9+ standard-library-only
+and zero-dependency — that alone is not a GridGumshoe
+difference) and
+[YusufBeratZengin/xlsx-audit](https://github.com/YusufBeratZengin/xlsx-audit)
+(2 stars; pip-installable, SARIF output and workbook diff,
+which GridGumshoe does not offer). Pick sheet-lint for its
+ranked column-profile checks and xlsx-audit for SARIF/diff.
+
 Pick spreadsheet-auditor for a deep financial-model audit,
 formulint for formula-pattern linting inside Excel workbooks, and
 GridGumshoe when you want a zero-dependency tripwire that
@@ -367,6 +377,40 @@ The short version first — the detail follows below:
   set is listed below.
 - **Oversized input exits `2`** (size/cell/time caps below)
   rather than reporting a partial clean.
+- **One file at a time, no stdin, no auto-fix, no SARIF, no
+  workbook diff, no duplicate-row or outlier detection.**
+  Reports are in English (label recognition also covers
+  Traditional/Simplified Chinese and other vocabularies
+  below). Python 3.10/3.11/3.14 are expected to work but are
+  not CI-tested (CI: 3.9/3.12/3.13).
+- **Bounded/composition percent totals are heuristic.** A
+  bare `%` total (return-visit %, add-on %) is checked as a
+  bounded average and a share/占比 total as composition only
+  when the label vocabulary recognises it; unrecognised
+  per-unit amounts (per-pair/per-vehicle/per-case 金額) and
+  share labels can still false-alarm or pass. Label the
+  column plainly (每副金額, 配鏡占比, 回診%) and report misses.
+- **Print area, pane/selection and near-hidden sizes are
+  disclosed, not fully modelled.** A `Print_Area` that
+  excludes non-empty cells does not change what is checked
+  (the whole sheet is checked; printing may hide rows the
+  checker saw). Far pane/selection positions
+  (`pane@topLeftCell`, `selection@activeCell` at ZZ10000)
+  warn as unread content; ordinary freeze panes do not.
+  Columns ≤1.0 wide and rows ≤5pt high count as hidden.
+- **Custom theme/indexed palettes, gradients and conditional
+  formatting can still hide values.** Default theme-0 /
+  indexed-9 / near-white fonts, `[White]`/`[Color 2]`
+  formats and rich-text invisible runs are detected, but a
+  workbook that redefines its theme or `indexedColors`
+  palette, uses gradient fills, auto-colour text on a dark
+  fill, or CF rules with priority/`stopIfTrue` interactions
+  may hide a value this checker reads as visible (or flag
+  one that is visible). Legacy encodings beyond the list
+  below may misread; a single huge field/string is capped
+  and truncated for classification, and peak memory can
+  still be several times a very large field's size — run
+  with OS limits on untrusted files.
 
 Honest list, not fine print:
 
@@ -591,7 +635,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 425 tests (repo only;
+python3 -m unittest discover -s tests   # 438 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

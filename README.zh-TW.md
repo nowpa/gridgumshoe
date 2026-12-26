@@ -45,4 +45,10 @@ Google Sheets。完整限制見英文版 [Known limitations](README.md#known-lim
 報告輸出僅英文（標籤辨識支援繁中與簡體中文標籤）。完整文件（20 項檢查表、已知限制、競品比較、安全模型）以英文版
 [README.md](README.md) 為準；本頁為摘要，如有出入以英文版為準。
 問題回報見 [SUPPORT.md](SUPPORT.md) 與 GitHub issues。
+注意：本工具**不在 PyPI 上**，請勿 `pip install gridgumshoe`
+（那不是本專案）；請依英文版 Install 章節 clone tag 或下載
+Release zip。本專案以 AI 輔助開發，發現與修復均以 paired
+must-flag / must-stay-clean 測試驗證後才發布，維護者負責
+最終內容（見英文版 AI-assistance disclosure）。
+
 授權：MIT，見 [LICENSE](LICENSE)。

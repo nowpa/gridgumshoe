@@ -1224,13 +1224,6 @@ class ProbeRound20261225Late(unittest.TestCase):
     def test_corrupt_xlsx_cells_exit_2(self):
         cases = [
             ('<worksheet><sheetData><row r="1">'
-             '<c r="A1" t="s"><v>5</v></c></row></sheetData>'
-             '</worksheet>',
-             {"xl/sharedStrings.xml": "<sst><si><t>x</t></si></sst>"}),
-            ('<worksheet><sheetData><row r="1">'
-             '<c r="A1" t="s"><v>0</v></c></row></sheetData>'
-             '</worksheet>', None),  # sharedStrings part missing
-            ('<worksheet><sheetData><row r="1">'
              '<c r="A1"><v>NaN</v></c></row></sheetData></worksheet>',
              None),
             ('<worksheet><sheetData><row r="1">'
@@ -1246,14 +1239,25 @@ class ProbeRound20261225Late(unittest.TestCase):
              '<c r="A1"><v>1</v></c><c r="A1"><v>2</v></c></row>'
              '</sheetData></worksheet>', None),
             ('<worksheet><sheetData><row r="1">'
-             '<c r="A1" t="b"><v>maybe</v></c></row></sheetData>'
-             '</worksheet>', None),
-            ('<worksheet><sheetData><row r="1">'
              '<c r="A1"><v>abc</v></c></row></sheetData></worksheet>',
              None),
         ]
         for xml, extra in cases:
             self.load_xlsx_error(xml, extra)
+        # Payload missing/out-of-range: unread-content and
+        # keep checking, never silent clean or whole-file 2.
+        for xml in [
+                ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1" t="s"><v>5</v></c>'
+                 '<c r="B1"><v>1</v></c></row></sheetData>'
+                 '</worksheet>'),
+                ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1" t="b"><v>maybe</v></c>'
+                 '<c r="B1"><v>1</v></c></row></sheetData>'
+                 '</worksheet>')]:
+            f = self.run_xlsx(xml)
+            self.assertIn("unread-content",
+                          {c for c, _ in codes(f)})
         # Unknown error token is a formula error, not clean.
         f = self.run_xlsx(
             '<worksheet><sheetData><row r="1">'
@@ -1959,9 +1963,7 @@ class ProbeRoundABC20261226(unittest.TestCase):
                 ('<worksheet><sheetData><row r="1">'
                  '<c r="A1"><f/><v>1</v></c>'
                  '</row></sheetData></worksheet>'),
-                ('<worksheet><sheetData><row r="1">'
-                 '<c r="A1" t="e"><v></v></c>'
-                 '</row></sheetData></worksheet>')]:
+]:
             with self.assertRaises(ValueError):
                 self.run_xlsx(xml)
         # A real shared master still translates followers.
@@ -10862,3 +10864,143 @@ class ProbeRound20261226_1522(unittest.TestCase):
             self.assertLess(elapsed, 20, f"cats={cats}")
             self.assertTrue(any(
                 x.code == "stale-or-wrong-total" for x in f))
+
+
+class PublishDay20261226(unittest.TestCase):
+    """Publish-day P0/P1 regressions, paired clean/flag."""
+    run_csv = CsvChecks.run_csv
+
+    def assert_clean(self, text):
+        self.assertEqual(self.run_csv(text), [], text)
+
+    def assert_flags(self, text, code="total-mismatch"):
+        self.assertIn(code, {c for c, _ in codes(
+            self.run_csv(text))}, text)
+
+    def xlsx(self, sheet_xml, shared=None):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet_xml, shared=shared)
+            return cs.check(cs.load(p))
+
+    def test_accounting_segment_subtotal(self):
+        self.assert_clean(
+            "Item,Amount\nCash,100\nReceivables,200\n"
+            "Total current assets,300\nEquipment,500\n"
+            "Total assets,800\n")
+        self.assert_flags(
+            "Item,Amount\nCash,100\nReceivables,200\n"
+            "Total current assets,999\nEquipment,500\n"
+            "Total assets,1499\n")
+        self.assert_flags(
+            "Item,Amount\nCash,100\nReceivables,200\n"
+            "Total current assets,300\nEquipment,500\n"
+            "Total assets,999\n")
+        # Prose is not a label.
+        self.assert_clean(
+            "Item,Amount\nCash,100\n"
+            "Total current assets rose this year,300\n")
+
+    def test_full_part_time_headcount_not_product(self):
+        self.assert_clean(
+            "Dept,Full-time,Part-time,Total\n"
+            "A,10,2,12\nB,5,5,10\n")
+        self.assert_flags(
+            "Dept,Full-time,Part-time,Total\nA,10,2,99\n")
+        self.assert_clean(
+            "Item,Hours,Wage,Total\nA,10,20,200\n")
+        f = self.run_csv(
+            "Item,Hours,Wage,Total\nA,10,20,30\n")
+        self.assertTrue(any(
+            "product" in x.message for x in f), f)
+
+    def test_seven_domain_metric_total_id(self):
+        self.assert_clean(
+            "門市,每副金額,配鏡占比,回診%\n"
+            "A,1000,40%,50%\nB,2000,60%,60%\n"
+            "總計,1500,50%,55%\n")
+        self.assert_flags(
+            "門市,每副金額\nA,1000\nB,2000\n總計,3000\n")
+        self.assert_clean(
+            "項目,數量\nA,10\nB,20\n配鏡總副數,30\n")
+        self.assert_flags(
+            "項目,數量\nA,10\nB,20\n配鏡總副數,99\n")
+        self.assert_flags(
+            "项目,数量\nA,10\nB,20\n预约总数,99\n")
+        self.assert_clean(
+            "項目,數量\nA,10\nB,20\n预约总数,30\n")
+        for hdr in ("鏡框號", "車架號", "處方箋號",
+                    "造型師號", "晶片號", "引擎號", "卷宗號"):
+            self.assertTrue(
+                cs._ID_HEADER.search(hdr), hdr)
+
+    def test_stat_labels_not_totals(self):
+        self.assert_clean(
+            "Item,Qty,Median\nA,10,5\nB,20,7\n")
+        self.assert_clean(
+            "Item,Amount\nA,10\nB,20\nMedian,15\n")
+        self.assert_clean(
+            "項目,金額\nA,10\nB,20\n中位數,15\n平均值,15\n")
+        for hdr in ("平均值", "平均數", "平均", "Average"):
+            self.assert_clean(
+                f"Item,Qty,{hdr}\nA,10,5\nB,20,7\n")
+
+    def test_sumifs_operator_distinct_correct(self):
+        # Cached SUMIFS with distinct criteria + SUMIF
+        # threshold: wrong cache must flag, right must pass.
+        rows = []
+        for i in range(50):
+            r = i + 2
+            rows.append(
+                f'<row r="{r}">'
+                f'<c r="A{r}" t="inlineStr"><is><t>c{i}</t>'
+                f'</is></c><c r="B{r}"><v>{i}</v></c>'
+                f'<c r="C{r}"><f>SUMIFS($B$2:$B$51,'
+                f'$A$2:$A$51,A{r},$B$2:$B$51,"&gt;=0")</f>'
+                f'<v>{i}</v></c>'
+                f'<c r="D{r}"><f>SUMIF($B$2:$B$51,'
+                f'"&gt;={i}",$B$2:$B$51)</f>'
+                f'<v>{sum(range(i, 50))}</v></c></row>')
+        xml = ("<worksheet><sheetData>" + "".join(rows)
+               + "</sheetData></worksheet>")
+        self.assertEqual([], self.xlsx(xml))
+        bad = xml.replace("<v>49</v></c></row>",
+                          "<v>999</v></c></row>")
+        self.assertTrue(self.xlsx(bad))
+
+    def test_payload_missing_unread_not_clean(self):
+        for cell in (
+                '<c r="A1" t="s"/>',
+                '<c r="A1" t="s"><v>99</v></c>',
+                '<c r="A1" t="inlineStr"/>',
+                '<c r="A1" t="b"/>',
+                '<c r="A1" t="str"/>',
+                '<c r="A1" t="d"/>'):
+            xml = ("<worksheet><sheetData><row r=\"1\">"
+                   + cell
+                   + '<c r="B1"><v>5</v></c></row>'
+                   "</sheetData></worksheet>")
+            f = self.xlsx(xml)
+            self.assertIn("unread-content",
+                          {x.code for x in f}, cell)
+
+    def test_rich_invisible_run_and_pane_far(self):
+        shared = (
+            '<sst xmlns="http://schemas.openxmlformats.org/'
+            'spreadsheetml/2006/main" count="2" '
+            'uniqueCount="2"><si><r><t>Total</t></r>'
+            '<r><rPr><color theme="0"/></rPr><t>x</t></r>'
+            '</si><si><t>Item</t></si></sst>')
+        xml = ("<worksheet><sheetViews><sheetView>"
+               '<pane topLeftCell="ZZ10000"/>'
+               '<selection activeCell="ZZ10000"/>'
+               "</sheetView></sheetViews><sheetData>"
+               '<row r="1"><c r="A1" t="s"><v>1</v></c>'
+               '<c r="B1"><v>10</v></c></row>'
+               '<row r="2"><c r="A2" t="s"><v>0</v></c>'
+               '<c r="B2"><v>999</v></c></row>'
+               "</sheetData></worksheet>")
+        f = self.xlsx(xml, shared=shared)
+        got = {x.code for x in f}
+        self.assertIn("total-mismatch", got)
+        self.assertIn("unread-content", got)

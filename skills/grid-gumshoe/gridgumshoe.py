@@ -13,6 +13,13 @@ Exit code is 1 when findings at or above --fail-on severity exist
 """
 from __future__ import annotations
 
+import sys as _sys
+
+if _sys.version_info < (3, 9):
+    print("gridgumshoe: Python 3.9+ required, got "
+          + _sys.version.split()[0], file=_sys.stderr)
+    raise SystemExit(2)
+
 import argparse
 import bisect
 import codecs
@@ -408,7 +415,12 @@ _SUBTOTAL_WORDS = re.compile(
     r"завсрын\s+дүн|прамежкавая\s+сума|"
     r"შუალედური\s+ჯამი|ենթագումար|ara\s+cəm|ara\s+cem|"
     r"välisumma|delsumma|delsum|subtotale|subtotaal|"
-    r"Q[1-4]\s*total|第[一二三四]季|應發總額|應扣總額|扣款總額|total\s+deductions?|(?<!現金)(?<!流量)淨額", re.IGNORECASE)
+    r"Q[1-4]\s*total|第[一二三四]季|應發總額|應扣總額|扣款總額|total\s+deductions?|(?<!現金)(?<!流量)淨額|"
+    r"total\s+(?:current|non[-\s]?current|fixed|intangible|"
+    r"tangible|operating|financial)\s+(?:assets|liabilities|equity)|"
+    r"(?:流動|非流動|固定|無形)(?:資產|負債|權益)(?:合計|總計|小計)|"
+    r"(?:流动|非流动|固定|无形)(?:资产|负债|权益)(?:合计|总计|小计)",
+    re.IGNORECASE)
 # One identifier-header vocabulary for every consumer (row
 # totals, number-as-text, missing-value): three drifting
 # copies each missed headers the others knew.
@@ -432,7 +444,10 @@ _ID_HEADER = re.compile(
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
     r"班級(?![^|]{0,4}(?:人數|人数|數|数|率|占比))|"
     r"病歷號|床號|住院號|床位號|航班(?![數数總总準准取])|"
-    r"座位(?![數数總总率])|區碼|條碼", re.IGNORECASE)
+    r"座位(?![數数總总率])|區碼|條碼|"
+    r"鏡框號|車架號|處方箋號|造型師號|晶片號|引擎號|卷宗號|"
+    r"镜框号|车架号|处方笺号|造型师号|芯片号|引擎号|卷宗号",
+    re.IGNORECASE)
 _EXCL_TAX = re.compile(
     r"excl\.?|exkl\.?|ekskl\.?|excluding|ex-tax|ex tax|hors\s|sans\s|ilman\s|uten\s|uden\s|"
     r"hariç|haric|بدون\s+مال[یي]ات|ٹیکس\s+کے\s+بغیر|"
@@ -1443,6 +1458,24 @@ def _metric_kind(text):
     # metric label, and unbounded label regexes over it are
     # quadratic (50k x's hung >70s). Cap the scan window.
     t = text.casefold()[:512]
+    # Seven-domain probe (eyewear/motorcycle/pharmacy/hair/
+    # pet/auto/law): per-unit amounts are bounded averages,
+    # store-share percents are bounded (not composition),
+    # and bare return/repurchase/assignment percents are
+    # bounded rates. Must precede composition/additive rules.
+    if re.search(
+            r"每(?!月|年|日|天|週|季).{0,6}金額|"
+            r"[副台張隻輛案]均金額|金額/[副台張隻輛案]|"
+            r"每(?!月|年|日|天|週|季).{0,6}金额|"
+            r"[副台张只辆案]均金额|金额/[副台张只辆案]", t) \
+            and not re.search(r"總|总|合計|合计|total", t):
+        return "bounded"  # per-unit amount average
+    if re.search(
+            r"(?:配鏡|維修|藥品|造型|寵物|汽車|案件|门市|門市)"
+            r".{0,4}(?:占比|佔比|比例)|"
+            r"(?:回診|回領|指定|加購|轉委任|回诊|回领|加购|"
+            r"转委任)\s*[%％]", t):
+        return "bounded"  # store share / bare rate percent
     if re.search(r"estimate\s+at\s+completion|完工預估|"
                  r"^(?:total\s+)?eac$", t.strip()):
         return None  # EAC is a sum: incurred + to-complete
@@ -3273,6 +3306,24 @@ def is_total_label(text) -> bool:
     if TOTAL_LABEL.match(label):
         return True
     if re.fullmatch(
+            r"(?i)(?:total|subtotal)\s+"
+            r"(?:(?:current|non[-\s]?current|fixed|"
+            r"intangible|tangible|operating|financial)\s+)?"
+            r"(?:assets|liabilities|equity|"
+            r"liabilities\s+and\s+equity)|"
+            r"(?:流動|非流動|固定|無形)?(?:資產|負債|權益)"
+            r"(?:合計|總計|小計)|資產總計|負債及權益總計|"
+            r"(?:流动|非流动|固定|无形)?(?:资产|负债|权益)"
+            r"(?:合计|总计|小计)|资产总计|负债及权益总计",
+            label.strip()):
+        return True  # accounting segment/grand totals
+    if re.fullmatch(
+            r"[^，。]{0,6}(?:總|总)(?:件|副|台|張|张|客|隻|只|輛|辆)(?:數|数)|"
+            r"(?:預約|預约|预约|會員|会員|会员)"
+            r"(?:總數|總数|总数|總人數|總人数|总人数)",
+            label.strip()):
+        return True  # seven-domain count totals, anchored
+    if re.fullmatch(
             r"(?i)(?:total\s+cases|cases\s+total|case\s+total|"
             r"總案件數|案件總數|件數總計|總件數|"
             r"場次總數|總場次|總桌數|total\s+(?:weddings|"
@@ -3303,7 +3354,10 @@ def is_total_label(text) -> bool:
 _STAT_LABEL_RE = re.compile(
     r"(?i)(?:mode|眾數|众数|stdev|std\s*dev|"
     r"standard\s+deviation|標準差|标准差|variance|"
-    r"變異數|变异数|p\d{1,3}|q[123]|iqr|range|全距)")
+    r"變異數|变异数|p\d{1,3}|q[123]|iqr|range|全距|"
+    r"median|中位數|中位数|average|mean|平均|平均值|"
+    r"maximum|minimum|max|min|最大值|最小值|count|"
+    r"筆數|個數)")
 
 
 def is_stat_label(text) -> bool:
@@ -3326,14 +3380,36 @@ def is_stat_label(text) -> bool:
 
 def _header_like_rows(by_row, decimal_comma=False) -> set:
     """Rows that are table headers carrying a total/stat
-    label (item,2023,2024,Total / item,Q1,Q2,Q3,Q4).
+    label (item,2023,2024,Total / item,Q1,Q2,Q3,Q4 /
+    item,1,2,3,Total month columns).
 
-    Such a row is not itself a total row: the year/quarter
+    Such a row is not itself a total row: the period
     headings are not totals of the numbers below them.
     A genuine total row (INV-3,Total,999 / Total,15,25)
-    carries a non-year number and stays a total row."""
+    carries a non-period number and stays a total row;
+    so does a mid-table Total whose amount happens to be
+    year-shaped (Total,2023,USD under data rows) -- only
+    a header at a table boundary (no data above in its
+    amount columns since the last blank/total row, or an
+    exact repeat of an earlier header) qualifies."""
+    def _is_year(v):
+        return v == int(v) and 1900 <= v <= 2099
+
+    def _is_period(vals):
+        if not vals or any(v != int(v) for v in vals):
+            return False
+        if all(_is_year(v) or (190001 <= v <= 209912
+                               and 1 <= v % 100 <= 12)
+               for v in vals):
+            return True
+        # Month/period sequences: 1,2,3 / 23,24 / 202301,202302
+        return len(vals) >= 2 and all(
+            vals[i + 1] == vals[i] + 1
+            for i in range(len(vals) - 1))
+
     rows = sorted(by_row)
     out = set()
+    accepted_texts = []
     for idx, row in enumerate(rows):
         cells = by_row[row]
         if any(c.formula for c in cells):
@@ -3345,25 +3421,60 @@ def _header_like_rows(by_row, decimal_comma=False) -> set:
         if not any(is_total_label(c.value) for c in texts):
             continue
         numbers = [c for c in cells if c.number is not None]
-        years = [c for c in numbers
-                 if c.number == int(c.number)
-                 and 1900 <= c.number <= 2099]
-        if len(numbers) != len(years):
+        vals = [c.number for c in numbers]
+        if numbers and not _is_period(vals):
             continue  # a real amount: total row, not header
-        if len(texts) < 2 and len(years) < 2:
+        if len(texts) < 2 and len(
+                [v for v in vals if _is_year(v)]) < 2:
             continue
+        if numbers and not all(_is_year(v) for v in vals) \
+                and len(texts) < 2:
+            continue  # period header needs stub + label text
         header_cols = {c.col for c in texts} | \
-            {c.col for c in years}
+            {c.col for c in numbers}
+        amount_cols = {c.col for c in numbers} | {
+            c.col for c in texts if is_total_label(c.value)}
         # Data below a heading (allowing one all-text second
         # header line, e.g. a units row).
+        has_data_below = False
         for nxt in rows[idx + 1:idx + 3]:
             below = by_row[nxt]
             if any(c.number is not None
                    and c.col in header_cols for c in below):
-                out.add(row)
+                has_data_below = True
                 break
             if any(c.number is not None for c in below):
                 break
+        if not has_data_below:
+            continue
+        text_set = {normalize_label(c.value).casefold()
+                    for c in texts}
+        if text_set not in accepted_texts:
+            blocked = False
+            expected = row
+            for prev in reversed(rows[:idx]):
+                if prev < expected - 1:
+                    break  # blank row: new table boundary
+                expected = prev
+                pcells = by_row[prev]
+                ptexts = [c for c in pcells
+                          if isinstance(c.value, str)
+                          and parse_number(
+                              c.value, decimal_comma) is None]
+                pnums = [c for c in pcells
+                         if c.number is not None]
+                if any(is_total_label(c.value)
+                       for c in ptexts) and pnums and \
+                        not _is_period(
+                            [c.number for c in pnums]):
+                    break  # previous table's total row
+                if any(c.col in amount_cols for c in pnums):
+                    blocked = True
+                    break
+            if blocked:
+                continue
+        out.add(row)
+        accepted_texts.append(text_set)
     return out
 
 @dataclass
@@ -3619,6 +3730,22 @@ def _decode_csv(raw: bytes) -> str:
 
 
 def _csv_delimiter(text: str) -> str:
+    # A legal field can exceed the head window (field cap is
+    # 4 MiB): sniff head and tail windows separately and
+    # keep the stronger evidence, so a huge quoted title
+    # cannot hide a semicolon table at the end of the file.
+    if len(text) > 524_288:
+        scored = [_csv_delimiter_window(text[:262_144]),
+                  _csv_delimiter_window(text[-262_144:])]
+        scored = [x for x in scored if x[0] is not None]
+        if scored:
+            return max(scored, key=lambda x: x[0])[1]
+        return ","
+    return _csv_delimiter_window(text)[1]
+
+
+def _csv_delimiter_window(text: str):
+    """(evidence key or None, delimiter) for one window."""
     """Sniff by actually parsing with each candidate delimiter.
 
     Counting raw characters lets semicolons inside a note column
@@ -3667,7 +3794,7 @@ def _csv_delimiter(text: str) -> str:
         key = (hits, mode, evidence, -priority)
         if best_key is None or key > best_key:
             best, best_key = delim, key
-    return best
+    return best_key, best
 
 def load_csv(path: Path) -> list[Sheet]:
     if path.stat().st_size > MAX_INPUT_BYTES:
@@ -3714,6 +3841,16 @@ def load_csv(path: Path) -> list[Sheet]:
         delimiter in (";", "\t", "|")
         and bool(_comma_dec or delimiter == ";")
         and not (_dot_dec and not _comma_dec))
+    if len(text) > MAX_FIELD_CHARS and re.search(
+            r"[^" + re.escape(delimiter)
+            + r'\r\n"]{' + str(MAX_FIELD_CHARS + 1) + r",}",
+            text):
+        # Pre-scan: refuse before the csv parser accumulates
+        # copies of a huge field (RSS several x field size).
+        raise ValueError(
+            f"single CSV field over "
+            f"{MAX_FIELD_CHARS // (1024 * 1024)} MiB; "
+            "over the resource cap")
     sheet = Sheet(path.stem, all_text=True,
                   decimal_comma=bool(decimal_comma))
     # A cell holding a JSON blob or long note easily exceeds the csv
@@ -3821,6 +3958,7 @@ def load_csv(path: Path) -> list[Sheet]:
                                    1:MAX_FORMULA_CHARS + 2],
                                legacy_prefix=True))
             else:
+                _is_err = raw.strip().upper() in ERROR_TOKENS
                 if len(raw) > 32767:
                     # Excel's own cell text limit; classify
                     # on a bounded prefix (a long note is
@@ -3828,8 +3966,7 @@ def load_csv(path: Path) -> list[Sheet]:
                     raw = raw[:32767]
                 sheet.add(Cell(
                     r, c, value=raw, is_text=True,
-                    is_error=raw.strip().upper()
-                    in ERROR_TOKENS,
+                    is_error=_is_err,
                     decimal_comma=sheet.decimal_comma))
     # Ragged rows: a missing/extra field shifts amounts into the
     # wrong column silently. Title rows (first row, one field)
@@ -4260,6 +4397,25 @@ def _sheet_tables(zf, names, sheet_part):
                     f"{_declared!r} columns but lists "
                     f"{len(columns)}; the workbook is corrupt")
         _bounds = _ref_bounds(m)
+        _g = m.groups()
+        _raw_ok = True
+        if _g[0]:
+            _c1, _r1 = col_to_num(_g[0]), int(_g[1])
+            _c2 = col_to_num(_g[2]) if _g[2] else _c1
+            _r2 = int(_g[3]) if _g[3] else _r1
+            _raw_ok = (1 <= _r1 <= _r2 <= 1048576
+                       and 1 <= _c1 <= _c2 <= 16384)
+        elif _g[4]:
+            _raw_ok = (1 <= col_to_num(_g[4])
+                       <= col_to_num(_g[5]) <= 16384)
+        else:
+            _raw_ok = (1 <= int(_g[6]) <= int(_g[7])
+                       <= 1048576)
+        if not _raw_ok:
+            raise ValueError(
+                f"table part {part} ref {ref!r} is outside "
+                "the Excel grid or reversed; the workbook "
+                "is corrupt")
         _width = _bounds[3] - _bounds[2] + 1
         _height = _bounds[1] - _bounds[0] + 1
         if columns and len(columns) != _width:
@@ -4299,7 +4455,12 @@ def _sheet_tables(zf, names, sheet_part):
                 "counts that do not fit its ref; "
                 "the workbook is corrupt")
         _entry = (_bounds, columns, _totals, _headers)
-        for _existing in set(tables.values()):
+        _seen_entries = []
+        for _existing in tables.values():
+            if any(_existing is _e or _existing == _e
+                   for _e in _seen_entries):
+                continue
+            _seen_entries.append(_existing)
             _eb = _existing[0]
             if _existing != _entry and not (
                     _bounds[1] < _eb[0] or _eb[1] < _bounds[0]
@@ -5616,7 +5777,8 @@ def _section_hides(sec: str) -> bool:
     """One format section renders nothing visible: it is blank
     (;;; style, "" or spaces) or paints the value [White]."""
     unquoted = re.sub(r'"[^"]*"', "", sec)
-    if re.search(r"\[\s*white\s*\]", unquoted, re.IGNORECASE):
+    if re.search(r"\[\s*(?:white|color\s*2)\s*\]", unquoted,
+                 re.IGNORECASE):
         return True
     # [>50]"" / [>50]" " render blank for matching values:
     # strip condition/colour brackets and quoted literals.
@@ -5686,7 +5848,7 @@ def _format_hides_value(code: str, value) -> bool:
             # Blank zero section = accounting dash convention;
             # only a [White] zero section hides a real zero.
             return bool(re.search(
-                r"\[\s*white\s*\]",
+                r"\[\s*(?:white|color\s*2)\s*\]",
                 re.sub(r'"[^"]*"', "", sec), re.IGNORECASE))
         sec = sections[0]
     elif value > 0:
@@ -5982,10 +6144,27 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 _invisible = False
                 for _rpr in _children(child, "rPr"):
                     for _e in _rpr.iter():
-                        if _local(_e.tag) == "color" and \
-                                (_e.get("rgb") or "").upper() \
-                                .endswith("FFFFFF"):
-                            _invisible = True
+                        if _local(_e.tag) == "color":
+                            _rgb = (_e.get("rgb") or "").upper()
+                            if _rgb.endswith("FFFFFF") or \
+                                    _e.get("indexed") == "9":
+                                _invisible = True
+                            elif len(_rgb) == 8:
+                                try:
+                                    if all(int(_rgb[j:j + 2], 16)
+                                           >= 240
+                                           for j in (2, 4, 6)):
+                                        _invisible = True
+                                except ValueError:
+                                    pass
+                            if _e.get("theme") == "0":
+                                try:
+                                    _tint = float(
+                                        _e.get("tint") or 0)
+                                except ValueError:
+                                    _tint = 0.0
+                                if _tint >= -0.05:
+                                    _invisible = True
                         if _local(_e.tag) == "sz":
                             try:
                                 if float(_e.get("val")) <= 1:
@@ -5995,7 +6174,9 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 if _invisible:
                     continue
             if _local(child.tag) == "t":
-                parts.append(child.text or "")
+                # Bounded: classification needs a prefix; a
+                # huge note must not be copied whole again.
+                parts.append((child.text or "")[:40000])
             else:
                 parts.append(_rich_text(child, False))
         # OOXML _xHHHH_ escapes encode characters XML
@@ -6106,7 +6287,9 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 raise ValueError(
                     "more shared strings than the cell cap; "
                     "over the resource cap")
-            shared.append(_rich_text(si))
+            # Bounded prefix classification, as CSV: a long
+            # note is legal, not a finding (see SECURITY.md).
+            shared.append(_rich_text(si)[:32767])
 
     # sheet name -> worksheet part, via workbook + rels
     wb = _xml_fromstring(_zip_read(zf, workbook_part))
@@ -6823,6 +7006,21 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 _far = bool(_tlm) and (
                     int(_tlm.group(2)) >= 10000
                     or col_to_num(_tlm.group(1)) >= 100)
+                for _sub in _elem.iter():
+                    _ref = None
+                    if _local(_sub.tag) == "pane":
+                        _ref = _sub.get("topLeftCell")
+                    elif _local(_sub.tag) == "selection":
+                        _ref = _sub.get("activeCell") or \
+                            (_sub.get("sqref") or "").split(
+                                " ")[0].split(":")[0]
+                    _m2 = re.fullmatch(
+                        r"\$?([A-Za-z]{1,3})\$?(\d+)",
+                        _ref or "")
+                    if _m2 and (int(_m2.group(2)) >= 10000
+                                or col_to_num(
+                                    _m2.group(1)) >= 100):
+                        _far = True
                 if (_elem.get("showFormulas") in ("1", "true")
                         or _tiny_zoom or _far) and \
                         "sheet view hides the data area" \
@@ -6858,7 +7056,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 zero_width = False
                 if width is not None:
                     try:
-                        zero_width = float(width) <= 0.5
+                        zero_width = float(width) <= 1.0
                     except ValueError:
                         zero_width = False
                 # width="0" without hidden="1" is just as invisible.
@@ -7656,7 +7854,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             else:
                 ht = row_elem.get("ht")
                 try:
-                    if ht is not None and float(ht) <= 1.0:
+                    if ht is not None and float(ht) <= 5.0:
                         sheet.hidden_rows.add(row_no)
                 except ValueError:
                     pass
@@ -7703,46 +7901,58 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 raw = value_elem.text if value_elem is not None else None
                 value: object = None
                 is_text = False
-                if cell_type == "s" and raw is not None:
+
+                def _payload_missing(_kind):
+                    _lbl = f"cell payload missing (t={_kind})"
+                    if _lbl not in sheet.unread_parts:
+                        sheet.unread_parts.append(_lbl)
+                if cell_type == "s":
+                    # Missing/out-of-range payload: disclose
+                    # and keep checking the rest, never a
+                    # silent clean or a whole-file exit 2.
                     try:
-                        idx = int(raw)
+                        idx = int(raw) if raw is not None \
+                            else -1
                     except ValueError:
-                        raise ValueError(
-                            f"cell {coord(row, col)} has a non-integer "
-                            "shared-string index; the file is corrupt")
-                    if not 0 <= idx < len(shared):
-                        raise ValueError(
-                            f"cell {coord(row, col)} points at "
-                            f"shared string {idx}, which does not "
-                            "exist; the file is corrupt")
-                    value = shared[idx]
+                        idx = -1
+                    if 0 <= idx < len(shared):
+                        value = shared[idx]
+                    else:
+                        _payload_missing("s")
+                        value = None
                     is_text = True
                 elif cell_type == "inlineStr":
                     is_elem = next(iter(_children(c_elem, "is")), None)
-                    value = _rich_text(is_elem) \
-                        if is_elem is not None else ""
+                    if is_elem is None:
+                        _payload_missing("inlineStr")
+                        value = None
+                    else:
+                        value = _rich_text(is_elem)[:32767]
                     is_text = True
                 elif cell_type == "b":
-                    if raw not in ("1", "0", "true", "false", None):
-                        raise ValueError(
-                            f"cell {coord(row, col)} has invalid "
-                            f"boolean value {raw!r}; the file is corrupt")
-                    value = raw in ("1", "true")  # logical; SUM skips it
+                    if raw not in ("1", "0", "true", "false"):
+                        _payload_missing("b")
+                        value = None
+                    else:
+                        value = raw in ("1", "true")
                 elif cell_type == "e":
                     if raw is None:
-                        raise ValueError(
-                            f"cell {coord(row, col)} is an error "
-                            "cell with no error value; the file "
-                            "is corrupt")
-                    value = raw  # e.g. #DIV/0!
+                        _payload_missing("e")
+                    value = raw if raw is not None else "#VALUE!"
                 elif cell_type == "str":
                     # A formula returning "" is cached as t="str"
                     # with an empty or absent <v>; that is the
                     # empty string, not an uncached formula
                     # (COUNTA counts it, arithmetic is #VALUE!).
-                    value = raw if raw is not None else (
-                        "" if formula or shared_si else None)
+                    if raw is None and not (formula
+                                            or shared_si):
+                        _payload_missing("str")
+                    value = (raw[:32767] if raw is not None
+                             else ("" if formula or shared_si
+                                   else None))
                     is_text = True
+                elif cell_type == "d" and raw is None:
+                    _payload_missing("d")
                 elif cell_type == "d" and raw is not None:
                     # ISO date cell: store the Excel serial and
                     # mark it date-formatted, not an error.
@@ -7866,7 +8076,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     # leaves follower cells empty; without translating
                     # it, every follower escapes every formula check.
                     shared_followers.append((cell, shared_si))
-        for cell, si in shared_followers:
+        _expanded_chars = 0
+        _padded_masters = {}
+        for _fi, (cell, si) in enumerate(shared_followers):
+            if _fi % 1024 == 0:
+                _check_deadline()
             master = shared_masters.get(si)
             if master is None:
                 # A follower with no master was never read as a
@@ -7877,6 +8091,24 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     f"'{name}' has no master formula; the file "
                     "is corrupt")
             text, m_row, m_col = master
+            if len(text) > MAX_FORMULA_CHARS:
+                # Over Excel's formula limit: disclosed
+                # unresolved downstream; never expand copies.
+                cell.formula = text[:MAX_FORMULA_CHARS + 1]
+                continue
+            _expanded_chars += len(text)
+            if _expanded_chars > 16_000_000:
+                # Expansion budget: a 21KB file must not
+                # materialise hundreds of MB of formula
+                # copies. Followers past the budget keep the
+                # (shared, untranslated) master text over the
+                # length limit, so they warn unresolved
+                # instead of checking clean.
+                if si not in _padded_masters:
+                    _padded_masters[si] = text + " " * (
+                        MAX_FORMULA_CHARS + 1 - len(text))
+                cell.formula = _padded_masters[si]
+                continue
             cell.formula = _translate_formula(
                 text, cell.row - m_row, cell.col - m_col)
         # Sparse merge/array assignment: only rows/cols that
@@ -8843,6 +9075,7 @@ def _normalize_double_qualified(formula: str) -> str:
         r"\1!\2:\3", formula, flags=re.IGNORECASE)
 
 
+@lru_cache(maxsize=8192)
 def _parse_formula(formula: str):
     # Excel allows 64 nested function levels; a formula
     # nested hundreds deep (IFNA(IFNA(...)), (((...)))) must
@@ -9947,35 +10180,75 @@ class _Evaluator:
         return result
 
     def _matching_values_grouped(self, value_bounds, pairs):
-        """Group-index fast path for single-pair equality.
+        """Group-index fast path for equality / numeric-operator
+        criteria (single or multi-pair).
 
         A helper column whose criteria differ per row defeats
-        the exact memo (2000 distinct categories: ~42s). For
-        plain-text or numeric equality criteria, index the
-        criteria range once by match key and answer each row
-        in O(matches). Returns None to fall back to the scan
-        for anything else (operators, wildcards, dates,
-        blanks, booleans, uncached formulas, shape errors --
+        the exact memo (2000 distinct SUMIFS categories and
+        1000 distinct SUMIF thresholds each took tens of
+        seconds rescanning). For plain-text or numeric
+        equality criteria, index the criteria ranges once by
+        the tuple of match keys; numeric operator criteria
+        (">=10") ride along as per-entry values filtered at
+        query time. Returns None to fall back to the scan for
+        anything else (wildcards, dates, blanks, booleans,
+        text operators, uncached formulas, shape errors --
         the scan keeps its exact semantics and exceptions).
         The index is built only on the second sighting of the
         same ranges, so one-off calls never pay for it.
         """
-        if len(pairs) != 1:
+        if not pairs or len(pairs) > 8:
             return None
-        bounds, criteria, crit_sheet = pairs[0]
-        area = (bounds[1] - bounds[0] + 1) * \
-            (bounds[3] - bounds[2] + 1)
+        bounds0 = pairs[0][0]
+        area = (bounds0[1] - bounds0[0] + 1) * \
+            (bounds0[3] - bounds0[2] + 1)
         if area > 1_000_000:
             return None
+        shape = (bounds0[1] - bounds0[0],
+                 bounds0[3] - bounds0[2])
+        if any((b[1] - b[0], b[3] - b[2]) != shape
+               for b, _c, _s in pairs):
+            return None  # scan raises the shape error
         if value_bounds is not None and (
                 value_bounds[0][1] - value_bounds[0][0],
-                value_bounds[0][3] - value_bounds[0][2]) != (
-                bounds[1] - bounds[0], bounds[3] - bounds[2]):
+                value_bounds[0][3] - value_bounds[0][2]) != shape:
             return None  # scan raises the shape error
-        if isinstance(criteria, bool) or criteria is None:
-            return None
-        if isinstance(criteria, str):
-            if not criteria or criteria[0] in "=<>":
+        # Classify each pair: ("eq", lookup keys) or
+        # ("op", operator, threshold).
+        classified = []
+        for _b, criteria, _s in pairs:
+            if isinstance(criteria, bool) or criteria is None:
+                return None
+            if isinstance(criteria, (int, float)):
+                classified.append(("eq", [
+                    ("n", float(f"{float(criteria):.15g}")),
+                    ("x", str(criteria).casefold())]))
+                continue
+            if not isinstance(criteria, str):
+                return None
+            _m = re.match(r"^(>=|<=|<>|>|<|=)(.*)$", criteria,
+                          re.DOTALL)
+            if _m and _m.group(1) != "=":
+                rest = _m.group(2)
+                _num_m = None if re.search(r"(?<!~)[*?]", rest) \
+                    else re.fullmatch(
+                        r"\s*([+-]?)([$€£¥]?)"
+                        r"(\d[\d,]*(?:\.\d*)?|\.\d+)"
+                        r"([eE][+-]?\d+)?(%)?\s*", rest)
+                if not _num_m:
+                    return None  # text/date operator: scan
+                numeric = float(
+                    _num_m.group(3).replace(",", ""))
+                if _num_m.group(4):
+                    numeric *= 10 ** int(_num_m.group(4)[1:])
+                if _num_m.group(1) == "-":
+                    numeric = -numeric
+                if _num_m.group(5):
+                    numeric /= 100.0
+                classified.append(
+                    ("op", _m.group(1), numeric))
+                continue
+            if not criteria or criteria[0] in "=<>" :
                 return None
             if criteria.strip().casefold() in ("true", "false"):
                 return None
@@ -9991,86 +10264,161 @@ class _Evaluator:
                     r"|\d{1,2}:[0-5]\d(:[0-5]\d)?",
                     criteria.strip()):
                 return None  # date/time criteria
-            lookup = [("t", criteria.lower())]
-        elif isinstance(criteria, (int, float)):
-            lookup = [("n", float(f"{float(criteria):.15g}")),
-                      ("x", str(criteria).casefold())]
-        else:
+            classified.append(
+                ("eq", [("t", criteria.lower())]))
+        _eq_count = sum(1 for c in classified if c[0] == "eq")
+        if area * (2 ** _eq_count) > 4_000_000:
             return None
         cache = self.sheet.__dict__.setdefault(
             "_match_cache", {})
         _vb = value_bounds[0] if value_bounds else None
         _vs = value_bounds[1] if value_bounds else None
-        ikey = ("group", bounds, id(crit_sheet), _vb, id(_vs),
-                self.sheet.date1904)
+        ikey = ("group", tuple(
+            (b, id(s)) for b, _c, s in pairs),
+            _vb, id(_vs), self.sheet.date1904)
         index = cache.get(ikey)
         if index is None:
             seen = cache.setdefault("_group_seen", set())
             if ikey not in seen:
                 seen.add(ikey)
                 return None  # first sighting: plain scan
-            crit_grid = self.range_grid(bounds, sheet=crit_sheet)
+            crit_grids = [self.range_grid(b, sheet=s)
+                          for b, _c, s in pairs]
             value_grid = self.range_grid(_vb, sheet=_vs) \
                 if _vb is not None else None
             index = {}
             _pos = 0
-            for r, row_cells in enumerate(crit_grid):
-                for c, cell in enumerate(row_cells):
+            _rows = len(crit_grids[0])
+            _cols = len(crit_grids[0][0]) if _rows else 0
+            for r in range(_rows):
+                for c in range(_cols):
                     _pos += 1
-                    if cell is not None and cell.formula \
-                            and cell.value is None:
-                        index = None
-                        break
                     vcell = value_grid[r][c] \
                         if value_grid is not None else None
                     if vcell is not None and vcell.formula \
                             and vcell.value is None:
                         index = None
                         break
-                    if cell is None or cell.is_error:
-                        continue
-                    keys = []
-                    if cell.number is not None and not isinstance(
-                            cell.value, bool) and not cell.is_text:
-                        keys.append(
-                            ("n", float(f"{cell.number:.15g}")))
-                    elif isinstance(cell.value, str):
-                        if cell.value == "" and cell.formula:
+                    key_options = []
+                    op_values = []
+                    skip = False
+                    for (kind, *_rest), grid in zip(
+                            classified, crit_grids):
+                        cell = grid[r][c]
+                        if cell is not None and cell.formula \
+                                and cell.value is None:
+                            index = None
+                            skip = True
+                            break
+                        if cell is not None and cell.is_error:
+                            skip = True  # never matches eq/op
+                            break
+                        if kind == "op":
+                            if cell is not None and \
+                                    cell.number is not None \
+                                    and not isinstance(
+                                        cell.value, bool) \
+                                    and not cell.is_text:
+                                op_values.append(cell.number)
+                            else:
+                                # Blank/text/bool: only <>
+                                # matches (scan semantics).
+                                op_values.append(None)
                             continue
-                        keys.append(("t", cell.value.lower()))
-                        keys.append(
-                            ("x", cell.value.casefold()))
-                    else:
-                        continue  # blank/bool: never matches
+                        if cell is None:
+                            skip = True
+                            break
+                        if cell.number is not None and \
+                                not isinstance(
+                                    cell.value, bool) and \
+                                not cell.is_text:
+                            key_options.append([(
+                                "n",
+                                float(f"{cell.number:.15g}"))])
+                        elif isinstance(cell.value, str):
+                            if cell.value == "" and cell.formula:
+                                skip = True
+                                break
+                            key_options.append([
+                                ("t", cell.value.lower()),
+                                ("x", cell.value.casefold())])
+                        else:
+                            skip = True  # blank/bool: no match
+                            break
+                    if index is None:
+                        break
+                    if skip:
+                        continue
                     if value_grid is None:
-                        entry = (_pos, 1.0, None)
+                        entry = (_pos, 1.0, None,
+                                 tuple(op_values))
                     elif vcell is not None and vcell.is_error:
                         entry = (_pos, None, "na" if str(
                             vcell.value).strip().upper() == "#N/A"
-                            else "error")
+                            else "error", tuple(op_values))
                     else:
                         entry = (_pos, self.cell_number(
-                            vcell, sheet=_vs), None)
-                    for k in keys:
-                        index.setdefault(k, []).append(entry)
+                            vcell, sheet=_vs), None,
+                            tuple(op_values))
+                    combos = [()]
+                    for options in key_options:
+                        combos = [combo + (opt,)
+                                  for combo in combos
+                                  for opt in options]
+                    for combo in combos:
+                        index.setdefault(combo, []).append(entry)
                 if index is None:
                     break
             if index is None:
                 # Uncached formula in range: never index;
-                # remember so later calls skip straight to scan.
+                # remember so later calls skip to scan.
                 cache[ikey] = False
                 return None
-            cache[ikey] = (index, (crit_sheet, _vs))
+            cache[ikey] = (index, tuple(
+                [s for _b, _c, s in pairs] + [_vs]))
             index = cache[ikey]
         if index is False:
             return None
         groups = index[0]
+        lookup_combos = [()]
+        op_checks = []
+        for item in classified:
+            if item[0] == "eq":
+                lookup_combos = [
+                    combo + (opt,)
+                    for combo in lookup_combos
+                    for opt in item[1]]
+            else:
+                op_checks.append((item[1], item[2]))
         entries = []
-        for k in lookup:
-            entries.extend(groups.get(k, ()))
+        for combo in lookup_combos:
+            entries.extend(groups.get(combo, ()))
+        if op_checks:
+            def _op_ok(op_values):
+                for (op, threshold), value in zip(
+                        op_checks, op_values):
+                    if value is None:
+                        if op != "<>":
+                            return False
+                    elif op == ">":
+                        if not value > threshold:
+                            return False
+                    elif op == ">=":
+                        if not value >= threshold:
+                            return False
+                    elif op == "<":
+                        if not value < threshold:
+                            return False
+                    elif op == "<=":
+                        if not value <= threshold:
+                            return False
+                    elif value == threshold:
+                        return False  # <>
+                return True
+            entries = [e for e in entries if _op_ok(e[3])]
         entries.sort(key=lambda e: e[0])
         out = []
-        for _pos, value, error_kind in entries:
+        for _pos, value, error_kind, _ops in entries:
             if error_kind is not None:
                 raise _KnownError(
                     "error value in matched range",
@@ -12832,6 +13180,22 @@ def _exact_match(cell, criteria, csv=False,
 
 def _dc_criteria_excluded(formula, fn, sheet, ordered,
                           total_label_rows, bounds):
+    _memo = sheet.__dict__.setdefault("_dc_memo", {})
+    _mkey = (formula, fn, bounds, id(total_label_rows))
+    if _mkey in _memo:
+        return _memo[_mkey]
+    _result = _dc_criteria_excluded_uncached(
+        formula, fn, sheet, ordered, total_label_rows,
+        bounds)
+    if len(_memo) < 65536:
+        _memo[_mkey] = _result
+    return _result
+
+
+def _dc_criteria_excluded_uncached(formula, fn, sheet,
+                                   ordered,
+                                   total_label_rows,
+                                   bounds):
     """SUMIF/SUMIFS criteria (evaluated on the criteria
     range, aligned by row) exclude the subtotal or all its
     inputs: no double count. Non-literal criteria do not
@@ -13599,15 +13963,33 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                 calc = None
             if calc:
                 _calc_unread = False
-                for row in range(data_lo, data_hi + 1):
+                # Actual cells only: a huge declared ref must
+                # not turn into a rectangle scan. Blank/text
+                # overrides are judged below via expected.
+                _calc_rows = sorted(
+                    r for r in by_row
+                    if data_lo <= r <= data_hi)
+                for _ri, row in enumerate(_calc_rows):
+                    if _ri % 1024 == 0:
+                        _check_deadline()
                     cell = sheet.get(row, col)
-                    if cell is None or cell.number is None:
-                        continue
+                    if cell is not None and cell.number is None \
+                            and not (isinstance(cell.value, str)
+                                     and cell.value.strip()):
+                        cell = None
+                    if cell is None or (
+                            cell.number is None
+                            and not isinstance(cell.value, str)):
+                        # Blank override: evaluate expected;
+                        # a numeric expectation flags below
+                        # through the blank-cell path.
+                        pass
                     # Substitute this-row structured refs
                     # ([@Qty], Table[@Qty],
                     # Table[[#This Row],[Qty]]) with the
                     # same-row cell, then re-evaluate.
-                    formula = calc.lstrip("=")
+                    formula = _translate_formula(
+                        calc.lstrip("="), row - data_lo, 0)
                     def _this_row(m):
                         ref_name = (m.group(1) or m.group(2)
                                     or "").strip()
@@ -13624,41 +14006,46 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                     expected, known_error = _eval_formula(
                         formula, sheet, ordered, by_col, by_row,
                         row=row, col=col)
+                    _ref = cell.ref if cell is not None \
+                        else coord(row, col)
                     if known_error:
                         add("error", "stale-or-wrong-total",
-                            cell.ref,
+                            _ref,
                             f"calculated column formula "
                             f"={calc} for table {name} column "
                             f"{col_name!r} evaluates to an error "
                             f"but the stored value is "
-                            f"{cell.number:g}")
+                            f"{cell.number if cell is not None else 'blank'}")
                     elif expected is None or isinstance(
                             expected, str):
                         if not _calc_unread:
                             _calc_unread = True
                             add("warning", "unread-content",
-                                cell.ref,
+                                _ref,
                                 f"calculated column formula "
                                 f"for table {name} column "
                                 f"{col_name!r} could not be "
                                 "re-evaluated; its cells were "
                                 "not verified")
-                    elif isinstance(expected, float) and not _close(
-                            cell.number, expected):
+                    elif isinstance(expected, float) and (
+                            cell is None or cell.number is None
+                            or not _close(cell.number, expected)):
                         add("error", "stale-or-wrong-total",
-                            cell.ref,
+                            _ref,
                             f"cell overrides the calculated "
                             f"column formula ={calc} of table "
                             f"{name} column {col_name!r}: it "
                             f"should be {expected:g} but the "
-                            f"stored value is {cell.number:g}")
+                            f"stored value is "
+                            f"{cell.number if cell is not None and cell.number is not None else 'blank/text'}")
             if totals < 1 or (fn == "none"
                               and not totals_formula):
                 continue
             totals_row = r_hi
             cell = sheet.get(totals_row, col)
-            data_cells = [sheet.get(row, col) for row in range(
-                data_lo, data_hi + 1)]
+            _check_deadline()
+            data_cells = [o for o in by_col.get(col, ())
+                          if data_lo <= o.row <= data_hi]
             # SUBTOTAL semantics: text numbers and logicals
             # in the data range do not count; errors
             # propagate (except count, which counts them).
@@ -13763,6 +14150,15 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                         "totals row includes hidden/filtered "
                         "rows; hidden values still count")
                 if not candidates:
+                    if cell is not None and \
+                            cell.number is not None:
+                        add("error", "total-mismatch",
+                            cell.ref,
+                            f"table {name} column "
+                            f"{col_name!r} totals row declares "
+                            f"{fn} over no data values, so it "
+                            "cannot be "
+                            f"{cell.number:g}")
                     continue
                 if cell is None or cell.number is None:
                     add("error", "total-mismatch",
@@ -14156,7 +14552,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     # name is reported once by the workbook-level pass, not
     # once per sheet plus once there (one cause, one report).
     _used_here = set()
-    for _c in sheet.cells.values():
+    for _c in sheet.cells.values() if sheet.defined_names else ():
         if _c.formula:
             _used_here |= {
                 t.casefold() for t in re.findall(
@@ -14329,6 +14725,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 "cell holds a number inside a merged range but "
                 "is not the merge anchor; it is invisible yet "
                 "still feeds aggregates over the range")
+    _formula_chars = 0
+    _formula_budget_warned = False
     for _index, cell in enumerate(ordered):
         if _index % 1024 == 0:
             _check_deadline()
@@ -14403,6 +14801,23 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     "was not verified")
             continue
         formula = cell.formula
+        # Long formulas cost superlinearly to parse/scan:
+        # weight them quadratically toward the budget.
+        _formula_chars += len(formula) if len(formula) <= 1000 \
+            else len(formula) * len(formula) // 1000
+        if _formula_chars > 8_000_000:
+            # Total formula-text budget: thousands of
+            # near-8192-char (shared) formulas must not burn
+            # the whole time budget cell by cell. Disclose
+            # once; never silently clean.
+            if not _formula_budget_warned:
+                _formula_budget_warned = True
+                add("warning", "unresolved-reference", "(sheet)",
+                    "sheet holds more formula text than the "
+                    "checking budget; formulas past it were not "
+                    "re-evaluated, so their stored values were "
+                    "not verified")
+            continue
         if len(formula) > 1000:
             _check_deadline()
         # Excel allows 64 nested function levels; deeper
@@ -16956,6 +17371,46 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         is_subtotal = bool(label and _SUBTOTAL_WORDS.search(
             normalize_label(label.value)))
         for cell in by_row.get(r, ()):
+            # A data cell of one Excel table sharing a row
+            # with another table's totals label is not a
+            # labelled total (two legit tables side by side).
+            if label is not None and any(
+                    _b[2] <= cell.col <= _b[3]
+                    and _b[0] + _hd <= r <= _b[1] - _tt
+                    and not (_b[2] <= label.col <= _b[3])
+                    for _b, _cols, _tt, _hd, _specs, _nm
+                    in sheet.table_specs):
+                continue
+            # Table totals row: verified against its own
+            # table's data rows (another table's totals row
+            # in between must not segment it away).
+            _tbl_ok = False
+            for _b, _cols, _tt, _hd, _specs, _nm in \
+                    sheet.table_specs:
+                if _tt >= 1 and r == _b[1] and \
+                        _b[2] <= cell.col <= _b[3] and \
+                        cell.number is not None:
+                    _nums = [o.number for o in by_col.get(
+                        cell.col, ())
+                        if _b[0] + _hd <= o.row <= _b[1] - _tt
+                        and o.number is not None
+                        and not o.is_text]
+                    _fn = _specs[cell.col - _b[2]][0] \
+                        if cell.col - _b[2] < len(_specs) \
+                        else "sum"
+                    _exp = {"sum": sum(_nums),
+                            "average": (sum(_nums) / len(_nums)
+                                        if _nums else None),
+                            "min": min(_nums) if _nums else None,
+                            "max": max(_nums) if _nums else None,
+                            "countNums": float(len(_nums)),
+                            "count": float(len(_nums))}.get(
+                                _fn, sum(_nums))
+                    if _exp is not None and _tol(
+                            cell.number, _exp, max(len(_nums), 1)):
+                        _tbl_ok = True
+            if _tbl_ok:
+                continue
             if cell.is_date_format or (
                     cell.col in non_amount_cols
                     and not _metric_kind(
@@ -18226,7 +18681,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                     total_label_text)):
                         _parallel = True
                     elif _combined is None and _sec and _prev_sec \
-                            and _sec != _prev_sec and (
+                            and _sec != _prev_sec and not (
+                                _prev_sec.endswith(" " + _sec)
+                                or _prev_sec.endswith(_sec)
+                                and _sec in ("assets",
+                                             "liabilities",
+                                             "資產", "負債",
+                                             "资产", "负债")) and (
                                 (_sec in _BS_SECTIONS
                                  and _prev_sec in _BS_SECTIONS)
                                 or (re.search(
@@ -19928,9 +20389,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 r"employees|members|users|visits|sessions|"
                 r"時數|晚數|距離|面積|股數|訂單|點擊|訂閱|"
                 r"人數|天數|小時|分鐘")
+            _qp_headers = [
+                re.sub(r"full[-\s]?time|part[-\s]?time",
+                       "headcount", h, flags=re.IGNORECASE)
+                for h in headers_left]
             qty_price = any(re.search(_quantity_like, h)
-                            for h in headers_left) and any(
-                re.search(_per_unit, h) for h in headers_left)
+                            for h in _qp_headers) and any(
+                re.search(_per_unit, h) for h in _qp_headers)
             semantic_headers = any(re.search(
                 r"shipping|freight|deposit|withdrawal|opening|"
                 r"inventory|stock|運費|存款|提款|期初|庫存",
@@ -20478,6 +20943,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     f"row total is {_fmt(cell_value)}, which matches a "
                     "product of two numbers to its left but leaves "
                     "the rest unexplained (discount/tax not applied?)"))
+            elif qty_price and len(left) == 2 \
+                    and not rates and not subtractive:
+                findings.append(Finding(
+                    "error", "total-mismatch", sheet.name,
+                    cell.ref,
+                    f"row total is {_fmt(cell_value)} but the "
+                    f"product of the numbers to its left is "
+                    f"{_fmt(left[0] * left[1])}"))
             elif not pair or not qty_price:
                 findings.append(Finding(
                     "error", "total-mismatch", sheet.name, cell.ref,
@@ -20536,7 +21009,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 return _metric_kind(t)
             return None
         if header and t.casefold() in (
-                "平均", "average", "avg"):
+                "平均", "平均值", "平均數", "average", "avg"):
             return None  # per-row average column, not a total
         if header and not re.search(
                 r"total|average|overall|median|cumulative|"
@@ -20693,6 +21166,16 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             kind = _kpi_kind(cell.value, header=True)
             if not kind:
                 continue
+            if kind in ("median", "peak", "unique") and \
+                    is_stat_label(cell.value) and not any(
+                        _is_period_label(o.value)
+                        or re.search(
+                            r"amount|value|sales|revenue|金額|"
+                            r"數值|營收|收入",
+                            normalize_label(o.value),
+                            re.IGNORECASE)
+                        for o in texts if o.col != cell.col):
+                continue  # per-row metric column (item,qty,Median)
             value_cells = [
                 o for o in by_col.get(cell.col, ())
                 if o.row > row and o.number is not None]
@@ -20756,11 +21239,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                            value_cell.ref, "to its left")
     # Total-at-left mirror: Total,99,10,20 claims 99 is the
     # sum of the numbers to its right.
+    _first_text_row = min(
+        (r for r, cells in by_row.items()
+         if any(isinstance(o.value, str) for o in cells)),
+        default=None)
     for row in sorted(by_row):
-        if row > 2 and any(
-                isinstance(o.value, str)
-                for r2 in by_row if r2 < row
-                for o in by_row[r2]):
+        if row > 2 and _first_text_row is not None \
+                and _first_text_row < row:
             continue  # column-total row, not a mirror row
         cells = sorted(by_row[row], key=lambda o: o.col)
         if not cells or not isinstance(cells[0].value, str) \
@@ -21106,9 +21591,15 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                     for k, v in _fc_by_col.items()}
     _fc_row_cols = {k: [x[2] for x in v]
                     for k, v in _fc_by_row.items()}
+    _graph_chars = 0
     for _i, (key, (sheet, cell)) in enumerate(formula_cells.items()):
         if _i % 256 == 0:
             _check_deadline()
+        _graph_chars += len(cell.formula) \
+            if len(cell.formula) <= 1000 else \
+            len(cell.formula) * len(cell.formula) // 1000
+        if _graph_chars > 8_000_000:
+            continue  # disclosed by check_sheet budget warning
         if len(cell.formula) > MAX_FORMULA_CHARS:
             continue
         try:
@@ -21511,6 +22002,7 @@ def main(argv: list[str] | None = None) -> int:
         return _fail(args.file, args.format,
                      f"cannot read {args.file}: {exc}")
     if not any(cell.formula or cell.number is not None
+               or isinstance(cell.value, bool)
                or (isinstance(cell.value, str)
                    and cell.value.strip())
                for sheet in sheets for cell in sheet.cells.values()):
