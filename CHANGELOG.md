@@ -4,6 +4,25 @@
 
 ### Fixed
 
+- *IF/*IFS criteria in CSV now see imported types:
+  numeric-operator criteria (`">15"`), plain numeric,
+  boolean and date criteria match numeric/TRUE/date
+  cells instead of silently returning zero; criteria
+  comparison ignores trailing spaces like Excel.
+- WORKDAY/NETWORKDAYS holidays may reference ordinary
+  (CSV date/number) cells and ranges, not only DATE()
+  formulas.
+- Chinese cash-flow closing (`期末現金`) composes opening
+  cash plus the activity bottom lines; activity detail
+  rows are no longer counted twice.
+- Common-size (all-percent) income statements subtract
+  percent rows additively instead of treating operating
+  expenses as a rate on gross profit.
+- `Total shareholders'/stockholders' equity`,
+  `Total liabilities and shareholders' equity`,
+  `股東權益總計` and `負債及股東權益總計` are recognised
+  balance-sheet totals.
+
 - SUMIF/SUMIFS/COUNTIFS group index now keys on the
   equality/operator pattern per criteria pair, so switching
   a pair between equality and operator criteria on the same
@@ -26,7 +45,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-447 tests.
+453 tests.
 
 ## v0.1.0 — 2026-12-26
 

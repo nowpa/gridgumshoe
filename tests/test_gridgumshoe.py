@@ -11167,3 +11167,82 @@ class ProbeRound20261226EveningA(unittest.TestCase):
         self.assert_no_mismatch(
             "label,value\nx,=COUNT(B5:B5)\nTotal,1\n"
             "data,\nd0,2024-02-29\nd1,2024-03-01\n")
+
+
+class ProbeRound20261226Night(unittest.TestCase):
+    """A/B-line P1s: *IF criteria typing in CSV, WORKDAY
+    holidays references, trailing-space criteria, zh
+    cash-flow closing, common-size percents, shareholders'
+    equity labels."""
+
+    run_csv = CsvChecks.run_csv
+
+    def assert_clean(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertNotIn("total-mismatch", got, text)
+        self.assertNotIn("formula-error", got, text)
+
+    def assert_flags(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertIn("total-mismatch", got, text)
+
+    def test_criteria_numeric_operator_csv(self):
+        base = ('item,amount\na,10\nb,20\nc,30\n'
+                'count_over,"=COUNTIF(B2:B4,"">15"")"\n')
+        self.assert_clean(base + "Total,62\n")
+        self.assert_flags(base + "Total,60\n")
+        self.assert_clean(
+            'l,v\nx,"=COUNTIF(B5:B6,TRUE)"\nTotal,2\n'
+            "data,\nd0,TRUE\nd1,TRUE\n")
+        self.assert_clean(
+            'l,v\nx,"=COUNTIF(B5:B6,"">2024-01-15"")"\n'
+            "Total,1\ndata,\nd0,2024-01-01\nd1,2024-02-01\n")
+
+    def test_criteria_trailing_space(self):
+        self.assert_clean(
+            'item,amount\n"a ",10\na,20\nb,30\n'
+            'sub_a,"=SUMIF(A2:A4,""a"",B2:B4)"\nTotal,90\n')
+
+    def test_workday_holidays_reference(self):
+        self.assert_clean(
+            "label,result,,holiday\n"
+            ',"=WORKDAY(DATE(2024,1,5),1,D2)",,2024-01-08\n')
+        self.assert_clean(
+            "label,result,,holiday\n"
+            ',"=WORKDAY(DATE(2024,1,5),1,D2:D3)",,'
+            "2024-01-08\n,,,,2024-01-09\n")
+
+    def test_zh_cashflow_closing(self):
+        base = ("項目,金額\n本期淨利,200\n折舊,50\n"
+                "營業活動現金流量,250\n資本支出,-100\n"
+                "投資活動現金流量,-100\n期初現金,80\n")
+        self.assert_clean(base + "期末現金,230\n")
+        self.assert_flags(base + "期末現金,999\n")
+
+    def test_common_size_percent(self):
+        self.assert_clean(
+            "Item,Percent\nGross profit,40%\n"
+            "Operating expenses,15%\nOperating income,25%\n")
+        self.assert_flags(
+            "Item,Percent\nGross profit,40%\n"
+            "Operating expenses,15%\nOperating income,99%\n")
+        # Amount total with a tax rate stays multiplicative.
+        self.assert_clean(
+            "Item,Amount\nSubtotal,100\nTax,5%\nTotal,105\n")
+
+    def test_shareholders_equity_labels(self):
+        self.assert_flags(
+            "Item,Amount\nCommon stock,60\n"
+            "Retained earnings,40\n"
+            "Total shareholders' equity,999\n")
+        self.assert_clean(
+            "Item,Amount\nCommon stock,60\n"
+            "Retained earnings,40\n"
+            "Total shareholders' equity,100\n")
+        self.assert_flags(
+            "項目,金額\n股本,60\n保留盈餘,40\n"
+            "股東權益總計,999\n")
+        self.assert_flags(
+            "Item,Amount\nTotal liabilities,60\n"
+            "Total shareholders' equity,40\n"
+            "Total liabilities and shareholders' equity,999\n")

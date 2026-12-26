@@ -262,13 +262,13 @@ TOTAL_LABEL = re.compile(
     # opening anchor in the same segment, otherwise it is a
     # disclosed non-label. Every branch is anchored:
     # 應付金額說明 is prose, not a total row.
-    r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
+    r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|股東權益總計|股東權益合計|股東權益總額|負債及股東權益總計|負債及股東權益合計|負債及股東權益總額|負債和股東權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
     r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總束數|束數總計|總售出件數|總報廢件數|總烘焙件數|總麵包數|總杯數|杯數合計|杯數總計|总杯数|總冊數|冊數合計|冊數總計|总册数|册数合计|總印量|总印量|售出件數總計|報廢件數總計|全店總計|全店合計|全店平均|門市平均|门市平均|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
     r"營業費用總計|營業費用合計|營業費用總額|總營業費用|[一-鿿]{1,10}總額|淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
-    r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
+    r"|^(?:total\s+(?:assets|liabilities|equity|(?:shareholders?'?|stockholders?'?)\s+equity|liabilities\s+and\s+(?:(?:shareholders?'?|stockholders?'?)\s+)?equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
 
     r"net\s+(?:sales|revenue|income|profit|gmv)|淨利|淨收入|"
     r"free\s+cash\s+flow|net\s+new(?:\s+(?:users?|customers?|"
@@ -802,6 +802,8 @@ _BS_SECTIONS = {
     "non-current assets", "noncurrent assets",
     "current liabilities", "non-current liabilities",
     "noncurrent liabilities", "shareholders' equity",
+    "shareholders equity", "stockholders' equity",
+    "stockholders equity",
     "shareholder equity", "資產", "負債", "權益", "流動資產",
     "非流動資產", "流動負債", "非流動負債", "股東權益",
     "revenue", "expenses", "income", "donations",
@@ -10310,7 +10312,8 @@ class _Evaluator:
                     criteria.strip()):
                 return None  # date/time criteria
             classified.append(
-                ("eq", [("t", criteria.lower())]))
+                ("eq", [("t", criteria.lower()
+                         .rstrip(" "))]))
         _eq_count = sum(1 for c in classified if c[0] == "eq")
         if area * (2 ** _eq_count) > 4_000_000:
             return None
@@ -10321,7 +10324,8 @@ class _Evaluator:
         ikey = ("group", tuple(
             (b, id(s)) for b, _c, s in pairs),
             tuple(c[0] for c in classified),
-            _vb, id(_vs), self.sheet.date1904)
+            _vb, id(_vs), self.sheet.date1904,
+            self.sheet.all_text)
         index = cache.get(ikey)
         if index is None:
             seen = cache.setdefault("_group_seen", set())
@@ -10364,7 +10368,8 @@ class _Evaluator:
                                     cell.number is not None \
                                     and not isinstance(
                                         cell.value, bool) \
-                                    and not cell.is_text:
+                                    and (not cell.is_text
+                                         or self.sheet.all_text):
                                 op_values.append(cell.number)
                             else:
                                 # Blank/text/bool: only <>
@@ -10377,7 +10382,8 @@ class _Evaluator:
                         if cell.number is not None and \
                                 not isinstance(
                                     cell.value, bool) and \
-                                not cell.is_text:
+                                (not cell.is_text
+                                 or self.sheet.all_text):
                             key_options.append([(
                                 "n",
                                 float(f"{cell.number:.15g}"))])
@@ -10386,8 +10392,10 @@ class _Evaluator:
                                 skip = True
                                 break
                             key_options.append([
-                                ("t", cell.value.lower()),
-                                ("x", cell.value.casefold())])
+                                ("t", cell.value.lower()
+                                 .rstrip(" ")),
+                                ("x", cell.value.casefold()
+                                 .rstrip(" "))])
                         else:
                             skip = True  # blank/bool: no match
                             break
@@ -10557,7 +10565,8 @@ class _Evaluator:
             for c in range(cols):
                 if all(_criteria_match(
                         grid[r][c], criteria,
-                        self.sheet.date1904)
+                        self.sheet.date1904,
+                        self.sheet.all_text)
                        for grid, (_, criteria, _s) in zip(grids, pairs)):
                     if value_grid is None:
                         out.append(1.0)
@@ -11056,7 +11065,8 @@ class _Evaluator:
                         try:
                             hit = _criteria_match(
                                 dcell, criteria,
-                                self.sheet.date1904)
+                                self.sheet.date1904,
+                                self.sheet.all_text)
                         except _Unknown:
                             # Uncached formula input: resolve.
                             if dcell is not None and \
@@ -11065,7 +11075,8 @@ class _Evaluator:
                                 hit = _criteria_match(
                                     Cell(dcell.row, dcell.col,
                                          _v), criteria,
-                                    self.sheet.date1904)
+                                    self.sheet.date1904,
+                                    self.sheet.all_text)
                             else:
                                 raise
                         if not hit:
@@ -12824,15 +12835,18 @@ class _Evaluator:
                         if c.is_error:
                             raise _KnownError(
                                 "error in holidays")
-                        if c.is_text or isinstance(
-                                c.value, str):
+                        _hv = self.cell_scalar(c)
+                        if isinstance(_hv, bool) or _hv is None:
+                            continue
+                        if isinstance(_hv, str):
                             # A text header/date in the
                             # holiday range is #VALUE! in
                             # Excel, not a skipped holiday.
+                            # CSV cells scalarise to the
+                            # imported number/date serial.
                             raise _KnownError(
                                 "text in holidays")
-                        serials.add(serial_of(
-                            self.cell_scalar(c)))
+                        serials.add(serial_of(_hv))
                     return serials
                 return {serial_of(value)}
 
@@ -13404,7 +13418,8 @@ def _dc_call_excluded(call, fn, sheet, ordered,
             # horizontal ranges)
             cell = _crit_cell(b, row)
             try:
-                if not _criteria_match(cell, c):
+                if not _criteria_match(cell, c, sheet.date1904,
+                                       sheet.all_text):
                     return False
             except _Unknown:
                 return True
@@ -13437,8 +13452,12 @@ def _criteria_match(cell, criteria, date1904=False,
             value = cell.number
         elif isinstance(cell.value, str):
             # "" and " " are text values: COUNTIF "*" counts
-            # them; only a truly blank cell is None.
-            value = cell.value
+            # them; only a truly blank cell is None. CSV
+            # TRUE/FALSE and ISO dates import as logicals /
+            # serials, so criteria see the imported type.
+            _imp = _csv_imported(cell.value) if all_text \
+                else None
+            value = _imp if _imp is not None else cell.value
         elif isinstance(cell.value, bool):
             value = cell.value
     if isinstance(criteria, str):
@@ -13549,11 +13568,14 @@ def _criteria_match(cell, criteria, date1904=False,
         # "5*" counts text "5x" (and CSV cells, which are
         # text) but never the number 55. LibreOffice counts
         # the number too; this checker follows Excel.
-        _text_cell = cell is not None and (
-            cell.is_text or isinstance(cell.value, str))
+        _text_cell = cell is not None and isinstance(value, str)
+        # Excel *IF criteria ignore trailing spaces on both
+        # sides ("a" matches "a " and vice versa).
         matched = _text_cell and not (
             cell.value == "" and cell.formula) and \
-            _wildcard_match(rest, str(cell.value))
+            _wildcard_match(rest.rstrip(" ") or rest,
+                            str(value).rstrip(" ")
+                            or str(value))
         if op == "=":
             return matched
         if op == "<>":
@@ -13563,14 +13585,16 @@ def _criteria_match(cell, criteria, date1904=False,
             # cells only; numbers/booleans are not "<m"
             # by dictionary order of their string form.
             return False
-        return _compare(op, value.casefold(), rest.casefold())
+        return _compare(op, value.rstrip(' ').casefold(),
+                            rest.rstrip(' ').casefold())
     if value is None:
         return False
     if isinstance(criteria, bool) or isinstance(value, bool):
         return value is criteria
     if isinstance(criteria, (int, float)) and isinstance(value, float):
         return float(f"{value:.15g}") == float(f"{float(criteria):.15g}")
-    return str(value).casefold() == str(criteria).casefold()
+    return str(value).rstrip(' ').casefold() == \
+        str(criteria).rstrip(' ').casefold()
 
 
 def _fmt_segments(sec):
@@ -18238,6 +18262,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 _tax_rate_after_ship = 0.0
                 _unknown_pct_delta = 0.0
                 _pending_pct = []
+                _total_is_pct = cell.is_percent_format or (
+                    isinstance(cell.value, str) and bool(
+                        re.search(r"%[)）]?$",
+                                  cell.value.strip())))
+                _pct_component = False
                 _part_scaled = False
                 _base_excluded = False
                 _cap_value = None
@@ -18622,6 +18651,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             and (_RATE_WORDS.search(row_label)
                                  or not row_label) \
                             and signed \
+                            and not (_total_is_pct
+                                     and _pct_component) \
                             and not is_share_col(
                                 col, header_text.get(col, "")):
                         # Tax 5% / Discount 10% row in a summary
@@ -18674,6 +18705,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                 signed = [value]
                             else:
                                 signed.append(value)
+                                if is_pct:
+                                    _pct_component = True
                             _prev_total_value = value
                             _segment_signed = []
                             if _pending_pct:
@@ -18692,6 +18725,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         else:
                             signed.append(value)
                             _segment_signed.append(value)
+                            if is_pct:
+                                _pct_component = True
                             if _pending_pct:
                                 _tb = None
                                 for _pv, _ps, _pt in _pending_pct:
@@ -18710,6 +18745,69 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                     r"手續費", row_label):
                                 _ship_before_tax += value
                             tax_pct_base = None
+                if _is_closing_label(total_label_text):
+                    # Cash-flow closing: opening cash plus the
+                    # activity bottom lines (or the net-change
+                    # line instead). Detail rows above each
+                    # activity line (net income, capex) are
+                    # already inside it and must not compose
+                    # the closing figure a second time.
+                    _act_rows = []
+                    _open_val = None
+                    _net_row = None
+                    for _o in _col_slice(col, segment_start, r):
+                        if _o.number is None:
+                            continue
+                        _lc = label_of(_o.row)
+                        _ll = normalize_label(
+                            _lc.value) if _lc else ""
+                        if _cashflow_activity(_ll) and \
+                                _o.row in total_rows:
+                            _act_rows.append(_o)
+                        elif _is_opening_label(_ll):
+                            _open_val = _o.number
+                        elif re.search(
+                                r"現金.*淨(?:增加|減少)|"
+                                r"net\s+(?:increase|decrease)"
+                                r"\s+in\s+cash",
+                                _ll.casefold()):
+                            _net_row = _o
+                    if _act_rows and _open_val is not None:
+                        if _net_row is not None and \
+                                _net_row.row > _act_rows[-1].row:
+                            _nv = _net_row.number
+                            if _is_decrease_total(
+                                    normalize_label(label_of(
+                                        _net_row.row).value)
+                                    .casefold()) and _nv > 0:
+                                _nv = -_nv
+                            _cf = [_open_val, _nv]
+                            _after = _net_row.row
+                        else:
+                            _cf = [_open_val]
+                            for _o in _act_rows:
+                                _v = _o.number
+                                _ll = normalize_label(
+                                    label_of(_o.row).value
+                                ).casefold()
+                                if _v > 0 and re.search(
+                                        r"流出|used\s+in|outflow",
+                                        _ll):
+                                    _v = -_v
+                                _cf.append(_v)
+                            _after = _act_rows[-1].row
+                        for _o in _col_slice(col, _after, r):
+                            if _o.number is None or \
+                                    _o.row in total_rows or \
+                                    _o.row in header_rows:
+                                continue
+                            _lc = label_of(_o.row)
+                            if _lc and _is_opening_label(
+                                    _lc.value):
+                                continue
+                            _cf.append(_o.number)
+                        signed = _cf
+                        percent_row = False
                 if _is_decrease_total(total_label_text) \
                         and signed and sum(signed) < 0:
                     # 淨減少/Net decrease: positive magnitude,
