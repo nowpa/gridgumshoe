@@ -73,10 +73,10 @@ jobs:
           expected = {
               f"test ({os_name}, {py})"
               for os_name in ("ubuntu-24.04", "windows-latest",
-                              "macos-latest")
+                              "macos-26-intel")
               for py in ("3.9", "3.12", "3.13")} | {
               "action-no-setup (windows-latest)",
-              "action-no-setup (macos-latest)"}
+              "action-no-setup (macos-26-intel)"}
           names = {j["name"] for j in jobs}
           if names != expected or len(ok) != len(expected):
               sys.exit(f"exact CI not 11/11: {len(ok)}/{len(jobs)} "

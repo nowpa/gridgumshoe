@@ -445,8 +445,8 @@ result, zip allowlist and gitleaks version/command here.
       `test (windows-latest, 3.9)`,
       `test (windows-latest, 3.12)`,
       `test (windows-latest, 3.13)`,
-      `test (macos-latest, 3.9)`, `test (macos-latest, 3.12)`,
-      `test (macos-latest, 3.13)` — exactly these 9 required
+      `test (macos-26-intel, 3.9)`, `test (macos-26-intel, 3.12)`,
+      `test (macos-26-intel, 3.13)` — exactly these 9 required
       checks (coordinator spec). `dependency-review` is NOT
       a required check: it only runs on pull requests and
       cannot go green while private, so requiring it would
@@ -656,8 +656,8 @@ gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
  "test (ubuntu-24.04, 3.9)","test (ubuntu-24.04, 3.12)",
  "test (ubuntu-24.04, 3.13)","test (windows-latest, 3.9)",
  "test (windows-latest, 3.12)","test (windows-latest, 3.13)",
- "test (macos-latest, 3.9)","test (macos-latest, 3.12)",
- "test (macos-latest, 3.13)"]},
+ "test (macos-26-intel, 3.9)","test (macos-26-intel, 3.12)",
+ "test (macos-26-intel, 3.13)"]},
  "enforce_admins":false,
  "required_pull_request_reviews":
   {"required_approving_review_count":0},
@@ -668,8 +668,8 @@ gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
 JSON
 gh api repos/$R/branches/main/protection --jq -e '
   (.required_status_checks.contexts | sort) == ([
-    "test (macos-latest, 3.12)","test (macos-latest, 3.13)",
-    "test (macos-latest, 3.9)","test (ubuntu-24.04, 3.12)",
+    "test (macos-26-intel, 3.12)","test (macos-26-intel, 3.13)",
+    "test (macos-26-intel, 3.9)","test (ubuntu-24.04, 3.12)",
     "test (ubuntu-24.04, 3.13)","test (ubuntu-24.04, 3.9)",
     "test (windows-latest, 3.12)",
     "test (windows-latest, 3.13)",
@@ -776,11 +776,11 @@ gh run view --repo $R "$RUN_ID" --json conclusion,jobs \
     ([.jobs[] | select(.conclusion=="success")] | length)
       == 11 and
     ([.jobs[].name] | sort) == ([
-      "action-no-setup (macos-latest)",
+      "action-no-setup (macos-26-intel)",
       "action-no-setup (windows-latest)",
-      "test (macos-latest, 3.12)",
-      "test (macos-latest, 3.13)",
-      "test (macos-latest, 3.9)",
+      "test (macos-26-intel, 3.12)",
+      "test (macos-26-intel, 3.13)",
+      "test (macos-26-intel, 3.9)",
       "test (ubuntu-24.04, 3.12)",
       "test (ubuntu-24.04, 3.13)",
       "test (ubuntu-24.04, 3.9)",
