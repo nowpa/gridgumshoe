@@ -1961,7 +1961,8 @@ def _metric_kind(text):
     if re.search(r"(?<![a-z])return(?![a-z])|報酬|年化", t) \
             and not re.search(
                 r"報酬金額|報酬貢獻|return\s+(?:amount|"
-                r"contribution)|contribution", t):
+                r"contribution)|contribution|return[_\s-]?rate|"
+                r"returning|repeat", t):
         # Period returns compound; a summed total is the
         # cheat. 報酬金額/貢獻 are amounts and sum.
         return "change"
@@ -15866,6 +15867,80 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     and o.row not in total_rows
                     and o.row not in header_rows
                     and o.number is not None]
+                if _kpi == "composition" and len(_parts) >= 2:
+                    _rows_m = [
+                        o for o in _col_slice(cell.col, _seg, r)
+                        if o.row not in total_rows
+                        and o.row not in header_rows
+                        and o.number is not None]
+                    _pct_m = [o for o in _rows_m
+                              if o.is_percent_format or (
+                                  isinstance(o.value, str)
+                                  and o.value.strip()
+                                  .endswith("%"))]
+                    _bare_m = [o for o in _rows_m
+                               if o not in _pct_m
+                               and abs(o.number) > 1]
+                    if _pct_m and _bare_m:
+                        findings.append(Finding(
+                            "error", "total-mismatch",
+                            sheet.name, _bare_m[0].ref,
+                            "share column mixes percent values "
+                            "with bare percent-points; the "
+                            "scale is inconsistent"))
+                    # Share column beside its numerator column:
+                    # each share must be numerator / column sum,
+                    # not merely compose to 100 (70/20/10 fake).
+                    _sh = header_text.get(cell.col, "")
+                    for _nc in (cell.col - 1, cell.col + 1):
+                        _nh = header_text.get(_nc, "")
+                        if not _nh or not (
+                                _nh.casefold() in _sh.casefold()
+                                or re.fullmatch(
+                                    r"占比|佔比|share|%|比例",
+                                    _sh.strip(), re.IGNORECASE)
+                                and re.search(
+                                    r"收入|營收|金额|金額|revenue|"
+                                    r"sales|amount|件數|數量",
+                                    _nh, re.IGNORECASE)):
+                            continue
+                        _rows_s = [
+                            o for o in _col_slice(
+                                cell.col, _seg, r)
+                            if o.row not in total_rows
+                            and o.row not in header_rows
+                            and o.number is not None]
+                        _nums = []
+                        for _o in _rows_s:
+                            _ncell = sheet.get(_o.row, _nc)
+                            if _ncell is None or \
+                                    _ncell.number is None:
+                                _nums = []
+                                break
+                            _nums.append(_ncell.number)
+                        if not _nums or not sum(_nums):
+                            continue
+                        _scale_s = 100.0 if not _pct_m and max(
+                            abs(x) for x in _parts) > 1.5 \
+                            else 1.0
+                        _bad_s = [
+                            (_o, _n / sum(_nums) * _scale_s)
+                            for _o, _n in zip(_rows_s, _nums)
+                            if abs(_o.number
+                                   - _n / sum(_nums)
+                                   * _scale_s)
+                            > (0.6 if _scale_s == 100
+                               else 0.006)]
+                        if _bad_s:
+                            _o, _exp_s = _bad_s[0]
+                            findings.append(Finding(
+                                "error", "total-mismatch",
+                                sheet.name, _o.ref,
+                                f"share is {_fmt(_o.number)} "
+                                f"but its part of the "
+                                f"{_nh} column is "
+                                f"{_fmt(_exp_s)}"))
+                        break
                 if _WEIGHTED_LABEL.search(
                         header_text.get(cell.col, "")):
                     # 加權平均價格 column header, value on the

@@ -9541,8 +9541,9 @@ class FreezeRound20261226Fitness(unittest.TestCase):
                 ("月費收入", 1000, 1500, 2500, 1250),
                 ("每寵物消費", 100, 200, 150, 300)]:
             self.paired(label, a, b, clean, cheat)
-        self.assertEqual([], self.run_csv(
-            "類別,占比\nA,60%\nB,40\n總計,100\n"))
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                "類別,占比\nA,60%\nB,40\n總計,100\n")})
         self.assertIn("total-mismatch", {f.code for f in
             self.run_csv("類別,占比\nA,60%\nB,40\n總計,50\n")})
         self.assertIn("total-mismatch", {f.code for f in
@@ -9576,6 +9577,34 @@ class FreezeRound20261226MathIfs(unittest.TestCase):
             rows, 'COUNTIFS(F1:F3,"*")', 2)))
         self.assertIn("stale-or-wrong-total", self.errors(
             self.formula(rows, 'COUNTIFS(F1:F3,"*")', 3)))
+
+class FreezeRound20261226Laundry(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_return_rate_and_share_cross(self):
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                "store,customers,returning,return_rate\n"
+                "A,200,160,80%\nB,800,400,50%\n"
+                "Total,1000,560,65%\n")})
+        self.assertEqual([], self.run_csv(
+            "store,customers,returning,return_rate\n"
+            "A,200,160,80%\nB,800,400,50%\n"
+            "Total,1000,560,56%\n"))
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                "服務,收入,占比\n水洗,6000,70%\n"
+                "乾洗,3000,20%\n熨燙,1000,10%\n"
+                "總計,10000,100%\n")})
+        self.assertEqual([], self.run_csv(
+            "服務,收入,占比\n水洗,6000,60%\n"
+            "乾洗,3000,30%\n熨燙,1000,10%\n"
+            "總計,10000,100%\n"))
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                "服務,收入,占比\n水洗,6000,60%\n"
+                "乾洗,3000,30\n熨燙,1000,10%\n"
+                "總計,10000,100%\n")})
 
 
 if __name__ == "__main__":
