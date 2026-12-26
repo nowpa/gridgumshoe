@@ -9579,11 +9579,14 @@ class FreezeRound20261226MathIfs(unittest.TestCase):
             self.formula(rows, 'COUNTIFS(F1:F3,">=10")', 1)))
         self.assertEqual(set(), self.errors(self.formula(
             rows, 'SUMIFS(A1:A3,F1:F3,">=10")', 0)))
-        # "*" does not match the empty string.
+        # "*" matches the formula empty string (zero
+        # characters); "?*" needs at least one.
         self.assertEqual(set(), self.errors(self.formula(
-            rows, 'COUNTIFS(F1:F3,"*")', 2)))
+            rows, 'COUNTIFS(F1:F3,"*")', 3)))
         self.assertIn("stale-or-wrong-total", self.errors(
-            self.formula(rows, 'COUNTIFS(F1:F3,"*")', 3)))
+            self.formula(rows, 'COUNTIFS(F1:F3,"*")', 2)))
+        self.assertEqual(set(), self.errors(self.formula(
+            rows, 'COUNTIFS(F1:F3,"?*")', 2)))
 
 class FreezeRound20261226Laundry(unittest.TestCase):
     run_csv = CsvChecks.run_csv
@@ -12951,3 +12954,62 @@ class ProbeRound20261227Night0422C(unittest.TestCase):
             self.assertEqual(
                 sheet.cells[(2000, 2)].merged_bounds,
                 (1, 2000, 2, 2))
+
+
+class ProbeRound20261227Night0452A(unittest.TestCase):
+    """04:22 A: *IF wildcard "*" missed formula "",
+    empty-operand criteria matched every non-blank cell,
+    MOD lacked Excel's #NUM! quotient cap."""
+
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+
+    ROWS = (
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>x</t>'
+        '</is></c><c r="B1"><v>10</v></c></row>'
+        '<row r="2"><c r="A2" t="str"><f>""</f><v></v></c>'
+        '<c r="B2"><v>20</v></c></row>'
+        '<row r="3"><c r="A3"><v>5</v></c>'
+        '<c r="B3"><v>30</v></c></row>'
+        '<row r="4"><c r="A4"><v>0</v></c></row>'
+        '<row r="5"><c r="A5"><v>-3</v></c></row>')
+
+    def test_wildcard_star_counts_formula_empty(self):
+        for formula, good, bad in [
+                ('COUNTIF(A1:A3,"*")', 2, 1),
+                ('COUNTIF(A1:A3,"?*")', 1, 2),
+                ('COUNTIF(A1:A3,"&lt;&gt;*")', 1, 2),
+                ('SUMIF(A1:A3,"*",B1:B3)', 30, 10)]:
+            self.assertEqual(set(), self.errors(
+                self.formula(self.ROWS, formula, good)),
+                formula)
+            self.assertIn("stale-or-wrong-total",
+                          self.errors(self.formula(
+                              self.ROWS, formula, bad)),
+                          formula)
+
+    def test_empty_operand_criteria_text_only(self):
+        # Over x / formula "" / 5 / 0 / -3: ">" counts
+        # only "x", ">=" both text cells, "<=" only "",
+        # "<" nothing. Numbers never match.
+        for formula, good, bad in [
+                ('COUNTIF(A1:A5,"&gt;")', 1, 5),
+                ('COUNTIF(A1:A5,"&gt;=")', 2, 5),
+                ('COUNTIF(A1:A5,"&lt;=")', 1, 5),
+                ('COUNTIF(A1:A5,"&lt;")', 0, 5)]:
+            self.assertEqual(set(), self.errors(
+                self.formula(self.ROWS, formula, good)),
+                formula)
+            self.assertIn("stale-or-wrong-total",
+                          self.errors(self.formula(
+                              self.ROWS, formula, bad)),
+                          formula)
+
+    def test_mod_excel_num_cap(self):
+        rows = '<row r="1"><c r="A1"><v>1</v></c></row>'
+        self.assertEqual(set(), self.errors(self.formula(
+            rows, 'MOD(1125899999999,1)', 0)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, 'MOD(1125900000000,1)', 0)))

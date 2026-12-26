@@ -13602,6 +13602,12 @@ class _Evaluator:
         if fn == "MOD":
             if numbers[1] == 0:
                 raise _KnownError("MOD by zero")
+            if numbers[0] / numbers[1] >= 1125900000000:
+                # Excel MOD #NUM! cap (2010+ threshold):
+                # MOD(1125900000000,1) is #NUM!, not 0.
+                raise _KnownError(
+                    "MOD quotient over Excel limit",
+                    kind="num")
             # Excel: n - d*INT(n/d) with the quotient
             # snapped to 15 significant digits, so
             # MOD(3,0.1) is 0, not 0.1.
@@ -14035,7 +14041,12 @@ def _criteria_match(cell, criteria, date1904=False,
                 return _blank
             if op == "<>":
                 return not _blank
-            return value is not None
+            # Empty operand (">" / "<" / ">=" / "<=", e.g.
+            # ">"&blank-cell): text-only comparison vs "".
+            # Numbers/booleans/blanks never match; "x" is
+            # > "", "" is >= "" and <= "", nothing is < "".
+            return isinstance(value, str) and _compare(
+                op, value.casefold(), "")
         if rest.strip().casefold() in ("true", "false"):
             # String criteria "TRUE" matches the boolean TRUE
             # and the text "TRUE" (LibreOffice/Excel *IF);
@@ -14150,8 +14161,9 @@ def _criteria_match(cell, criteria, date1904=False,
         _text_cell = cell is not None and isinstance(value, str)
         # Excel *IF criteria ignore trailing spaces on both
         # sides ("a" matches "a " and vice versa).
-        matched = _text_cell and not (
-            cell.value == "" and cell.formula) and \
+        # "*" matches a formula "" (zero characters; "?*"
+        # is the at-least-one-character form in Excel).
+        matched = _text_cell and \
             _wildcard_match(rest.rstrip(" ") or rest,
                             str(value).rstrip(" ")
                             or str(value))

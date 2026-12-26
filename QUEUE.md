@@ -135,7 +135,8 @@ the billing-blocked private CI decision (nowpa).
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
 - [ ] Probe 2026-12-27 04:22 found 9 new P1 (freeze
   stays reset; 03:52 C x3 fixed this round, 525 tests,
-  pushed 23a4ffb). A x3: *IF/*IFS wildcard "*" does not
+  pushed 23a4ffb; A x3 fixed 04:52 round, 528 tests).
+  A x3: *IF/*IFS wildcard "*" does not
   count formula "" cells (COUNTIF cache 2 flagged 1,
   wrong cache 1 passes; COUNTIFS/SUMIF/AVERAGEIF/
   SUMIFS/"=*"/"<>*" same branch, MINIFS/MAXIFS and

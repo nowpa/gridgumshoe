@@ -11,6 +11,13 @@
 
 ### Fixed
 
+- `*IF`/`*IFS` criteria and `MOD` (528 tests): wildcard
+  `"*"` counts a formula `""` again (`"?*"` is the
+  at-least-one-character form), empty-operand criteria
+  (`">"`/`"<"`/`">="`/`"<="`, e.g. `">"&blank-cell`) are
+  text-only comparisons against `""` instead of matching
+  every non-blank cell, and `MOD` honours Excel's
+  `#NUM!` cap at quotient >= 1125900000000.
 - Resource guards, round 2 (525 tests): a sparse huge `VLOOKUP`
   range grid is cached per sheet instead of rebuilt per
   formula (100 lookups over `A1:B500000` timed out with
