@@ -8409,6 +8409,57 @@ class FreezeRound20261226LookupBlank(unittest.TestCase):
         self.assertEqual(set(), self.errors(self.formula(
             "", "AVERAGE(A4,10)", 10)))
 
+    def test_transport_fuel_and_weighted_ratio(self):
+        self.assertEqual([], self.run_csv(
+            "Vehicle,Fuel economy\nA,10\nB,15\n"
+            "Total,13.33\n"))
+        self.assertTrue(self.run_csv(
+            "Vehicle,Fuel economy\nA,10\nB,15\nTotal,25\n"))
+        self.assertEqual([], self.run_csv(
+            "車輛,油耗公升\nA,100\nB,200\n總計,300\n"))
+        self.assertTrue(self.run_csv(
+            "車輛,每公升里程\nA,10\nB,15\n總計,25\n"))
+        self.assertEqual([], self.run_csv(
+            "Route,Passengers,Capacity,Load factor\n"
+            "A,90,100,90%\nB,10,100,10%\n"
+            "Total,100,200,50%\n"))
+        self.assertTrue(self.run_csv(
+            "Route,Passengers,Capacity,Load factor\n"
+            "A,90,100,90%\nB,10,100,10%\n"
+            "Total,100,200,30%\n"))
+
+    def test_finance_closed_form(self):
+        for formula, good, bad in (
+                ("PMT(0.01,60,-10000)", 222.4444776, 999),
+                ("NPV(0.1,100,100)", 173.553719, 999),
+                ("FV(0.1,2,-100)", 210, 999),
+                ("IPMT(0.1,1,2,-1000)", 100, 999),
+                ("PPMT(0.1,1,2,-1000)", 476.190476, 999)):
+            self.assertEqual(set(), self.errors(
+                self.formula("", formula, good)), formula)
+            self.assertTrue(self.errors(
+                self.formula("", formula, bad)), formula)
+
+    def test_math_and_medical_ops(self):
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "SIN(PI()/2)", 1)))
+        self.assertTrue(self.errors(self.formula(
+            "", "SIN(90)", 1)))
+        self.assertTrue(self.errors(self.formula(
+            "", "LN(-1)", 0)))
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "FACT(5.9)", 120)))
+        self.assertEqual([], self.run_csv(
+            "Ward,Patients,Bed-days,ALOS\nA,100,500,5\n"
+            "B,200,600,3\nTotal,300,1100,3.6667\n"))
+        self.assertTrue(self.run_csv(
+            "Ward,Patients,Bed-days,ALOS\nA,100,500,5\n"
+            "B,200,600,3\nTotal,300,1100,300\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Qty\nOpening stock,500\nReceived,200\n"
+            "Dispensed,150\nExpired,10\n"
+            "Closing stock,540\n"))
+
     def test_text_value_datedif_holidays(self):
         rows = ('<row r="1"><c r="A1"><v>0.5</v></c></row>')
         self.assertEqual(self.formula(

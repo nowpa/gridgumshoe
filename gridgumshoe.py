@@ -1329,7 +1329,8 @@ def _expense_deducts(total_text, row_text) -> bool:
             # repayments, patient discharges. In a plain
             # expense list these words still add.
             r"leavers?|churn|contraction|converted|conversions?|"
-            r"dropouts?|graduations?|withdrawals?|"
+            r"dropouts?|graduations?|withdrawals?|dispensed|"
+            r"issues?|"
             r"removed|redeem(?:ed|ptions?)?|"
             r"distributions?|graduates?|scrap|loss(?:es)?|attrition|"
             r"departures?|exits?|repayments?|dividends?|"
@@ -1342,7 +1343,7 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"warranty\s+claims?|principal\s+repayments?|"
             r"離職|退會|兌換|核銷|贖回|償還|股利|轉出|出院|"
             r"畢業|損失|退出|註銷|領用|耗用|減少|流失|退訂|"
-            r"降級|縮減|調出|到期|轉付費|損耗|銷售量|銷售|退學|休學|輟學|畢業|減損|沖銷|報廢|取消|完成|"
+            r"降級|縮減|調出|到期|轉付費|損耗|銷售量|銷售|退學|休學|輟學|畢業|發藥|過期|效期屆滿|減損|沖銷|報廢|取消|完成|"
             r"(?<![a-z])(?:left|done|completed|resignations?|"
             r"terminations?|resolved|closed|retirements?|"
             r"retired|shipped|paid\s+out|payouts?|"
@@ -1398,6 +1399,17 @@ def _metric_kind(text):
                  r"^(?:total\s+)?eac$", t.strip()):
         return None  # EAC is a sum: incurred + to-complete
     if re.search(r"class\s+size|班級人數", t):
+        return "bounded"
+    if re.search(r"油耗(?:公升|量|總量)|fuel\s+(?:used|"
+                 r"quantity)", t):
+        return None  # fuel quantity sums
+    if re.search(r"\balos\b|平均住院|每(?!月|年|日|天|週|季)"
+                 r".{0,4}(?:門診量|診次|床|量)|"
+                 r"[a-z]+/[a-z]+", t):
+        return "bounded"
+    if re.search(r"fuel\s+economy|"
+                 r"fuel\s+consumption.*(?:l/100\s*km|km/l)|"
+                 r"每公升里程|每升里程", t):
         return "bounded"
     if re.search(r"生均|每生|師均|班均|校均|每師|每班|"
                  r"per\s+(?:student|pupil)", t):
@@ -3404,6 +3416,8 @@ _EXCEL_FUNCTIONS = {
     "NETWORKDAYS.INTL", "NOT", "NOW", "NPV", "OFFSET", "OR",
     "PERCENTILE", "PERCENTILE.EXC", "PERCENTILE.INC", "PI",
     "PMT", "POWER", "PRODUCT", "PROPER", "QUOTIENT", "RADIANS",
+    "PV", "FV", "NPER", "IPMT", "PPMT", "XNPV", "MIRR",
+    "CUMIPMT", "CUMPRINC", "ISPMT",
     "RAND", "RANDBETWEEN", "RANDARRAY", "RATE", "REPLACE",
     "REPT", "RIGHT", "ROUND", "ROUNDDOWN", "ROUNDUP", "ROW",
     "ROWS", "SEARCH", "SECOND", "SEQUENCE", "SIGN", "SIN",
@@ -6105,8 +6119,11 @@ _STRUCTURAL_ARGS = {
     "PERCENTILE.EXC": {1}, "FIND": {2}, "SEARCH": {2},
     "LEFT": {1}, "RIGHT": {1}, "MID": {1, 2},
     "ROUND": {1}, "ROUNDUP": {1}, "ROUNDDOWN": {1},
-    "PMT": {0, 1, 2, 3, 4}, "NPV": {0},
-    "IRR": {1}, "XIRR": {2},
+    "PMT": {0, 1, 4}, "NPV": {0},
+    "IRR": {1}, "XIRR": {2}, "PV": {0, 1, 4},
+    "FV": {0, 1, 4}, "NPER": {0, 4},
+    "IPMT": {0, 1, 2, 5}, "PPMT": {0, 1, 2, 5},
+    "RATE": {0, 5}, "XNPV": {0},
     # Selector/code arguments are structure, not business
     # numbers: AGGREGATE(9,6,...) function+option codes,
     # CHOOSE(2,...) index, LARGE(...,2) k, WEEKDAY(...,2)
@@ -8289,7 +8306,15 @@ class _Evaluator:
                   "INT", "SQRT", "SIGN", "POWER", "MOD", "LEN",
                   "VALUE", "DATE", "TIME", "YEAR", "MONTH", "DAY",
                   "WEEKDAY", "EDATE", "EOMONTH", "NETWORKDAYS",
-                  "DATEDIF", "WORKDAY", "CHAR", "CODE", "TEXT"):
+                  "DATEDIF", "WORKDAY", "CHAR", "CODE", "TEXT",
+                  "PMT", "PV", "FV", "NPER", "IPMT", "PPMT",
+                  "NPV", "SIN", "COS", "TAN", "ASIN", "ACOS",
+                  "ATAN", "ATAN2", "SINH", "COSH", "TANH",
+                  "ASINH", "ACOSH", "ATANH", "PI", "RADIANS",
+                  "DEGREES", "LOG", "LN", "LOG10", "EXP",
+                  "FACT", "FACTDOUBLE", "COMBIN", "COMBINA",
+                  "PERMUT", "PERMUTATIONA", "GCD", "LCM",
+                  "EVEN", "ODD", "SQRTPI"):
             return self.scalar_function(fn, args)
         if fn == "XLOOKUP":
             if len(args) < 3:
@@ -8414,6 +8439,171 @@ class _Evaluator:
             raise _KnownError("XLOOKUP not found", kind="na")
         raise _Unknown(f"function {fn}")
 
+    def _finance(self, fn, args):
+        """Closed-form finance: PMT/PV/FV/NPER/IPMT/PPMT/NPV.
+        IRR/XNPV/RATE stay disclosed unresolved."""
+        def num(i, default=0.0):
+            if i >= len(args) or args[i][0] == "empty":
+                return default
+            return self.number(self.eval(args[i]))
+        if fn == "NPV":
+            if len(args) < 2:
+                raise _Unknown("NPV arity")
+            rate = num(0)
+            values = self.aggregate_numbers(args[1:])
+            return sum(v / (1 + rate) ** (i + 1)
+                       for i, v in enumerate(values))
+        rate, nper = num(0), num(1)
+        if fn in ("IPMT", "PPMT"):
+            per, pv = num(1), num(3)
+            nper = num(2)
+            fv, typ = num(4), num(5)
+            if not 1 <= per <= nper:
+                raise _KnownError("IPMT period out of range")
+            pmt = self._finance_pmt(rate, nper, pv, fv, typ)
+            if rate == 0:
+                return 0.0 if fn == "IPMT" else pmt
+            # Balance before period per.
+            bal = pv * (1 + rate) ** (per - 1) + pmt * (
+                (1 + rate * typ)
+                * ((1 + rate) ** (per - 1) - 1) / rate)
+            interest = -bal * rate if typ == 0 else \
+                -(bal - pmt) * rate if per > 1 else 0.0
+            return interest if fn == "IPMT" else pmt - interest
+        if fn == "NPER":
+            pmt, pv = num(1), num(2)
+            fv, typ = num(3), num(4)
+            if rate == 0:
+                if pmt == 0:
+                    raise _KnownError("NPER undefined")
+                return -(pv + fv) / pmt
+            arg = (pmt * (1 + rate * typ) / rate - fv) / (
+                pv + pmt * (1 + rate * typ) / rate)
+            if arg <= 0:
+                raise _KnownError("NPER undefined")
+            return math.log(arg) / math.log(1 + rate)
+        pv, fv, typ = num(2), num(3), num(4)
+        if fn == "PMT":
+            return self._finance_pmt(rate, nper, pv, fv, typ)
+        if fn == "PV":
+            pmt = num(2)
+            fv, typ = num(3), num(4)
+            if rate == 0:
+                return -(fv + pmt * nper)
+            return -(fv + pmt * (1 + rate * typ)
+                     * ((1 + rate) ** nper - 1) / rate) \
+                / (1 + rate) ** nper
+        # FV
+        pmt = num(2)
+        pv, typ = num(3), num(4)
+        if rate == 0:
+            return -(pv + pmt * nper)
+        return -(pv * (1 + rate) ** nper + pmt
+                 * (1 + rate * typ)
+                 * ((1 + rate) ** nper - 1) / rate)
+
+    @staticmethod
+    def _finance_pmt(rate, nper, pv, fv, typ):
+        if nper == 0:
+            raise _KnownError("PMT nper is zero")
+        if rate == 0:
+            return -(pv + fv) / nper
+        return -(rate * (fv + pv * (1 + rate) ** nper)) / (
+            (1 + rate * typ) * ((1 + rate) ** nper - 1))
+
+    def _math_fn(self, fn, args):
+        def num(i):
+            return self.number(self.eval(args[i]))
+        def arity(lo, hi=None):
+            if not lo <= len(args) <= (hi or lo):
+                raise _Unknown(f"{fn} arity")
+        try:
+            if fn == "PI":
+                arity(0)
+                return math.pi
+            if fn == "ATAN2":
+                arity(2)
+                x, y = num(0), num(1)
+                if x == 0 and y == 0:
+                    raise _KnownError("ATAN2(0,0)")
+                return math.atan2(y, x)
+            if fn in ("LOG",):
+                arity(1, 2)
+                x = num(0)
+                base = num(1) if len(args) > 1 else 10.0
+                if x <= 0 or base <= 0 or base == 1:
+                    raise _KnownError("LOG domain")
+                return math.log(x, base)
+            if fn in ("COMBIN", "COMBINA", "PERMUT",
+                      "PERMUTATIONA", "GCD", "LCM"):
+                arity(2) if fn != "GCD" and fn != "LCM" \
+                    else arity(1, 255)
+                if fn in ("GCD", "LCM"):
+                    vals = [int(self.number(self.eval(a)))
+                            for a in args]
+                    if any(v < 0 for v in vals):
+                        raise _KnownError(f"{fn} domain")
+                    if fn == "GCD":
+                        return float(math.gcd(*vals))
+                    return float(math.lcm(*vals))
+                n, k = int(num(0)), int(num(1))
+                if n < 0 or k < 0 or (fn != "COMBINA"
+                                      and k > n):
+                    raise _KnownError(f"{fn} domain")
+                if fn == "COMBIN":
+                    return float(math.comb(n, k))
+                if fn == "COMBINA":
+                    return float(math.comb(n + k - 1, k)) \
+                        if n else float(k == 0)
+                if fn == "PERMUT":
+                    return float(math.perm(n, k))
+                return float(n ** k)
+            arity(1)
+            x = num(0)
+            if fn in ("ASIN", "ACOS") and not -1 <= x <= 1:
+                raise _KnownError(f"{fn} domain")
+            if fn == "ACOSH" and x < 1:
+                raise _KnownError("ACOSH domain")
+            if fn == "ATANH" and not -1 < x < 1:
+                raise _KnownError("ATANH domain")
+            if fn in ("LN", "LOG10") and x <= 0:
+                raise _KnownError(f"{fn} domain")
+            if fn == "EXP":
+                if x > 709.782712893384:
+                    raise _KnownError("EXP overflow")
+                return math.exp(x)
+            if fn in ("FACT", "FACTDOUBLE"):
+                n = int(x)
+                if n < 0:
+                    raise _KnownError("FACT domain")
+                if fn == "FACT":
+                    return float(math.factorial(n))
+                result = 1
+                for i in range(n, 0, -2):
+                    result *= i
+                return float(result)
+            if fn == "EVEN":
+                return float(math.ceil(x / 2) * 2) if x >= 0 \
+                    else float(math.floor(x / 2) * 2)
+            if fn == "ODD":
+                v = math.ceil(abs(x))
+                if v % 2 == 0:
+                    v += 1
+                return float(v if x >= 0 else -v)
+            if fn == "SQRTPI":
+                if x < 0:
+                    raise _KnownError("SQRTPI domain")
+                return math.sqrt(x * math.pi)
+            if fn == "RADIANS":
+                return math.radians(x)
+            if fn == "DEGREES":
+                return math.degrees(x)
+            return getattr(math, fn.lower())(x)
+        except OverflowError:
+            raise _KnownError(f"{fn} overflow")
+        except ValueError:
+            raise _KnownError(f"{fn} domain")
+
     def scalar_function(self, fn, args):
         _arity = {"LEN": (1, 1), "VALUE": (1, 1), "DATE": (3, 3),
                   "TIME": (3, 3), "YEAR": (1, 1), "MONTH": (1, 1),
@@ -8430,6 +8620,17 @@ class _Evaluator:
         if fn in _arity and not (
                 _arity[fn][0] <= len(args) <= _arity[fn][1]):
             raise _KnownError(f"{fn} arity")
+        if fn in ("PMT", "PV", "FV", "NPER", "IPMT",
+                  "PPMT", "NPV"):
+            return self._finance(fn, args)
+        if fn in ("SIN", "COS", "TAN", "ASIN", "ACOS",
+                  "ATAN", "ATAN2", "SINH", "COSH", "TANH",
+                  "ASINH", "ACOSH", "ATANH", "PI", "RADIANS",
+                  "DEGREES", "LOG", "LN", "LOG10", "EXP",
+                  "FACT", "FACTDOUBLE", "COMBIN", "COMBINA",
+                  "PERMUT", "PERMUTATIONA", "GCD", "LCM",
+                  "EVEN", "ODD", "SQRTPI"):
+            return self._math_fn(fn, args)
         if fn == "TEXT":
             value = self.scalar(self.eval(args[0]))
             fmt = self.scalar(self.eval(args[1]))
@@ -12857,6 +13058,84 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                 f"credit-weighted average is "
                                 f"{_fmt(_exp_g)}"))
                         continue
+            if _metric_kind(
+                    (label.value if label else "") + " "
+                    + header_text.get(cell.col, "")) \
+                    == "bounded":
+                # Per-row ratio column (載客率 = passengers /
+                # capacity): the Total must be the weighted
+                # Σnumerator/Σdenominator, not the simple
+                # average of the row ratios.
+                _seg_w = _prev_in(
+                    _sorted_header_rows, 0, r) or 0
+                _rows_w = [
+                    _o for _o in _col_slice(
+                        cell.col, _seg_w, r)
+                    if _o.row not in total_rows
+                    and _o.row not in header_rows
+                    and _o.number is not None]
+                _weighted = []
+                if len(_rows_w) >= 2:
+                    _other_cols = [
+                        _c2 for _c2 in header_text
+                        if _c2 != cell.col]
+                    for _nc in _other_cols:
+                        for _dc in _other_cols:
+                            if _nc == _dc:
+                                continue
+                            _pairs_w = []
+                            _ok_w = True
+                            for _o in _rows_w:
+                                _n = sheet.get(_o.row, _nc)
+                                _d = sheet.get(_o.row, _dc)
+                                if _n is None or _d is None \
+                                        or _n.number is None \
+                                        or _d.number in (
+                                            None, 0):
+                                    _ok_w = False
+                                    break
+                                _ratio = _n.number / _d.number
+                                if not (
+                                        abs(_o.number - _ratio)
+                                        <= 0.011
+                                        or abs(_o.number
+                                               - _ratio * 100)
+                                        <= 1.1):
+                                    _ok_w = False
+                                    break
+                                _pairs_w.append(
+                                    (_n.number, _d.number,
+                                     _o.number))
+                            if _ok_w and _pairs_w:
+                                _scale_w = 100.0 if abs(
+                                    _pairs_w[0][2]
+                                    - _pairs_w[0][0]
+                                    / _pairs_w[0][1] * 100) \
+                                    < abs(_pairs_w[0][2]
+                                          - _pairs_w[0][0]
+                                          / _pairs_w[0][1]) \
+                                    else 1.0
+                                _weighted.append(
+                                    sum(_p[0]
+                                        for _p in _pairs_w)
+                                    / sum(_p[1]
+                                          for _p in _pairs_w)
+                                    * _scale_w)
+                if _weighted:
+                    _weighted = min(
+                        _weighted,
+                        key=lambda _w: abs(_w - target))
+                    if not _tol(target, _weighted,
+                                len(_rows_w)):
+                        findings.append(Finding(
+                            "error", "total-mismatch",
+                            sheet.name, cell.ref,
+                            f"labelled total is "
+                            f"{_fmt(cell_value)} but the "
+                            f"weighted ratio "
+                            f"sum(numerator)/sum(denominator) "
+                            f"is {_fmt(_weighted)}"))
+                    continue
             _kpi = _metric_kind(
                 (label.value if label else "") + " "
                 + header_text.get(cell.col, ""))

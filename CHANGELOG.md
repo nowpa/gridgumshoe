@@ -49,7 +49,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   cap, claim matrix), SaaS NRR/GRR, net-new MRR, seats and
   trial rollforwards, and freight COD/weight/minimum-charge
   shapes reconcile in English and Chinese, with paired
-  clean/cheat probes. 354 tests.
+  clean/cheat probes. 357 tests.
 
 - Freeze round 3 (2026-12-26): real Excel files with
   docProps/thumbnail no longer flag as embedded packages;
