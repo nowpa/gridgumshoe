@@ -109,6 +109,23 @@ and does NOT cover any later commit; the freeze commit
 needs its own entry): each pre-tag rehearsal records
 date (Asia/Taipei), commit SHA, CI run URL, fresh-clone
 result, zip allowlist and gitleaks version/command here.
+- 2026-12-26 (Asia/Taipei), commit d71ae21: CI run
+  https://github.com/nowpa/gridgumshoe/actions/runs/51879954263
+  on exact commit d71ae21582d1742d58c4c9b00d78667ed2801779:
+  completed success, 9/9. Fresh clone: 232 tests OK,
+  demo messy exit 1 / clean exit 0, skill-copy cmp
+  identical, release zip exactly the 19-file allowlist,
+  precommit mode 100755, identities noreply-only
+  (Dependabot bot exemption). Gitleaks 8.30.1
+  `gitleaks git --redact --log-opts="--all" .` on
+  2026-12-26 (52 commits): no leaks found. Freeze docs:
+  CHANGELOG v0.1.0 — 2026-12-26, CITATION date-released
+  2026-12-26, staging wording cleared, competitor/name
+  checks refreshed 2026-12-26 (spreadsheet-auditor 15
+  stars, formulint 0 stars; PyPI/npm gridgumshoe and
+  grid-gumshoe 404; GitHub search only nowpa/gridgumshoe).
+  This ledger entry itself is a docs-only commit on top;
+  the tagged commit must have its own exact CI 9/9.
 - 2026-12-26 (Asia/Taipei), commit b9a2f67: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51853066656
   on exact commit b9a2f67af768bedb2f56ff23c4a07ebef6f2bff8:
@@ -214,7 +231,7 @@ result, zip allowlist and gitleaks version/command here.
       before that PR exists, record an explicit first-release
       exemption here with the reason, and record the run URL
       when it exists. Never claim a green that was not run.
-- [ ] Freeze: CHANGELOG `## Unreleased` →
+- [x] Freeze: CHANGELOG `## Unreleased` →
       `## v0.1.0 — <assigned date>`; CITATION.cff version
       0.1.0 and `date-released` set to the same date
       (Asia/Taipei calendar date). Refresh the competitor
@@ -246,16 +263,16 @@ result, zip allowlist and gitleaks version/command here.
       freeze edits → push freeze commit → exact-commit CI
       9/9 while private → fresh-clone + gitleaks + zip
       allowlist on that commit → only then go public.
-- [ ] Push the freeze commit; CI green 9/9 on that exact
+- [x] Push the freeze commit; CI green 9/9 on that exact
       commit while still private (cancelled/queued does not
       count); dependency-review is the only expected
       private-staging failure.
-- [ ] Fresh-clone verification of the exact release commit:
+- [x] Fresh-clone verification of the exact release commit:
       full test suite, demo messy exit 1 (3 errors,
       1 warning) and clean exit 0 verbatim from README,
       skill-copy `cmp`, release-zip listing contains no
       QUEUE.md/tests/.github/docs.
-- [ ] History scan: `gitleaks git --redact --log-opts="--all" .`
+- [x] History scan: `gitleaks git --redact --log-opts="--all" .`
       (the one canonical command; ledger entries record it
       verbatim)
       (record tool version, command, date Asia/Taipei and
@@ -284,7 +301,7 @@ result, zip allowlist and gitleaks version/command here.
 - [x] Discussions decision recorded: leave Discussions,
       Wiki and Projects off (no empty surfaces); revisit
       when users arrive. No FUNDING file.
-- [ ] Exit-code/JSON contract re-checked against README:
+- [x] Exit-code/JSON contract re-checked against README:
       0 clean, 1 findings at/above `--fail-on`, 2 unreadable
       or bad arguments; JSON carries `schema_version: 1`
       with symmetric `error`/`findings`/`summary` keys.
