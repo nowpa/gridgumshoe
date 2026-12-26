@@ -11,7 +11,7 @@
 
 ### Fixed
 
-- Resource guards, round 2: a sparse huge `VLOOKUP`
+- Resource guards, round 2 (525 tests): a sparse huge `VLOOKUP`
   range grid is cached per sheet instead of rebuilt per
   formula (100 lookups over `A1:B500000` timed out with
   no exit 2), merge assignment is a sweep line instead
