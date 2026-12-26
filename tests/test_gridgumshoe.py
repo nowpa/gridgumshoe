@@ -6254,8 +6254,17 @@ class FreezeProbe40_20261226(unittest.TestCase):
         for needle in ("py -3 gridgumshoe.py", "## Install",
                        "--branch v0.1.0", "Get-FileHash",
                        "password-protected",
-                       "no config file and no suppression"):
+                       "no config file and no suppression",
+                       "samples overlap and earlier labels "
+                       "guided improvements",
+                       "found at the faulty cell"):
             self.assertIn(needle, readme)
+        baseline = (ROOT / "docs" / "promotion-baseline.md"
+                    ).read_text(encoding="utf-8")
+        for needle in ("+7, +14, +21 and +30 days",
+                       "requires push access",
+                       "views/clones for\n  GridGumshoe only"):
+            self.assertIn(needle, baseline)
 
 
 class FreezeProbe41_20261226(unittest.TestCase):

@@ -22,8 +22,10 @@ than estimated.
 ## North-star metric
 
 Unique cloners measured at the points below (publish day,
-+7 days, +30 days; GitHub traffic only retains 14 days,
-so weekly snapshots are taken while they exist) who run the checker in CI or as an
++7, +14, +21 and +30 days; GitHub traffic only retains
+14 days, so snapshots are taken weekly while they exist —
+a missed snapshot's clone/view numbers are unrecoverable)
+who run the checker in CI or as an
 agent skill — proxied, until better instrumentation exists
 without telemetry (the tool itself collects none), by
 GitHub traffic (clones/views), stars, and genuine issues
@@ -33,9 +35,15 @@ more than a star: it is the product working as intended.
 
 ## Measurement points
 
-- Publish day: re-record stars/forks/watchers/views/clones
-  for GridGumshoe and both competitors.
-- +7 days, +30 days: same snapshot, plus issue count by
+- Publish day: re-record stars/forks/watchers for
+  GridGumshoe and both competitors, plus views/clones for
+  GridGumshoe only. Competitor views/clones are not
+  measurable: the GitHub traffic API requires push access
+  to the repository and returns 403 for competitors, so no
+  promotion claim may cite competitor traffic.
+- +7, +14, +21 and +30 days: same snapshot (weekly, inside
+  GitHub's 14-day traffic retention, so no clone/view
+  window is lost between +7 and +30), plus issue count by
   label (false-positive vs false-negative).
 - No promotion claim may cite a number that was not
   measured at one of these points.

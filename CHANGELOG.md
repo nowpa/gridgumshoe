@@ -87,6 +87,14 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   At betale, Totalt/Å betale, Delsumma/Summa/Att betala)
   compose, including tax-excluded totals (ilman ALV,
   ekskl. moms/mva, exkl. moms).
+  The promotion baseline no longer asks for competitor
+  traffic (the traffic API needs push access; competitors
+  are stars/forks/watchers only, views/clones are
+  GridGumshoe-only) and snapshots weekly (+7/+14/+21/+30)
+  inside the 14-day retention window; the competitor
+  benchmark summary now matches upstream (samples overlap,
+  earlier labels guided improvements, 77% recall found at
+  the faulty cell).
 - Freeze probe rounds continued (A/B/C, 2026-12-26): rate +
   amount pairs (tax/discount/interest) no longer double-count,
   ID/coordinate columns (統編/緯度) are non-amount, Chinese
