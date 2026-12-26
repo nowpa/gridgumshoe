@@ -21,7 +21,7 @@ Each release also ships `gridgumshoe-v<version>.zip` with a
 Verify a download before running it:
 
 ```bash
-sha256sum -c gridgumshoe-v0.1.0.zip.sha256
+shasum -a 256 -c gridgumshoe-v0.1.0.zip.sha256  # macOS; sha256sum -c on Linux
 gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 ```
 
@@ -32,6 +32,24 @@ read the known limitations first:
 https://github.com/nowpa/gridgumshoe#known-limitations
 
 ### Added
+
+- Freeze rounds 4-5 (2026-12-26): approximate lookups treat
+  a blank lookup/key as 0 and disclose unsorted binary
+  searches; 2-D MATCH/XLOOKUP ranges are errors, not
+  first-column reads. TEXT `#` placeholders, locale VALUE
+  dates, DATEDIF MD/YD, holiday text cells, DATE year
+  overflow, MOD/INT/TRUNC 15-digit snap, ROUND places
+  beyond -60, CHAR/CODE locale charset and CODE(blank)
+  follow Excel or disclose. Payroll subtotals, zero-rate
+  sales, health-insurance premium bases, cumulative
+  category columns, remaining-budget columns, dual contra
+  accounts, credit-card/bank statements, inventory/WIP,
+  engineering billing/retention/EAC, GPA credit weighting,
+  medical claims (patient share, remaining benefit, OOP
+  cap, claim matrix), SaaS NRR/GRR, net-new MRR, seats and
+  trial rollforwards, and freight COD/weight/minimum-charge
+  shapes reconcile in English and Chinese, with paired
+  clean/cheat probes. 349 tests.
 
 - Freeze round 3 (2026-12-26): real Excel files with
   docProps/thumbnail no longer flag as embedded packages;
@@ -45,7 +63,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   dot-decimal CSVs, metadata/comment rows and stacked
   rates pass; M/B, Japanese △/▲ negatives and
   ‰/bps/ppm/pct scales parse; Markdown output escapes
-  backslash and emphasis characters. 331 tests.
+  backslash and emphasis characters.
 
 - Freeze round (A/B/C, 2026-12-26): repeated-subtotal and
   per-formula scans are indexed (24k-row subtotal sheet and

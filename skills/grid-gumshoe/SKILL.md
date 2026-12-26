@@ -12,6 +12,8 @@ zero-dependency Python file, Python 3.9+). Run it from there:
 python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --format json
 ```
 
+On Windows use `py -3` instead of `python3` (the Microsoft Store `python3` stub may not run).
+
 - Exit code `0`: no findings at or above the `--fail-on` severity
   (default: any finding). `1`: findings at or above it. `2`: unreadable
   input, or a file with no cells (nothing was checked — never report

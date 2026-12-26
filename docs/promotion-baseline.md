@@ -57,6 +57,15 @@ more than a star: it is the product working as intended.
 - Weekly unique cloners proxy: the maximum daily
   `uniques` in that week (daily uniques cannot be summed
   into a weekly unique); 5+ means that maximum is 5+.
+  Every snapshot stores the raw per-day traffic rows
+  (UTC date, clones/views `count` and `uniques`) exactly
+  as the API returned them, not just the 14-day rolling
+  totals: daily rows expire and cannot be recovered, and
+  the +90 weekly-unique criterion is auditable only from
+  the raw rows. A measured week is publish day through
+  publish+6 (UTC dates), then +7..+13, +14..+20 and
+  +21..+27; the proxy is the maximum daily clone
+  `uniques` inside that window.
 - Snapshots stop at +30; traffic between +30 and the +90
   decision is not retained and will not be reconstructed.
   The +90 decision uses the first-30-day snapshots plus

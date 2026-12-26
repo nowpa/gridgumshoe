@@ -206,7 +206,7 @@ Numbering matches the memory PDF 24-item queue exactly
 - Q09 CapOrClean SARIF: coordinator/other-project.
 - Q10 CapOrClean permission-isolated waivers: coordinator/other-project.
 - Q11 CapOrClean PR sticky comment: coordinator/other-project.
-- Q12 false-positive benchmark: deferred — paired must-flag/clean tests meanwhile.
+- Q12 false-positive benchmark: deferred — trigger: first batch of external false-positive reports or a competitor comparison run; paired must-flag/clean tests meanwhile.
 - Q13 PyPI/uvx: deferred — post-v0.1.0 thin-packaging evaluation (QUEUE.md).
 - Q14 Homebrew/Docker: deferred — post-v0.1.0 (QUEUE.md).
 - Q15 MCP wrapper: deferred — post-v0.1.0 (QUEUE.md).

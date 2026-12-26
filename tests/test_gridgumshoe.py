@@ -3881,7 +3881,7 @@ class AbcRound5_20261226(unittest.TestCase):
         # LEN/CODE count UTF-16 code units (Excel).
         for formula, good, bad in [
                 ('LEN("😀")', 2, 1), ('LEN("🇹🇼")', 4, 2),
-                ('CODE("😀")', 55357, 128512)]:
+                ]:
             self.assertNotIn("stale-or-wrong-total", {
                 c for c, _ in codes(
                     self.xlsx_formula(formula, good))}, formula)
@@ -7768,3 +7768,581 @@ class FreezeRound20261226A11(unittest.TestCase):
         f = self.book(bad)
         self.assertTrue(any(
             x.code == "stale-or-wrong-total" for x in f))
+
+
+class FreezeRound20261226LookupBlank(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def formula(self, rows, formula, cached, text=False):
+        t = ' t="str"' if text else ""
+        sheet = ('<worksheet><sheetData>' + rows +
+                 f'<row r="9"><c r="Z9"{t}><f>{formula}</f>'
+                 f'<v>{cached}</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet)
+
+    def errors(self, findings):
+        return {f.code for f in findings
+                if f.severity == "error"}
+
+    def test_blank_approx_lookup_is_zero(self):
+        rows = ('<row r="1"><c r="A1"><v>10</v></c>'
+                '<c r="B1"><v>100</v></c></row>'
+                '<row r="2"><c r="A2"><v>20</v></c>'
+                '<c r="B2"><v>200</v></c></row>')
+        # Blank lookup = 0, below the first key: #N/A.
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "VLOOKUP(C1,A1:B2,2,TRUE)", 200)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "MATCH(C1,A1:A2,1)", 2)))
+        # XLOOKUP next-larger from 0 finds the 10 row;
+        # next-smaller finds nothing (if_not_found).
+        self.assertEqual(self.formula(
+            rows, "XLOOKUP(C1,A1:A2,B1:B2,0,1)", 100), [])
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "XLOOKUP(C1,A1:A2,B1:B2,0,1)", 0)))
+        self.assertEqual(self.formula(
+            rows, "XLOOKUP(C1,A1:A2,B1:B2,0,-1)", 0), [])
+        # MATCH type -1 over descending keys: blank = 0,
+        # smallest >= 0 is the second entry.
+        desc = ('<row r="1"><c r="A1"><v>20</v></c></row>'
+                '<row r="2"><c r="A2"><v>10</v></c></row>')
+        self.assertEqual(
+            self.formula(desc, "MATCH(C1,A1:A2,-1)", 2), [])
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(desc, "MATCH(C1,A1:A2,-1)", 1)))
+        # Text first key: blank (0) is below text, #N/A,
+        # and must not crash the whole check.
+        text_rows = (
+            '<row r="1"><c r="A1" t="inlineStr"><is>'
+            '<t>apple</t></is></c><c r="B1"><v>100</v></c>'
+            '</row>')
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                text_rows, "VLOOKUP(C1,A1:B1,2,TRUE)", 100)))
+
+    def test_2d_lookup_and_unsorted_disclose(self):
+        rows = "".join(
+            f'<row r="{i}"><c r="A{i}" t="inlineStr"><is>'
+            f'<t>{a}</t></is></c><c r="B{i}" t="inlineStr">'
+            f'<is><t>{b}</t></is></c>'
+            f'<c r="C{i}"><v>{i * 10}</v></c>'
+            f'<c r="D{i}"><v>{i * 10 + 10}</v></c></row>'
+            for i, (a, b) in enumerate(
+                [("x", "b"), ("y", "z")], 1))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, 'MATCH("b",A1:B2,0)', 2)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, 'XLOOKUP("b",A1:B2,C1:D2)', 20)))
+        unsorted = "".join(
+            f'<row r="{i}"><c r="A{i}"><v>{k}</v></c>'
+            f'<c r="B{i}"><v>{k * 10}</v></c></row>'
+            for i, k in enumerate([30, 10, 20], 1))
+        for formula, cached in [
+                ("MATCH(25,A1:A3,1)", 3),
+                ("VLOOKUP(25,A1:B3,2,TRUE)", 200),
+                ("XLOOKUP(20,A1:A3,B1:B3,0,0,2)", 200),
+                ("XLOOKUP(20,A1:A3,B1:B3,0,0,-2)", 200)]:
+            f = self.formula(unsorted, formula, cached)
+            self.assertIn("unresolved-reference",
+                          {x.code for x in f}, formula)
+            self.assertNotIn("stale-or-wrong-total",
+                             self.errors(f), formula)
+        # Blank key is 0 for XLOOKUP next-smaller.
+        blank_key = ('<row r="1"><c r="B1"><v>111</v></c></row>'
+                     '<row r="2"><c r="A2"><v>10</v></c>'
+                     '<c r="B2"><v>222</v></c></row>')
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                blank_key, "XLOOKUP(5,A1:A2,B1:B2,0,-1)", 111)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                blank_key, "XLOOKUP(5,A1:A2,B1:B2,0,-1)", 0)))
+
+    def test_salary_subtotals_and_zero_rated_sales(self):
+        good = ("項目,金額\n本薪,50000\n應發總額,50000\n"
+                "勞保費,1000\n實領薪資,49000\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("49000", "99999")))
+        ded = ("項目,金額\n本薪,50000\n應發總額,50000\n"
+               "勞保費,1000\n扣款總額,1000\n實領薪資,49000\n")
+        self.assertEqual(self.run_csv(ded), [])
+        self.assertTrue(self.run_csv(
+            ded.replace("扣款總額,1000", "扣款總額,9999")))
+        en = ("item,amount\nBase salary,50000\n"
+              "Gross pay,50000\nInsurance,1000\n"
+              "Total deductions,1000\nNet pay,49000\n")
+        self.assertEqual(self.run_csv(en), [])
+        self.assertTrue(self.run_csv(
+            en.replace("Net pay,49000", "Net pay,99999")))
+        zero = ("項目,金額\n應稅銷售額,100000\n"
+                "零稅率銷售額,50000\n合計,150000\n")
+        self.assertEqual(self.run_csv(zero), [])
+        self.assertTrue(self.run_csv(
+            zero.replace("150000", "999999")))
+        # A real rate row still applies as a rate.
+        rate = "項目,金額\n小計,1000\n稅率,5%\n合計,1050\n"
+        self.assertEqual(self.run_csv(rate), [])
+        self.assertTrue(self.run_csv(
+            rate.replace("1050", "1005")))
+
+    def test_premium_base_and_invoice_top_total(self):
+        row = ("投保金額,被保險人,投保單位,政府,總額\n"
+               "45800,1374,4580,1374,7328\n")
+        self.assertEqual(self.run_csv(row), [])
+        self.assertTrue(self.run_csv(row.replace("7328", "9999")))
+        col = ("項目,金額\n投保金額,45800\n被保險人,1374\n"
+               "投保單位,4580\n政府,1374\n總額,7328\n")
+        self.assertEqual(self.run_csv(col), [])
+        self.assertTrue(self.run_csv(col.replace("7328", "9999")))
+        inv = "項目,金額\n含稅總額,105000\n未稅金額,100000\n稅額,5000\n"
+        self.assertEqual(self.run_csv(inv), [])
+        self.assertTrue(self.run_csv(
+            inv.replace("105000", "999999")))
+        inv2 = inv + "合計,105000\n"
+        self.assertEqual(self.run_csv(inv2), [])
+        normal = ("項目,金額\n未稅金額,100000\n稅額,5000\n"
+                  "含稅總額,105000\n")
+        self.assertEqual(self.run_csv(normal), [])
+        self.assertTrue(self.run_csv(
+            normal.replace("105000", "999999")))
+
+    def test_cumulative_categories_remaining_contra(self):
+        cum = ("項目,累計預算,累計實際\n人事費,600,540\n"
+               "業務費,300,360\n合計,900,900\n")
+        self.assertEqual(self.run_csv(cum), [])
+        self.assertTrue(self.run_csv(cum.replace("900,900",
+                                                 "9999,900")))
+        period = "月份,累計營收\n一月,100\n二月,250\n總計,250\n"
+        self.assertEqual(self.run_csv(period), [])
+        self.assertTrue(self.run_csv(
+            period.replace("總計,250", "總計,350")))
+        remain = ("項目,預算,實際,剩餘預算\n人事,1000,900,100\n"
+                  "業務,500,600,-100\n合計,1500,1500,0\n")
+        self.assertEqual(self.run_csv(remain), [])
+        self.assertTrue(self.run_csv(
+            remain.replace("900,100", "900,999")))
+        contra = ("項目,金額\n應收帳款,200\n備抵呆帳,20\n"
+                  "應收淨額,180\n設備成本,500\n累計折舊,150\n"
+                  "設備淨額,350\n資產總計,530\n")
+        self.assertEqual(self.run_csv(contra), [])
+        self.assertTrue(self.run_csv(
+            contra.replace("設備淨額,350", "設備淨額,999")))
+
+    def test_credit_card_and_inventory(self):
+        card = ("項目,金額\n上期餘額,10000\n本期消費,3000\n"
+                "循環利息,200\n本期繳款,8000\n"
+                "本期應繳總額,5200\n最低應繳金額,520\n")
+        self.assertEqual(self.run_csv(card), [])
+        self.assertTrue(self.run_csv(
+            card.replace("5200", "9999")))
+        en = ("Item,Amount\nPrevious balance,10000\n"
+              "Purchases,3000\nInterest,200\nPayments,8000\n"
+              "New balance,5200\nMinimum payment due,520\n")
+        self.assertEqual(self.run_csv(en), [])
+        self.assertTrue(self.run_csv(en.replace("5200", "9999")))
+        cashback = ("項目,金額\n期初餘額,10000\n消費,3000\n"
+                    "已繳款,8000\n現金回饋,100\n期末餘額,4900\n")
+        self.assertEqual(self.run_csv(cashback), [])
+        self.assertTrue(self.run_csv(
+            cashback.replace("4900", "5100")))
+        wire = ("項目,金額\n期初餘額,10000\n存入,3000\n"
+                "匯出,2000\n期末餘額,11000\n")
+        self.assertEqual(self.run_csv(wire), [])
+        self.assertTrue(self.run_csv(wire.replace("11000",
+                                                  "15000")))
+        wip = ("項目,金額\n期初在製品,100\n直接材料,50\n"
+               "直接人工,30\n製造費用,20\n完工轉出,160\n"
+               "期末在製品,40\n")
+        self.assertEqual(self.run_csv(wip), [])
+        self.assertTrue(self.run_csv(
+            wip.replace("期末在製品,40", "期末在製品,0")))
+        ret = ("項目,金額\n期初庫存,100\n進貨,50\n銷貨,30\n"
+               "客戶退貨,5\n期末庫存,125\n")
+        self.assertEqual(self.run_csv(ret), [])
+        self.assertTrue(self.run_csv(ret.replace("125", "115")))
+        dual = ("品項,期初數量,進貨數量,銷貨數量,期末數量,"
+                "期初金額,進貨金額,銷貨金額,期末金額\n"
+                "A,100,50,30,120,1000,600,320,1280\n")
+        self.assertEqual(self.run_csv(dual), [])
+        self.assertTrue(self.run_csv(
+            dual.replace("120", "180").replace("1280", "1920")))
+
+    def test_engineering_billing(self):
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n本期估驗,1000000\n保留款,50000\n"
+            "預付款扣回,100000\n應付金額,850000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n本期估驗,1000000\n保留款,50000\n"
+            "預付款扣回,100000\n應付金額,1150000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nProgress billing,1000000\n"
+            "Retention,50000\nAdvance recovery,100000\n"
+            "Amount payable,850000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nContract,10300000\n"
+            "Billed to date,6000000\n"
+            "Remaining balance,4300000\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nContract,10300000\n"
+            "Billed to date,6000000\n"
+            "Remaining balance,16300000\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n合約總額,10300000\n"
+            "累計已請款,6000000\n未請款金額,4300000\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n原合約,10000000\n變更追加,500000\n"
+            "變更減帳,200000\n合約總額,10300000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n原合約,10000000\n變更追加,500000\n"
+            "變更減帳,200000\n合約總額,99999999\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n已發生,3000000\n尚需,2500000\n"
+            "完工預估,5500000\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nIncurred,3000000\n"
+            "To complete,2500000\n"
+            "Estimate at completion,9999999\n"))
+        self.assertEqual([], self.run_csv(
+            "Term,Retention rate\nQ1,90%\nQ2,92%\n"
+            "Total,91%\n"))
+
+    def test_grades_weighted(self):
+        self.assertEqual([], self.run_csv(
+            "Course,Credits,Grade point,Class percentile\n"
+            "Math,3,4.0,90\nEnglish,2,3.0,80\n"
+            "Total,5,3.6,86\n"))
+        self.assertTrue(self.run_csv(
+            "Course,Credits,Grade point,Class percentile\n"
+            "Math,3,4.0,90\nEnglish,2,3.0,80\n"
+            "Total,5,3.9,86\n"))
+        self.assertEqual([], self.run_csv(
+            "科目,學分,績點,百分位\n數學,3,4.0,90\n"
+            "英文,2,3.0,80\n總計,5,3.6,86\n"))
+        self.assertEqual([], self.run_csv(
+            "Term,Credits,GPA\nFall,15,3.0\n"
+            "Spring,15,3.6\nCumulative,30,3.3\n"))
+        self.assertTrue(self.run_csv(
+            "Term,Credits,GPA\nFall,15,3.0\n"
+            "Spring,15,3.6\nCumulative,30,3.5\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Credits\nCredits attempted,20\n"
+            "Credits earned,18\nTransfer credits,6\n"
+            "Total toward degree,24\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Credits\nCredits attempted,20\n"
+            "Credits earned,18\nTransfer credits,6\n"
+            "Total toward degree,26\n"))
+
+    def test_medical_claims(self):
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n核定金額,8000\n自負額,500\n"
+            "部分負擔,100\n共付額,1400\n保險給付,6000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n核定金額,8000\n自負額,500\n"
+            "部分負擔,100\n共付額,1400\n保險給付,10000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nAllowed,8000\nDeductible,500\n"
+            "Copay,100\nCoinsurance,1400\n"
+            "Total paid,6000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nDeductible,500\nCopay,100\n"
+            "Coinsurance,1400\nExcluded,300\n"
+            "Total due,2300\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nDeductible,500\nCopay,100\n"
+            "Coinsurance,1400\nExcluded,300\n"
+            "Total due,1300\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nBenefit maximum,50000\n"
+            "Benefits paid,12000\nThis claim,6000\n"
+            "Remaining benefit,32000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n給付上限,50000\n已給付,12000\n"
+            "本次給付,6000\n剩餘額度,99999\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n自負額,500\n部分負擔,100\n"
+            "共付額,1400\n自付上限,1500\n自付總額,1500\n"))
+        self.assertEqual([], self.run_csv(
+            "Claim,Billed,Allowed,Deductible,Copay,"
+            "Coinsurance,Total paid,Total due\n"
+            "C1,10000,8000,500,100,1400,6000,2000\n"
+            "C2,5000,4000,0,50,750,3200,800\n"
+            "Total,15000,12000,500,150,2150,9200,2800\n"))
+        self.assertTrue(self.run_csv(
+            "Claim,Billed,Allowed,Deductible,Copay,"
+            "Coinsurance,Total paid,Total due\n"
+            "C1,10000,8000,500,100,1400,9999,2000\n"
+            "C2,5000,4000,0,50,750,3200,800\n"
+            "Total,15000,12000,500,150,2150,9200,2800\n"))
+
+    def test_logic_guards(self):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1" t="b"><v>1</v></c>'
+                 '<c r="B1" t="b"><f>AND(A1:A2)</f>'
+                 '<v>1</v></c></row>'
+                 '<row r="2"><c r="A2"><f>FALSE()</f>'
+                 '</c></row></sheetData></worksheet>')
+        out = self.book(sheet)
+        self.assertTrue(any(
+            f.code == "unresolved-reference"
+            for f in out), out)
+        for formula, cache in (
+                ("ISNA(#N/A)", "1"),
+                ("ISERROR(#DIV/0!)", "1"),
+                ("ISNUMBER(#N/A)", "0")):
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     f'<c r="B1" t="b"><f>{formula}</f>'
+                     f'<v>{cache}</v></c></row>'
+                     '</sheetData></worksheet>')
+            self.assertEqual([], self.book(sheet), formula)
+        for formula, cache in (
+                ("NOT(TRUE,TRUE)", "0"),
+                ("IFERROR(NA(1),5)", "5")):
+            t = ' t="b"' if cache in "01" else ""
+            sheet = ('<worksheet><sheetData><row r="1">'
+                     f'<c r="B1"{t}><f>{formula}</f>'
+                     f'<v>{cache}</v></c></row>'
+                     '</sheetData></worksheet>')
+            out = self.book(sheet)
+            self.assertTrue(any(
+                f.code == "unresolved-reference"
+                for f in out), (formula, out))
+
+    def test_saas_seats_trials(self):
+        self.assertEqual([], self.run_csv(
+            "Segment,NRR\nSMB,105%\nEnterprise,115%\n"
+            "Total,110%\n"))
+        self.assertTrue(self.run_csv(
+            "Segment,NRR\nSMB,105%\nEnterprise,115%\n"
+            "Total,220%\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nNew,20000\nExpansion,10000\n"
+            "Contraction,5000\nChurned,8000\n"
+            "Net new,17000\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nNew,20000\nExpansion,10000\n"
+            "Contraction,5000\nChurned,8000\n"
+            "Net new,27000\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n新增,20000\n擴張,10000\n縮減,5000\n"
+            "流失,8000\n淨新增MRR,17000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n期初MRR,100000\n新增,20000\n"
+            "擴張,10000\n縮減,5000\n流失,8000\n"
+            "期末MRR,143000\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n期初MRR,100000\n新增,20000\n"
+            "擴張,10000\n縮減,5000\n流失,8000\n"
+            "期末MRR,117000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Seats\nOpening seats,100\nNew,20\n"
+            "Expansion,10\nContraction,5\nChurned,10\n"
+            "Closing seats,115\n"))
+        self.assertTrue(self.run_csv(
+            "項目,席次\n期初席次,100\n新增,20\n擴張,10\n"
+            "縮減,5\n流失,10\n期末席次,999\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Count\nOpening trials,50\nNew,30\n"
+            "Converted,10\nExpired,5\n"
+            "Closing trials,65\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Count\nOpening trials,50\nNew,30\n"
+            "Converted,10\nExpired,5\n"
+            "Closing trials,999\n"))
+        self.assertEqual([], self.run_csv(
+            "Plan,Amount\nStarter,1000\nGrowth,2000\n"
+            "Total MRR,3000\n"))
+        self.assertTrue(self.run_csv(
+            "Month,New,Expansion,Total MRR\n"
+            "Jan,100,50,999\n"))
+
+    def test_math_snap_and_round_places(self):
+        for formula, good, bad in (
+                ("MOD(3,0.1)", 0, 0.1),
+                ("MOD(0.3,0.1)", 0, 0.1),
+                ("INT(4.35/0.05)", 87, 86),
+                ("TRUNC(4.35/0.05)", 87, 86),
+                ("INT(86.9999999999)", 86, 87),
+                ("ROUND(1.23456789E70,-65)",
+                 "1.23457E+70", "1E+65")):
+            self.assertEqual(set(), self.errors(
+                self.formula("", formula, good)), formula)
+            self.assertTrue(self.errors(self.formula(
+                "", formula, bad)), formula)
+
+    def test_logistics_and_char_code(self):
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n代收貨款,5000\n基本運費,200\n"
+            "燃油附加費,24\n總運費,224\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n代收貨款,5000\n基本運費,200\n"
+            "燃油附加費,24\n總運費,5224\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n計費重,12\n每公斤,50\n"
+            "基本運費,600\n燃油附加費,72\n總運費,672\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n基本運費,80\n最低收費,150\n"
+            "總運費,150\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n基本運費,80\n最低收費,150\n"
+            "總運費,230\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n基本運費,200\n最低收費,150\n"
+            "總運費,200\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nChargeable weight,12\n"
+            "Freight,600\nTotal freight,9999\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Weight\nActual weight,12.3\n"
+            "Total Weight,13\n"))
+        # CODE(blank) is #VALUE!; CHAR/CODE beyond ASCII
+        # are locale charset, disclosed not judged.
+        out = self.formula("", "CODE(C1)", 78)
+        self.assertIn("stale-or-wrong-total",
+                      self.errors(out))
+        for formula, cache in (("CHAR(150)", "x"),
+                               ('CODE("€")', 128)):
+            out = self.formula("", formula, cache,
+                               text=isinstance(cache, str))
+            self.assertTrue(any(
+                f.code == "unresolved-reference"
+                for f in out), (formula, out))
+            self.assertEqual(set(), self.errors(out))
+
+    def test_restaurant_gross_coupon_turnover(self):
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nFood sales,100000\n"
+            "Ingredient,30000\nWaste,2000\nGross,68000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n營業額,100000\n食材成本,30000\n"
+            "損耗,2000\n毛利,72000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Qty,Price,Coupon,Due\n"
+            "Set meal,10,300,300,2700\n"
+            "Drink,20,50,0,1000\nTotal,30,,300,3700\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Qty,Price,Discount per unit,Due\n"
+            "Set meal,10,300,30,2700\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Qty,Price,Discount per unit,Due\n"
+            "Set meal,10,300,30,2970\n"))
+        self.assertEqual([], self.run_csv(
+            "Day,Parties,Tables,Turnover\nMon,60,20,3\n"
+            "Tue,80,20,4\nTotal,140,20,3.5\n"))
+        self.assertTrue(self.run_csv(
+            "Day,Parties,Tables,Turnover\nMon,60,20,3\n"
+            "Tue,80,20,4\nTotal,140,40,3.5\n"))
+
+    def test_ecommerce_net_and_conversion(self):
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nGMV,1000000\nRefunds,50000\n"
+            "Cancelled,30000\nPlatform fee,60000\n"
+            "Advertising,80000\nNet,780000\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nGMV,1000000\nRefunds,50000\n"
+            "Cancelled,30000\nPlatform fee,60000\n"
+            "Advertising,80000\nNet,1120000\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\nGMV,1000000\n退款,50000\n"
+            "取消訂單金額,30000\n平台費,60000\n"
+            "廣告費,80000\n淨營收,780000\n"))
+        self.assertEqual([], self.run_csv(
+            "Metric,Jan,Feb,Total\nVisits,10000,5000,15000\n"
+            "Orders,500,500,1000\n"
+            "Conversion rate,5%,10%,6.67%\n"))
+        self.assertTrue(self.run_csv(
+            "Metric,Jan,Feb,Total\nVisits,10000,5000,15000\n"
+            "Orders,500,500,1000\n"
+            "Conversion rate,5%,10%,99%\n"))
+
+    def test_aggregate_empty_and_criteria_errors(self):
+        rows = ('<row r="1"><c r="A1"><v>1</v></c></row>')
+        self.assertEqual(set(), self.errors(self.formula(
+            rows, "MIN(A3:A4,50)", 50)))
+        self.assertTrue(self.errors(self.formula(
+            rows, "MIN(A3:A4,50)", 1)))
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "AVERAGE(10,,20)", 10)))
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "COUNT(10,,20)", 3)))
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "PRODUCT(10,,20)", 0)))
+        rows = ('<row r="1"><c r="A1"><v>0</v></c>'
+                '<c r="B1"><v>40</v></c></row>'
+                '<row r="2"><c r="A2"><v>0</v></c>'
+                '<c r="B2"><v>50</v></c></row>')
+        self.assertEqual(set(), self.errors(self.formula(
+            rows, "SUMIF(A1:A2,C1,B1:B2)", 90)))
+
+    def test_real_estate_shapes(self):
+        self.assertEqual([], self.run_csv(
+            "物件,戶數,已出租,空置,空置率,總價,年租金,投報率\n"
+            "大樓A,100,92,8,8%,10000000,480000,4.8%\n"
+            "大樓B,50,50,0,0%,5000000,240000,4.8%\n"
+            "總計,150,142,8,5.33%,15000000,720000,4.8%\n"))
+        self.assertTrue(self.run_csv(
+            "物件,戶數,總價\n大樓A,100,10000000\n"
+            "大樓B,50,5000000\n總計,150,99999999\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\nA明細1,20000\nA明細2,18000\n"
+            "A小計,38000\nB明細1,43000\nB小計,43000\n"
+            "總計,81000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\nA明細1,20000\nA明細2,18000\n"
+            "A小計,38000\nB明細1,43000\nB小計,43000\n"
+            "總計,82000\n"))
+        self.assertEqual([], self.run_csv(
+            "單位,坪數,月租金,每坪租金,每戶管理費\n"
+            "A1,30,30000,1000,2000\n"
+            "A2,10,12000,1200,1500\n"
+            "總計,40,42000,1050,1750\n"))
+        self.assertTrue(self.run_csv(
+            "單位,坪數,月租金,每坪租金,每戶管理費\n"
+            "A1,30,30000,1000,2000\n"
+            "A2,10,12000,1200,1500\n"
+            "總計,40,42000,2200,1750\n"))
+
+    def test_text_value_datedif_holidays(self):
+        rows = ('<row r="1"><c r="A1"><v>0.5</v></c></row>')
+        self.assertEqual(self.formula(
+            rows, 'TEXT(A1,"#.##")', ".5", text=True), [])
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, 'TEXT(A1,"#.##")', "0.50",
+                         text=True)))
+        self.assertEqual(self.formula(
+            "", 'TEXT(C1,"0.00")', "0.00", text=True), [])
+        neg = ('<row r="1"><c r="A1"><v>-0.5</v></c></row>')
+        self.assertEqual(self.formula(
+            neg, 'TEXT(A1,"h:mm")', "########", text=True), [])
+        for formula in ('VALUE("1/5/2027")',
+                        'VALUE("01-Jan-2024")',
+                        'DATEDIF(DATE(2000,2,29),'
+                        'DATE(2026,2,28),"YD")'):
+            f = self.formula("", formula, 999)
+            self.assertIn("unresolved-reference",
+                          {x.code for x in f}, formula)
+            self.assertNotIn("stale-or-wrong-total",
+                             self.errors(f), formula)
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula("", 'VALUE("garbage")', 0)))
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                "", 'DATEDIF(DATE(2026,1,31),DATE(2026,3,1),'
+                '"MD")', -2)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula("", "DATE(10000,-11,1)", 2958101)))
+        hol = ('<row r="1"><c r="A1" t="inlineStr"><is>'
+               '<t>Date</t></is></c></row>')
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                hol, "NETWORKDAYS(DATE(2026,12,21),"
+                "DATE(2026,12,25),A1:A1)", 5)))
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                "", "NETWORKDAYS(DATE(2026,12,21),"
+                "DATE(2026,12,25),A1:A1)", 5)))

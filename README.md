@@ -80,7 +80,8 @@ of following `main`, in either of two ways:
 2. **Download the release zip**
    (`gridgumshoe-v0.1.0.zip` plus its `.zip.sha256`) from the
    GitHub Release, verify it before running anything —
-   `sha256sum -c gridgumshoe-v0.1.0.zip.sha256` on macOS/Linux,
+   `shasum -a 256 -c gridgumshoe-v0.1.0.zip.sha256` on macOS
+   (`sha256sum -c ...` on Linux),
    or on Windows PowerShell compare
    `(Get-FileHash gridgumshoe-v0.1.0.zip).Hash` with the
    `.zip.sha256` contents — then unzip it anywhere.
@@ -133,7 +134,7 @@ to **stderr**, so parse stdout only — merging the streams
 text (not JSON) and exit `0`, as usual.
 
 JSON contract (schema_version 1): `file` is the input path as
-given, or `null` when no file was supplied (bad arguments);
+given, or `null` on any bad-argument error;
 `error` is `null` on a completed check and a message string on
 exit `2`. Each finding has `severity` (`error` or `warning`),
 `code` (one of the 20 check codes in the table below; note
@@ -518,7 +519,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 331 tests (repo only;
+python3 -m unittest discover -s tests   # 349 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

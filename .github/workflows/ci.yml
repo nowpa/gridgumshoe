@@ -100,6 +100,10 @@ jobs:
           claimed=$(grep -oE '# [0-9]+ tests' README.md | grep -oE '[0-9]+')
           actual=$(grep -c 'def test_' tests/test_gridgumshoe.py)
           test "$claimed" = "$actual"
+          changelog=$(grep -oE '[0-9]+ tests' CHANGELOG.md | head -1 | grep -oE '[0-9]+')
+          test "$changelog" = "$actual"
+          queue=$(grep -oE '\([0-9]+ tests at the current freeze-round' QUEUE.md | grep -oE '[0-9]+')
+          test "$queue" = "$actual"
       - name: Skill copy must match the root checker
         if: runner.os == 'Linux'
         run: cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py

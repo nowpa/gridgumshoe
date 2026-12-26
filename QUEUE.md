@@ -216,7 +216,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (331 tests at the current freeze-round
+  rounds since (349 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
@@ -339,12 +339,35 @@ result, zip allowlist and gitleaks version/command here.
 
 ### Time gates (Asia/Taipei, 2026-12-26)
 
-- 17:00 freeze; if exact CI has not started by then
-  (Billing), warn nowpa and do not public/tag.
-- 18:00 freeze push target.
+- 17:00 content freeze.
+- 18:00 freeze push deadline: the freeze commit must be
+  pushed and exact CI started by then; if not (Billing),
+  warn nowpa and do not public/tag. The CodeQL first-run
+  poll (up to 30 min) is budgeted inside the 20:00 target.
 - 20:00 publication target; thresholds all pass or it
   slips — never force-publish. Exact CI 11/11 is a hard
   gate at every time point.
+
+  Reverse timeline: 17:00 Billing canary (a trivial push
+  proves jobs start; if they do not, warn nowpa at once);
+  18:00 final freeze push; 18:20 exact CI 11/11 plus
+  local evidence complete; 18:45 go public, PVR and
+  settings, start CodeQL; 19:15 CodeQL first run done
+  with no open high/critical (30 min budget); 19:35 tag
+  and Release; 15 min verification; 20:00 done. Going
+  public after 18:45 can only guarantee public, not the
+  Release, by 20:00.
+
+  Freeze evidence is external, never committed into the
+  tagged tree (writing evidence would move the commit):
+  run `../freeze-check.sh <FINAL_SHA>` from outside the
+  repo; it writes manifest/logs/CI JSON/zip SHA256SUMS
+  to `../gridgumshoe-freeze-evidence/<FINAL_SHA>/` and
+  exits nonzero on any FAIL. PASS requires
+  manifest.final = HEAD = origin/main = CI headSha =
+  archive commit = tag commit. QUEUE keeps only a
+  summary; the evidence entry is backfilled into QUEUE
+  by a post-release PR.
 
 ### Go public, then immediately apply settings
 
@@ -410,12 +433,15 @@ result, zip allowlist and gitleaks version/command here.
 - [ ] Actions permissions: default workflow permissions
       read-only and SHA pinning required are already on
       (verified live 2026-12-26) — verify only. Fork PR
-      approval is NOT already on (private
-      require_approval=false); accept the public default
+      approval cannot be verified while private (the
+      endpoint returns 422); accept the public default
       `first_time_contributors` approval policy, matching
-      the sibling projects, and verify it after going
-      public. Stricter `all_external_contributors` would
-      need a post-public PUT and nowpa's decision.
+      the sibling projects, and verify it by reading the
+      setting immediately after going public. Stricter
+      `all_external_contributors` would need a post-public
+      PUT and nowpa's decision. Interaction limits return
+      405 while private and are not preset; enable them
+      only as an abuse response after going public.
 - [ ] Immutable releases: already on (verified live
       2026-12-26) — verify before tagging, so the first
       release is immutable from birth (the workflow is
@@ -449,8 +475,9 @@ result, zip allowlist and gitleaks version/command here.
 - [ ] Pre-tag dry-run: run the release workflow's build
       steps locally on the frozen commit (zip, `.sha256`,
       listing) and record it in the dry-run ledger above;
-      undo path is deleting the draft release before
-      publication; deleting/moving the tag itself requires
+      undo path is fixing the cause and re-running the
+      workflow, never deleting the draft first;
+      deleting/moving the tag itself requires
       an admin to first disable/delete the tag ruleset
       (deletion rule, bypass_actors []) — otherwise cut a
       patch version instead. After publication, immutable releases
@@ -484,10 +511,16 @@ Run in order; verify each with the GET shown. `R=nowpa/gridgumshoe`.
 
 ```bash
 R=nowpa/gridgumshoe
+# FREEZE is the full SHA recorded in the ledger at
+# content freeze, pasted here by hand -- never derived
+# from HEAD, or the tag assertion below is vacuous.
+FREEZE=<paste-full-freeze-sha-from-ledger>
 # 1. Make public, then PVR first
 gh api -X PATCH repos/$R -f visibility=public
 gh api -X PUT repos/$R/private-vulnerability-reporting
 gh api repos/$R/private-vulnerability-reporting
+# Unauthenticated clone + dead-link check right after PVR:
+git clone --depth 1 https://github.com/$R.git /tmp/gg-pub
 # 2. Branch protection (9 required checks, strict)
 gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
 {"required_status_checks":{"strict":true,"contexts":[
@@ -505,7 +538,9 @@ gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
  "allow_force_pushes":false,"allow_deletions":false}
 JSON
 gh api repos/$R/branches/main/protection
-# 3. Tag ruleset (no creation rule)
+# 3. Tag ruleset (no creation rule). POST is not
+#    idempotent: skip it if the ruleset already exists.
+gh api repos/$R/rulesets --jq '.[].name'
 gh api -X POST repos/$R/rulesets --input - <<'JSON'
 {"name":"protect release tags","target":"tag",
  "enforcement":"active","bypass_actors":[],
@@ -528,10 +563,33 @@ gh api -X PATCH repos/$R/code-scanning/default-setup \
   -f state=configured -f query_suite=default \
   -F 'languages[]=python' -F 'languages[]=actions'
 gh api repos/$R/code-scanning/default-setup
+# Poll the first CodeQL run (up to 30 min, budgeted in
+# the 20:00 target); timeout or an open high/critical
+# alert blocks tagging.
+for i in $(seq 1 60); do
+  gh api "repos/$R/code-scanning/analyses?per_page=1" \
+    --jq '.[0].commit_sha' | grep -q "$FREEZE" && break
+  sleep 30
+done
+gh api "repos/$R/code-scanning/alerts?state=open" \
+  --jq '[.[] | select(.rule.severity=="high" or
+        .rule.severity=="critical")] | length' \
+  | grep -qx 0
 # 6. Immutable releases verify
 gh api repos/$R/immutable-releases
 # 7. Tag exactly the freeze commit (assert before push)
-FREEZE=$(git rev-parse HEAD)
+test "$(git rev-parse HEAD)" = "$FREEZE"
+test -z "$(git status --porcelain)"
+git fetch origin main
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+# Exact-commit CI must be 11/11 before tagging:
+gh run list --repo $R --commit "$FREEZE" \
+  --json conclusion --jq '.[0].conclusion' | grep -qx success
+gh run view --repo $R \
+  "$(gh run list --repo $R --commit "$FREEZE" \
+     --json databaseId --jq '.[0].databaseId')" \
+  --json jobs --jq '[.jobs[] |
+    select(.conclusion=="success")] | length' | grep -qx 11
 git tag -a v0.1.0 "$FREEZE" -m "GridGumshoe v0.1.0"
 test "$(git rev-parse v0.1.0^{commit})" = "$FREEZE"
 git push origin v0.1.0
@@ -541,6 +599,12 @@ git push origin v0.1.0
 # 8. Verify the Release
 gh release download v0.1.0 --repo $R \
   --pattern 'gridgumshoe-v0.1.0.zip*'
-sha256sum -c gridgumshoe-v0.1.0.zip.sha256
+shasum -a 256 -c gridgumshoe-v0.1.0.zip.sha256
 gh attestation verify gridgumshoe-v0.1.0.zip --repo $R
+unzip -l gridgumshoe-v0.1.0.zip   # 19-file allowlist only
+# Manual steps not in this script (tick them in the
+# prose checklist above): social preview upload +
+# og:image check, Discussions/Wiki/Projects off,
+# Dependabot/Actions/fork-PR verification, profile pin
+# (ask nowpa first), then send only the repo URL to nowpa.
 ```

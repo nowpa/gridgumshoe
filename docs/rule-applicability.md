@@ -101,8 +101,9 @@ recorded below with reasons, not silently skipped.
   A/B tests, user-research consent, status page: no
   service, no accounts, no users yet; revisit if a hosted
   version ever exists.
-- Translation glossary: trigger is a second locale or an
-  external translator. Governance: trigger is a second
+- Translation glossary: trigger is a full translation
+  beyond the zh-TW summary, or an external translator
+  (the zh-TW summary alone does not trigger it). Governance: trigger is a second
   maintainer. (R090/R091/R139 are recorded in the ledger
   with the same triggers.)
 - Discussions/docs site/Sponsor/FUNDING/web scanner/paid
