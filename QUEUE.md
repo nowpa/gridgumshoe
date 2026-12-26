@@ -156,13 +156,10 @@ the billing-blocked private CI decision (nowpa).
   期末余额； Gross margin/毛利润）; Beginning/Ending
   cash balance not rollforward anchors (Net increase in
   cash misread as a total of the opening row).
-  C x3 (perf/crash): plain numeric cell loop has no
-  deadline check (200k cells 1.5MB timeout 75 no exit 2;
-  check every N rows); sheet rels duplicate table
-  targets re-read/re-parse per rel (160k rels to one
-  table 474KB timeout 75; dedupe targets + deadline);
-  corrupt ZIP_LZMA entry crashes traceback exit 1
-  (LZMAError not caught in load_xlsx/main; must exit 2).
+  C x3 fixed 2026-12-27 03:52 round (numeric row loop
+  deadline every 512 rows + check_sheet index loop;
+  duplicate table rel targets deduped + deadline;
+  corrupt ZIP_LZMA exits 2; 521 tests).
 - [ ] Probe 2026-12-27 02:52 found new P1 (freeze stays
   reset; 02:22 B-line fixed 9c08d9f, 514 tests; CI red
   only on QUEUE test-count claim, fixed with this entry).

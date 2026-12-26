@@ -11,6 +11,13 @@
 
 ### Fixed
 
+- Resource guards: the plain numeric cell loop now
+  checks the 55s budget every 512 rows (a 200k-cell
+  sheet overshot instead of exiting 2), duplicate
+  sheet rels to one table part parse it once instead
+  of per rel (160k rels), and a corrupt LZMA-compressed
+  zip entry exits 2 as unreadable instead of crashing
+  with a traceback and exit 1.
 - Rows squashed to 5pt or less without the hidden flag
   still count in `SUBTOTAL(101-111)`/`AGGREGATE`
   recomputation (only `hidden="1"` rows are excluded;
@@ -254,7 +261,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-518 tests.
+521 tests.
 
 ## v0.1.0 — 2026-12-26
 

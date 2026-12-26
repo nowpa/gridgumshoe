@@ -12759,3 +12759,118 @@ class ProbeRound20261227Night0322A(unittest.TestCase):
                 '<c r="B1"><f>COUNTIF(A1:A1,"apple")</f>'
                 '<v>1</v></c></row>')
         self.assertEqual(self.mismatches(rows), [])
+
+
+class ProbeRound20261227Night0352C(unittest.TestCase):
+    """03:22 C: numeric-loop deadline, duplicate table
+    rels re-parse, corrupt ZIP_LZMA traceback exit 1."""
+
+    def test_corrupt_lzma_entry_exits_2(self):
+        try:
+            import lzma  # noqa: F401
+        except ImportError:
+            self.skipTest("no lzma module")
+        import struct
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><v>' + "1" * 5000 +
+                 '</v></c></row></sheetData></worksheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "lz.xlsx"
+            with zipfile.ZipFile(p, "w",
+                                 zipfile.ZIP_LZMA) as z:
+                write_pkg(z)
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    'relationships"><sheets><sheet '
+                    'name="Data" sheetId="1" r:id="rId1"/>'
+                    '</sheets></workbook>')
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships"><Relationship Id="rId1" '
+                    'Target="worksheets/sheet1.xml"/>'
+                    '</Relationships>')
+                z.writestr("xl/worksheets/sheet1.xml", sheet)
+            data = bytearray(p.read_bytes())
+            i = data.find(b"xl/worksheets/sheet1.xml")
+            hdr = i - 30
+            nlen, elen = struct.unpack(
+                "<HH", data[hdr + 26:hdr + 30])
+            start = hdr + 30 + nlen + elen
+            for k in range(start + 10, start + 40):
+                data[k] ^= 0xFF
+            p.write_bytes(bytes(data))
+            self.assertEqual(cs.main([str(p)]), 2)
+
+    def test_duplicate_table_rels_parse_once(self):
+        rels = "".join(
+            f'<Relationship Id="rId{i}" Type="http://'
+            'schemas.openxmlformats.org/officeDocument/'
+            '2006/relationships/table" '
+            'Target="../tables/table1.xml"/>'
+            for i in range(200))
+        table = ('<table name="T1" displayName="T1" '
+                 'ref="A1:B3"><tableColumns count="2">'
+                 '<tableColumn id="1" name="a"/>'
+                 '<tableColumn id="2" name="b"/>'
+                 '</tableColumns></table>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                write_pkg(z)
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    'relationships"><sheets><sheet '
+                    'name="Data" sheetId="1" r:id="rId1"/>'
+                    '</sheets></workbook>')
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships"><Relationship Id="rId1" '
+                    'Target="worksheets/sheet1.xml"/>'
+                    '</Relationships>')
+                z.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    '<worksheet><sheetData><row r="1">'
+                    '<c r="A1"><v>1</v></c></row>'
+                    '</sheetData></worksheet>')
+                z.writestr(
+                    "xl/worksheets/_rels/sheet1.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships">' + rels +
+                    '</Relationships>')
+                z.writestr("xl/tables/table1.xml", table)
+            sheets = cs.load(p)
+            self.assertEqual(len(sheets[0].table_specs), 1)
+            self.assertEqual(len(sheets[0].tables), 1)
+
+    def test_numeric_row_loop_checks_deadline(self):
+        rows = "".join(
+            f'<row r="{r}"><c r="A{r}"><v>{r}</v></c></row>'
+            for r in range(1, 3001))
+        calls = []
+        orig = cs._check_deadline
+
+        def counting():
+            calls.append(1)
+            return orig()
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "n.xlsx"
+            make_xlsx(p, "<worksheet><sheetData>" + rows +
+                      "</sheetData></worksheet>")
+            cs._check_deadline = counting
+            try:
+                sheets = cs.load(p)
+            finally:
+                cs._check_deadline = orig
+            self.assertEqual(len(sheets[0].cells), 3000)
+            # Row-loop checkpoints alone: rows 0,512,...,2560.
+            self.assertGreaterEqual(len(calls), 6)

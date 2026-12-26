@@ -4632,7 +4632,9 @@ def _sheet_tables(zf, names, sheet_part):
     targets = []
     if rels_part in names:
         rel_root = _xml_fromstring(_zip_read(zf, rels_part))
-        for rel in rel_root:
+        for _ri, rel in enumerate(rel_root):
+            if _ri % 1024 == 0:
+                _check_deadline()
             target = rel.get("Target", "")
             if rel.get("TargetMode") == "External":
                 continue
@@ -4648,7 +4650,12 @@ def _sheet_tables(zf, names, sheet_part):
             if part.startswith("../"):
                 continue
             targets.append(part)
+    # Duplicate rels to one table part (160k rels in a
+    # 474KB file) must not re-read/re-parse it per rel:
+    # one part is one table, however often it is named.
+    targets = list(dict.fromkeys(targets))
     for part in targets:
+        _check_deadline()
         if part not in names:
             raise ValueError(
                 f"table part {part} is referenced but missing "
@@ -6251,8 +6258,16 @@ def load_xlsx(path: Path) -> list[Sheet]:
             RuntimeError, EOFError, OSError) as exc:
         raise ValueError(f"not a valid .xlsx file: {path}") from exc
     except Exception as exc:
-        if exc.__class__.__name__ in ("error",) and \
-                exc.__class__.__module__.startswith("zlib"):
+        # Corrupt deflate raises zlib.error, corrupt LZMA
+        # raises _lzma.LZMAError; neither is an OSError, and
+        # both are unreadable input (exit 2), never a
+        # traceback with exit 1. Matched by name so builds
+        # without the optional _lzma module still import.
+        if (exc.__class__.__name__ in ("error",) and
+                exc.__class__.__module__.startswith("zlib")) or \
+                (exc.__class__.__name__ == "LZMAError" and
+                 exc.__class__.__module__.startswith(
+                     ("lzma", "_lzma"))):
             raise ValueError(
                 f"not a valid .xlsx file: {path}") from exc
         raise
@@ -8198,7 +8213,13 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 "(including empty rows); over the "
                 "resource cap")
         next_row = 1
-        for row_elem in _row_elems:
+        for _row_i, row_elem in enumerate(_row_elems):
+            # Plain numeric sheets are the slow path (200k
+            # cells ~20s): without a checkpoint here the
+            # 55s budget cannot interrupt the cell loop and
+            # the run overshoots instead of exiting 2.
+            if _row_i % 512 == 0:
+                _check_deadline()
             row_no = int(row_elem.get("r", next_row))
             next_row = row_no + 1
             if row_elem.get("hidden") in ("1", "true"):
@@ -15178,7 +15199,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     ordered = sorted(sheet.cells.values(), key=lambda c: (c.row, c.col))
     by_col: dict[int, list[Cell]] = {}
     by_row: dict[int, list[Cell]] = {}
-    for cell in ordered:
+    for _oi, cell in enumerate(ordered):
+        if _oi % 4096 == 0:
+            _check_deadline()
         by_col.setdefault(cell.col, []).append(cell)
         by_row.setdefault(cell.row, []).append(cell)
     if sheet.table_specs:
