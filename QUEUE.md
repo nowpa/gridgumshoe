@@ -133,6 +133,34 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 04:52 found 9 new P1 (freeze
+  stays reset; 04:22 A x3 fixed this round, 528 tests,
+  pushed f435c9c). A x3: DSUM/DCOUNT computed criteria
+  (criteria header not a database field + formula
+  =B2>15, cache 50/2) flagged as error instead of
+  per-record evaluation or unresolved; calcPr
+  fullPrecision=0 (precision as displayed) correct
+  cache 2.5 flagged stale 2.468 despite unread-content
+  warning admitting it is unchecked; FACTDOUBLE(-1)
+  and FACTDOUBLE(-0.5) cache 1 flagged error (truncate
+  first, -1 is the documented exception).
+  B x3 (mainline-verified): zh X淨額 detail rows
+  (應收帳款淨額/存貨淨額/不動產、廠房及設備淨額/
+  应收账款净额) misread as totals, correct balance
+  sheets flag (en ", net" already fixed); simplified
+  所得税收益 deducts instead of adding under 净利润
+  (230+20 cache 250 flags, wrong 210 passes; 所得稅利益/
+  所得税利益 ok); simplified 流动/非流动资产/负债合计
+  subtotals unchecked (流动负债合计 999 passes; TW ok).
+  C x3: mixed-currency loop rescans range per formula
+  with no deadline/bounds cache (8000 SUM over
+  A1:A10000, 131KB, 23.6s; ~40k formulas >70s no
+  exit 2); hyperlink named-location x sheets_meta
+  linear scan (1024 sheets, 240k hyperlinks, 310KB,
+  25.3s; ~700k >70s no exit 2); legacy-encoding CSV
+  decode scoring full-file x15 candidates, no deadline
+  inside score (20MB 20.3s RSS 320MB; 40MB timeout 30
+  RSS 564MB).
 - [ ] Probe 2026-12-27 04:22 found 9 new P1 (freeze
   stays reset; 03:52 C x3 fixed this round, 525 tests,
   pushed 23a4ffb; A x3 fixed 04:52 round, 528 tests).
