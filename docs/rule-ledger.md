@@ -54,7 +54,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R034 promotion baseline: applies — docs/promotion-baseline.md (dated competitor stars, refresh at freeze).
 - R035 competitor check: applies — README How it compares (owner-qualified competitors, dated).
 - R036 social preview: applies — docs/social-preview.png 1280x640 + alt text in docs/social-preview.md.
-- R037 CITATION.cff: applies — CITATION.cff (version 0.1.0; date-released set at freeze).
+- R037 CITATION.cff: applies — CITATION.cff (version 0.1.0; date-released 2026-12-26).
 - R038 security.txt: applies — security.txt at repo root; no /.well-known/ serving without a website, SECURITY.md is the canonical contact.
 - R039 accessibility statement: applies — ACCESSIBILITY.md statement.
 - R040 zh-TW README: applies — README.zh-TW.md linked from README.
@@ -154,7 +154,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R125 package namespace check: applies — README not-on-PyPI warning; PyPI/npm check at freeze (QUEUE.md).
 - R126 name pronounceable/spellable: applies — GridGumshoe name + dash decision in README.
 - R127 screenshot alt text/video captions: applies — social preview alt text in docs/social-preview.md; real screenshot/GIF deferred post-release (QUEUE.md).
-- R128 CITATION.cff detail: applies — CITATION.cff (version 0.1.0; date-released set at freeze, release.yml asserts it matches CHANGELOG).
+- R128 CITATION.cff detail: applies — CITATION.cff (version 0.1.0; date-released 2026-12-26, release.yml asserts it matches CHANGELOG).
 - R129 succession and archive plan: applies — CONTRIBUTING.md succession/archive note.
 
 ## Addition 12 (12)

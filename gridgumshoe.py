@@ -1070,6 +1070,18 @@ def _metric_kind(text):
     if not text:
         return None
     t = text.casefold()
+    if re.search(r"class\s+size|班級人數", t):
+        return "bounded"
+    if re.search(
+            r"人數|人次|客戶數|客户数|時數|时数|金額|金额|總量|总量|"
+            r"總分|总分|\((?:people|customers|count|units|points|"
+            r"kg|sqm|minutes|hours|\$)\)", t) and not re.search(
+            r"%|率|average|avg|平均|rate|response\s+time|"
+            r"bmi|class\s+size|班級", t):
+        return None  # additive count/amount, not a rate
+    if re.search(r"vo2\s*max|peak\s+flow|"
+                 r"cumulative\s+layout\s+shift", t):
+        return "bounded"
     if re.search(r"power\s+factor|功率因數|功率因素", t):
         return "bounded"
     if "功率" in t:
@@ -1089,7 +1101,8 @@ def _metric_kind(text):
             r"std\s*dev|standard\s+deviation|標準差|标准差|"
             r"variance|變異數|变异数", t):
         return "suppress"  # pooled spread can exceed groups
-    if re.match(r"(?:gross\s+margin|毛利)(?:\s|$|%|率)", t):
+    if re.match(r"(?:total\s+)?gross\s+margin(?:\s|$|%)", t) or \
+            re.match(r"毛利率(?:\s|$)", t):
         return "suppress"  # margin amount/percent check owns it
     if re.search(r"unique|distinct|deduplicat|dedup|不重複|不重复|去重", t):
         return "unique"
@@ -1112,7 +1125,7 @@ def _metric_kind(text):
         r"availability)(?![a-z])|"
         r"load[_\s]factor|attendance|aht|days[_\s]of[_\s]supply|"
         r"temp(?:erature)?[_\s]?[cf]\b|defects[_\s]per|"
-        r"per[_\s]|_per[_\s]|per\s+(?:employee|user|customer|"
+        r"(?<![a-z])per[_\s]|_(?<![a-z])per[_\s]|(?<![a-z])per\s+(?:employee|user|customer|"
         r"capita|unit|order|head)|每(?:位|名|人|單位|单)|"
         r"(?<![a-z])(?:conversion|utili[sz]ation|"
         r"yield)(?![a-z])|加權|margin\s*(?:%|rate|pct)|毛利率|"
@@ -1170,7 +1183,41 @@ def _metric_kind(text):
         r"salinity|鹽度|盐度|illuminance|照度|(?<![a-z])pulse(?![a-z])|脈搏|"
         r"class\s+size|班級人數|consumer\s+confidence|消費者信心|"
         r"protein\s+content|蛋白質含量|complexity|複雜度|"
-        r"(?<![a-z])tenure(?![a-z])|年資|年资")
+        r"(?<![a-z])tenure(?![a-z])|年資|年资|"
+        r"(?<![a-z])(?:cpk|cp|dpmo|rty|otp|otif|cop|eer|seer|lcoe|ccc|enps|ces|era|whip|ops|iou|wer|rtt|ttfb|lcp|inp|bod|cod)(?![a-z])|"
+        r"製程能力|sigma\s+level|西格瑪|品質水準|每百萬機會缺陷數|"
+        r"on[- ]time\s+performance|能效比|均化發電成本|"
+        r"cash\s+conversion\s+cycle|現金轉換週期|inventory\s+days|存貨天數|應付帳款天數|"
+        r"(?<![a-z])alpha(?![a-z])|forecast\s+bias|"
+        r"customer\s+(?:effort|health)\s+score|顧客努力分數|客戶健康分數|"
+        r"lead\s+time|前置時間|cycle\s+time|週期時間|takt\s+time|節拍時間|"
+        r"setup\s+time|changeover\s+time|換模時間|dwell\s+time|停站時間|"
+        r"(?<![a-z])headway(?![a-z])|班距|time\s+to\s+hire|招募週期|"
+        r"round\s+trip\s+time|來回時間|time\s+on\s+page|停留時間|"
+        r"(?<![a-z])jitter(?![a-z])|抖動|scroll\s+depth|捲動深度|"
+        r"pain\s+score|疼痛分數|apgar|(?<![a-z])(?:meld|sofa|bleu)(?![a-z])|"
+        r"glasgow|spam|z[- ]score|t[- ]score|standard\s+score|標準分數|"
+        r"信用分數|風險分數|垃圾郵件分數|ejection\s+fraction|視力|眼壓|"
+        r"(?<![a-z])hrv(?![a-z])|體溫|身高|腰圍|臀圍|腰臀比|肺活量|握力|肌力|"
+        r"耐力|柔軟度|平衡感|反應速度|爆發力|彈跳高度|呼吸次數|"
+        r"tensile|compressive\s+strength|抗拉|抗壓|降伏|材料強度|"
+        r"rainfall\s+intensity|降雨強度|signal\s+strength|訊號強度|"
+        r"atmospheric\s+pressure|氣壓|intraocular\s+pressure|水壓|油壓|"
+        r"dew\s+point|露點|melting|boiling|flash\s+point|熔點|沸點|閃點|"
+        r"(?:moisture|fat|sugar|ash|sodium|fiber|water)\s+content|"
+        r"水分含量|脂肪含量|糖含量|灰分|纖維含量|鈉含量|"
+        r"specific\s+heat|比熱|octane|辛烷值|cetane|十六烷值|acid\s+value|酸價|"
+        r"iodine|碘值|saponification|皂化值|water\s+activity|水活性|"
+        r"(?<![a-z])brix(?![a-z])|糖度|dielectric\s+constant|介電常數|"
+        r"thermal\s+conductivity|porosity|孔隙度|roughness|粗糙度|"
+        r"(?<![a-z])gloss(?![a-z])|光澤度|ductility|延展性|dissolved\s+oxygen|溶氧量|"
+        r"生化需氧量|化學需氧量|conductivity|電導度|residual\s+chlorine|餘氯|"
+        r"總溶解固體|luminance|亮度|色溫|focal\s+length|焦距|光圈值|"
+        r"風速|車速|流速|轉速|magnitude|星等|redshift|紅移|"
+        r"(?<![a-z])mach(?![a-z])|馬赫數|reynolds|雷諾數|handicap|差點|最大攝氧量|"
+        r"perplexity|困惑度|交併比|domain\s+authority|網域權重|"
+        r"page\s+authority|ad\s+rank|廣告排名|trust\s+flow|citation\s+flow|"
+        r"扶養比|性別比|存貸比|壓縮比|股價營收比|成本收入比|勝算比|風險比")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
@@ -1178,7 +1225,7 @@ def _metric_kind(text):
             r"change\s*(?:%|pct)|%\s*change|pct\s*change|"
             r"variance\s*%|增減|變化|变化|漲跌|同比|環比|"
             r"(?<![a-z])(?:yoy|mom|delta|growth|irr|xirr|cagr)(?![a-z%])|"
-            r"yoy\s*%|mom\s*%|成長|增長", t):
+            r"yoy\s*%|mom\s*%|growth\s*%|成長|增長", t):
         return "change"
     if re.search(_bounded, t) or _rate:
         return "bounded"
@@ -1255,8 +1302,12 @@ def _metric_verdict(kind, value, parts):
     if kind == "product":
         import math as _math
         expected = _math.prod(parts)
-        return (abs(value - expected) <= 0.0011,
-                f"the product {_fmt(expected)}")
+        if abs(value - expected) <= 0.0011:
+            return (True, f"the product {_fmt(expected)}")
+        # Percent-points scale: 99 x 98 -> 97.02, not 9702.
+        pp = _math.prod([x / 100.0 for x in parts]) * 100.0
+        return (abs(value - pp) <= 0.011,
+                f"the product {_fmt(pp)} (percent points)")
     if kind == "var":
         return (0 <= value <= sum(parts) + 0.11,
                 f"between 0 and the sum {_fmt(sum(parts))} "
@@ -1292,17 +1343,24 @@ def _metric_verdict(kind, value, parts):
     # +10% then +50% is +65%, outside the parts' range but
     # exact. The direct sum (60%) is neither weighted nor
     # compounded and still flags.
-    if kind == "change" and all(
-            -1 < part < 10 for part in parts):
-        compound = 1.0
-        for part in parts:
-            compound *= 1 + part
-        compound -= 1
-        if abs(value - compound) <= 0.0011 + \
-                1e-9 * abs(compound):
-            return (True,
-                    f"the compounded change "
-                    f"{_fmt(compound)}")
+    if kind == "change":
+        for _scale in (1.0, 100.0):
+            if _scale == 100.0 and not (
+                    all(abs(x) > 1 for x in parts)
+                    and abs(value) > 1):
+                continue  # pp scale only for percent points
+            if not all(-_scale < part < 10 * _scale
+                       for part in parts):
+                continue
+            compound = 1.0
+            for part in parts:
+                compound *= 1 + part / _scale
+            compound = (compound - 1) * _scale
+            if abs(value - compound) <= 0.011 + \
+                    1e-9 * abs(compound):
+                return (True,
+                        f"the compounded change "
+                        f"{_fmt(compound)}")
     return (False,
             f"between {_fmt(min(parts))} and "
             f"{_fmt(max(parts))} (an average/ratio of the parts) "
@@ -1710,7 +1768,7 @@ def _parse_number_cached(value, decimal_comma: bool = False) -> float | None:
         return float(korean2.group(1).replace(",", "")) * 10000 \
             + float(korean2.group(2).replace(",", "")) * 1000
     money_suffix = re.fullmatch(
-        r"[$€£¥￥]?\s*([+-]?[\d,]+(?:\.\d+)?)\s*([KMBkmb])", s)
+        r"(?:NT\$|HK\$|US\$|AU\$|CA\$|[$€£¥￥])?\s*([+-]?[\d,]+(?:\.\d+)?)\s*([KMBkmb])", s)
     if money_suffix and any(
             ch in s for ch in "$€£¥"):
         return float(money_suffix.group(1).replace(",", "")) * {
@@ -1877,10 +1935,12 @@ def _parse_number_cached(value, decimal_comma: bool = False) -> float | None:
         elif re.search(r"(?i)(?:bps|ppm|‰)$", s) and any(
                 ch.isdigit() for ch in s):
             s = re.sub(r"(?i)(?:bps|ppm|‰)$", "", s).strip()
-        elif re.search(r"(?i)[\d.]\s*k(?:\s*(?:usd|twd|eur))?$",
+        elif re.search(r"(?i)[\d.]\s*[kmb](?:\s*(?:usd|twd|eur))?$",
                        s):
-            scale *= 1000.0
-            s = re.sub(r"(?i)\s*k(?:\s*(?:usd|twd|eur))?$",
+            _m = re.search(r"(?i)([kmb])(?:\s*(?:usd|twd|eur))?$", s)
+            scale *= {"k": 1000.0, "m": 1000000.0,
+                      "b": 1000000000.0}[_m.group(1).lower()]
+            s = re.sub(r"(?i)\s*[kmb](?:\s*(?:usd|twd|eur))?$",
                        "", s).strip()
         elif _UNIT_SUFFIX.search(s) and any(
                 ch.isdigit() for ch in s):
@@ -3094,6 +3154,18 @@ def _format_is_date(code: str) -> bool:
     return bool(re.search(r"\bh+\s*:\s*m|\bm+\s*:\s*s", cleaned))
 
 
+def _color_key(elem):
+    rgb = (elem.get("rgb") or "").upper()
+    if len(rgb) == 8:
+        return ("rgb", rgb)
+    if elem.get("theme") is not None:
+        return ("theme", elem.get("theme"),
+                elem.get("tint") or "0")
+    if elem.get("indexed") is not None:
+        return ("indexed", elem.get("indexed"))
+    return None
+
+
 def load_xlsx(path: Path) -> list[Sheet]:
     if path.stat().st_size > MAX_INPUT_BYTES:
         raise ValueError(
@@ -3331,8 +3403,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 for color in font.iter():
                     if _local(color.tag) == "color":
                         rgb = (color.get("rgb") or "").upper()
-                        if len(rgb) == 8:
-                            _font_rgb[i] = rgb
+                        _font_rgb[i] = _color_key(color)
                         if rgb.endswith("FFFFFF") and len(rgb) >= 6:
                             white_fonts.add(i)
                         elif len(rgb) == 8:
@@ -3359,9 +3430,8 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 for color in fill.iter():
                     if _local(color.tag) in ("fgColor", "bgColor"):
                         rgb = (color.get("rgb") or "").upper()
-                        if len(rgb) == 8 and _local(
-                                color.tag) == "fgColor":
-                            _fill_rgb[i] = rgb
+                        if _local(color.tag) == "fgColor":
+                            _fill_rgb[i] = _color_key(color)
                         if len(rgb) == 8 and rgb != "FFFFFFFF":
                             try:
                                 r, g, b = (int(rgb[2:4], 16),
@@ -4025,10 +4095,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 if bounds is None or not (
                         1 <= bounds[0] and bounds[1] <= 1048576
                         and 1 <= bounds[2]
-                        and bounds[3] <= 16384) or any(
-                        bounds[0] <= m[1] and m[0] <= bounds[1]
-                        and bounds[2] <= m[3]
-                        and m[2] <= bounds[3] for m in merges):
+                        and bounds[3] <= 16384):
                     if "invalid/overlapping merge" not in \
                             sheet.unread_parts:
                         sheet.unread_parts.append(
@@ -4042,6 +4109,17 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             f"{MAX_CELLS}-cell resource cap; "
                             "refusing a partial reading")
                     merges.append(bounds)
+        _active = []
+        for _b in sorted(merges):
+            _active = [m for m in _active if m[1] >= _b[0]]
+            if any(_b[2] <= m[3] and m[2] <= _b[3]
+                   for m in _active):
+                if "invalid/overlapping merge" not in \
+                        sheet.unread_parts:
+                    sheet.unread_parts.append(
+                        "invalid/overlapping merge")
+                break
+            _active.append(_b)
         _seen_coords = set()
         shared_masters: dict[str, tuple[str, int, int]] = {}
         shared_followers: list[tuple[Cell, str]] = []
@@ -4261,14 +4339,16 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     if _b[2] <= _cell.col <= _b[3]:
                         _cell.merged_bounds = _b
                         break
+        _cells_by_row = {}
+        for _cell in sheet.cells.values():
+            _cells_by_row.setdefault(_cell.row, []).append(_cell)
         for _ab, _ar, _ac in array_ranges:
-            for _cell in sheet.cells.values():
-                if _ab[0] <= _cell.row <= _ab[1] and \
-                        _ab[2] <= _cell.col <= _ab[3] and \
-                        (_cell.row, _cell.col) != (_ar, _ac):
-                    # Non-anchor array/spill cell: its cache was
-                    # never re-evaluated; do not call it clean.
-                    _cell.is_array = True
+            _check_deadline()
+            for _r in range(_ab[0], _ab[1] + 1):
+                for _cell in _cells_by_row.get(_r, ()):
+                    if _ab[2] <= _cell.col <= _ab[3] and \
+                            (_cell.row, _cell.col) != (_ar, _ac):
+                        _cell.is_array = True
         if sheet.has_active_filter:
             # Rows hidden by filter criteria are filtered out;
             # SUBTOTAL excludes them under every code.
@@ -5080,15 +5160,16 @@ class _Evaluator:
                 if r_lo <= c.row <= r_hi and c_lo <= c.col <= c_hi]
 
     def range_numbers(self, bounds, skip_hidden=False,
-                      skip_subtotal=False, ignore_errors=False):
+                      skip_subtotal=False, ignore_errors=False,
+                      filtered_unknown=True):
         numbers = []
         for cell in self.range_cells(bounds):
             # SUBTOTAL(101-111) ignores hidden rows only;
             # hidden columns still count in Excel.
             if skip_hidden and cell.row in self.sheet.hidden_rows:
                 continue
-            if skip_subtotal and cell.row in \
-                    self.sheet.filtered_rows:
+            if filtered_unknown and skip_subtotal and \
+                    cell.row in self.sheet.filtered_rows:
                 # Filtered-out and manually hidden rows carry
                 # the same hidden flag; SUBTOTAL treats them
                 # differently, so do not guess.
@@ -5535,7 +5616,8 @@ class _Evaluator:
     # -- functions -----------------------------------------------------
     def aggregate_numbers(self, args, skip_hidden=False,
                           skip_subtotal=False,
-                          ignore_errors=False, count_mode=False):
+                          ignore_errors=False, count_mode=False,
+                          filtered_unknown=True):
         numbers = []
         for arg in args:
             try:
@@ -5548,7 +5630,8 @@ class _Evaluator:
                 numbers.extend(self.range_numbers(
                     value.bounds, skip_hidden=skip_hidden,
                     skip_subtotal=skip_subtotal,
-                    ignore_errors=ignore_errors))
+                    ignore_errors=ignore_errors,
+                    filtered_unknown=filtered_unknown))
             elif value is not None:
                 if count_mode and isinstance(value, str):
                     # COUNT("a")/COUNT("") ignore direct text;
@@ -6134,7 +6217,8 @@ class _Evaluator:
                 skip_hidden=option in (1, 3, 5, 7),
                 skip_subtotal=option <= 3,
                 ignore_errors=option in (2, 3, 6, 7),
-                count_mode=(names[code] == "COUNT"))
+                count_mode=(names[code] == "COUNT"),
+                filtered_unknown=False)
             if names[code] == "PRODUCT":
                 result = 1.0
                 for n in numbers:
@@ -6163,13 +6247,21 @@ class _Evaluator:
                     value = self.eval(arg)
                     if isinstance(value, _Range):
                         for c in self.range_cells(value.bounds):
+                            if c.row in \
+                                    self.sheet.filtered_rows:
+                                raise _Unknown(
+                                    "filtered/manual hidden rows "
+                                    "indistinguishable")
                             if code > 100 and c.row in \
                                     self.sheet.hidden_rows:
                                 continue
-                            if c.formula and re.match(
-                                    r"\s*\+?\(?\s*"
-                                    r"(?:_xlfn\.)?SUBTOTAL\s*\(",
-                                    c.formula, re.IGNORECASE):
+                            if c.formula and (
+                                    re.match(
+                                        r"\s*\+?\(?\s*"
+                                        r"(?:_xlfn\.)?SUBTOTAL\s*\(",
+                                        c.formula, re.IGNORECASE)
+                                    or _nested_subtotal_name(
+                                        c, self.sheet)):
                                 continue
                             if c.value is not None or c.formula:
                                 count += 1
@@ -7625,6 +7717,20 @@ def _unit_expected(cells, total_cell):
         return sum(v * family[u] for u, v in parts) \
             / family[total_unit]
     return None
+
+
+def _nested_subtotal_name(cell, sheet):
+    if not cell.formula:
+        return False
+    m = re.fullmatch(
+        r"\s*\+?\(?\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)?\s*",
+        cell.formula)
+    if not m:
+        return False
+    target = sheet.defined_names.get(m.group(1).casefold(), "")
+    return bool(re.match(
+        r"\s*\+?\(?\s*(?:_xlfn\.)?(?:SUBTOTAL|AGGREGATE)\s*\(",
+        target, re.IGNORECASE))
 
 
 def _semantic_expected(pairs, total_text):
@@ -9785,6 +9891,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         return False
 
     def is_non_amount(col, text):
+        if re.search(
+                r"growth\s+hormone|yield\s+sign|margin\s+note|"
+                r"conversion\s+van|phone\s+cases|postal\s+stamps|"
+                r"date\s+palm|code\s+books|rate\s+card|"
+                r"marginalia", text):
+            return False  # noun phrase, not a metric header
         if is_share_col(col, text):
             return False
         if re.search(r"amount|revenue|sales|price|qty|quantity|"
@@ -11313,6 +11425,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         cell.formula, sheet, ordered, by_col, by_row)
             if cell_value is None:
                 continue
+            _hdr = header_text.get(c, "")
+            if re.search(r"萬元|万元|\$0000s", _hdr):
+                cell_value *= 10000.0
+            elif re.search(r"000s|\$000\b|千元|仟元", _hdr):
+                cell_value *= 1000.0
             _unit_exp = _unit_expected(
                 [o for o in by_row.get(cell.row, ())
                  if o.col < c], cell)

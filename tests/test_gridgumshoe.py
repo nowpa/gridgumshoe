@@ -5279,3 +5279,63 @@ class FreezeProbe25_20261226(unittest.TestCase):
         self.assertTrue(cs._format_hides_value('[>50]"";0', 100))
         self.assertFalse(cs._format_hides_value('[>50]"";0', 10))
         self.assertTrue(cs._format_hides_value('[>50]" ";0', 100))
+
+
+class FreezeProbe26_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_additive_and_bounded_batch(self):
+        for good, bad in [
+                ("項目,流失人數\nA,40\nB,60\n總計,100\n",
+                 "項目,流失人數\nA,40\nB,60\n總計,999\n"),
+                ("Item,Duration (minutes)\nA,40\nB,60\nTotal,100\n",
+                 "Item,Duration (minutes)\nA,40\nB,60\nTotal,999\n"),
+                ("Item,Cpk\nA,1.2\nB,1.6\nTotal,1.4\n",
+                 "Item,Cpk\nA,1.2\nB,1.6\nTotal,2.8\n"),
+                ("Item,Pain score\nA,4\nB,6\nTotal,5\n",
+                 "Item,Pain score\nA,4\nB,6\nTotal,10\n"),
+                ("Item,VO2 max\nA,40\nB,50\nTotal,45\n",
+                 "Item,VO2 max\nA,40\nB,50\nTotal,90\n"),
+                ("項目,扶養比\nA,10\nB,20\n總計,15\n",
+                 "項目,扶養比\nA,10\nB,20\n總計,30\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe27_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_pp_max_per(self):
+        for good, bad in [
+                ("Item,Growth%\nA,10\nB,50\nTotal,65\n",
+                 "Item,Growth%\nA,10\nB,50\nTotal,60\n"),
+                ("Item,Reliability%\nA,99\nB,98\nTotal,97.02\n",
+                 "Item,Reliability%\nA,99\nB,98\nTotal,197\n"),
+                ("Item,Super users\nA,300\nB,250\nTotal,550\n",
+                 "Item,Super users\nA,300\nB,250\nTotal,999\n"),
+                ("Item,Response time (minutes)\nA,10\nB,20\n"
+                 "Total,15\n",
+                 "Item,Response time (minutes)\nA,10\nB,20\n"
+                 "Total,30\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe28_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_noun_currency_rowscale(self):
+        for good, bad in [
+                ("Amount,Growth hormone,Total\n1000,100,1100\n",
+                 "Amount,Growth hormone,Total\n1000,100,9999\n"),
+                ("Item,Amount\nA,NT$1.5M\nB,NT$500k\n"
+                 "Total,NT$2M\n",
+                 "Item,Amount\nA,NT$1.5M\nB,NT$500k\n"
+                 "Total,NT$9M\n"),
+                ("A,B,Total (000s)\n300000,200000,500\n",
+                 "A,B,Total (000s)\n300000,200000,999\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)

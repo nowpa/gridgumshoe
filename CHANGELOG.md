@@ -53,6 +53,14 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   CPI/SPI, Total defect rate) verify against their parts,
   and COUNTIF over a whole-grid blank range is counted
   arithmetically instead of materialising billions of cells.
+  Further freeze rounds: bounded-KPI vocabulary batches
+  (ratio/per-unit/index/statistics/log/latency/finance/
+  clinical/physical metrics, with additive count/amount
+  exceptions), constant or defined-name totals are checked
+  against the numbers above, conditional blank number
+  formats and near-white fonts count as hidden, large
+  tables check within budget via cached parsing, and
+  Markdown reports escape the cell column.
 
 - Sixth probe round (A/B): 淨流出/淨流入/淨減少 and
   `Net outflow`/`Net decrease in cash` are positive
