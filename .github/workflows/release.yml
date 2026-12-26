@@ -65,42 +65,73 @@ jobs:
           ok = [j for j in jobs
                 if j["status"] == "completed"
                 and j["conclusion"] == "success"]
-          if len(jobs) != 9 or len(ok) != 9:
-              sys.exit(f"exact CI not 9/9: {len(ok)}/{len(jobs)}")
-          print(f"exact CI 9/9 for {sha}: run {runs[0]['id']}")
+          # Identity, not just count: 9 green jobs of the
+          # wrong matrix are not the required 9.
+          expected = {
+              f"test ({os_name}, {py})"
+              for os_name in ("ubuntu-24.04", "windows-latest",
+                              "macos-latest")
+              for py in ("3.9", "3.12", "3.13")} | {
+              "action-no-setup (windows-latest)",
+              "action-no-setup (macos-latest)"}
+          names = {j["name"] for j in jobs}
+          if names != expected or len(ok) != len(expected):
+              sys.exit(f"exact CI not 9/9: {len(ok)}/{len(jobs)} "
+                       f"missing={sorted(expected - names)} "
+                       f"extra={sorted(names - expected)}")
+          print(f"exact CI {len(expected)}/{len(expected)} "
+              f"for {sha}: run {runs[0]['id']}")
           PY
       - name: Check count must agree across docs
         run: |
           python - <<'PY'
-          # Derived guard: count the checks table in README,
-          # verify every code exists in the checker, and require
-          # the claimed number to match in every doc. A stale
-          # "14 checks" string cannot pass by itself.
+          # CHECK_CODES in the checker is the single source:
+          # the README table (unique, exact set), the codes
+          # actually emitted, and every claimed count in the
+          # docs must all equal it. No substring self-proof.
           import pathlib, re, sys
+          sys.path.insert(0, ".")
+          import gridgumshoe
+          want = set(gridgumshoe.CHECK_CODES)
+          if len(want) != len(gridgumshoe.CHECK_CODES):
+              sys.exit("CHECK_CODES has duplicates")
           readme = pathlib.Path("README.md").read_text(encoding="utf-8")
           table = readme.split("## What it checks", 1)[1].split(
               "Real-world files", 1)[0]
           codes = re.findall(r"^\| `([a-z-]+)` \|", table, re.M)
+          if len(codes) != len(set(codes)) or set(codes) != want:
+              sys.exit(f"README table drift: "
+                       f"missing={sorted(want - set(codes))} "
+                       f"extra={sorted(set(codes) - want)} "
+                       f"dupes={len(codes) - len(set(codes))}")
           checker = pathlib.Path("gridgumshoe.py").read_text(
               encoding="utf-8")
-          missing = [c for c in codes if f'"{c}"' not in checker]
+          emitted = set(re.findall(
+              r'(?:add|Finding)\(\s*"(?:error|warning)",\s*"([a-z-]+)"',
+              checker))
+          if emitted != want:
+              sys.exit(f"emitted codes drift: "
+                       f"missing={sorted(want - emitted)} "
+                       f"extra={sorted(emitted - want)}")
           claimed = set()
           for name in ("README.md", "CHANGELOG.md",
                        "skills/grid-gumshoe/SKILL.md",
-                       "README.zh-TW.md"):
+                       "README.zh-TW.md",
+                       "docs/social-preview.md"):
               text = pathlib.Path(name).read_text(encoding="utf-8")
               claimed |= {int(n) for n in
-                          re.findall(r"\b(\d+) checks\b", text)}
+                          re.findall(r"(?<![0-9])(\d+) checks\b", text)}
               claimed |= {int(n) for n in
                           re.findall(r"(\d+) listed above", text)}
               claimed |= {int(n) for n in
                           re.findall(r"共 (\d+) 項檢查", text)}
-          if missing or claimed != {len(codes)}:
-              sys.exit(f"check count drift: table={len(codes)} "
-                       f"claimed={sorted(claimed)} missing={missing}")
-          print(f"check count OK: {len(codes)}")
+              claimed |= {int(n) for n in
+                          re.findall(r"(\d+) 項檢查", text)}
+          if claimed != {len(want)}:
+              sys.exit(f"check count drift: codes={len(want)} "
+                       f"claimed={sorted(claimed)}")
+          print(f"check codes OK: {len(want)}")
           PY
-          test "$(head -n 1 skills/grid-gumshoe/SKILL.md)" = "---"
       - name: README test count must match the suite
         run: |
           claimed=$(grep -oE '# [0-9]+ tests' README.md | grep -oE '[0-9]+')
@@ -111,26 +142,34 @@ jobs:
       - name: Run the test suite
         run: python -m unittest discover -s tests -v
       - name: Demo exact stdout and checks-count guard
+        shell: bash
         run: |
           python - <<'PY'
           import pathlib, re, subprocess, sys
+          sys.path.insert(0, ".")
+          import gridgumshoe
+          n = len(gridgumshoe.CHECK_CODES)
           messy = subprocess.run([sys.executable, 'gridgumshoe.py',
-              'examples/messy.csv'], capture_output=True, text=True)
+              'examples/messy.csv'], capture_output=True, text=True,
+              encoding='utf-8')
           clean = subprocess.run([sys.executable, 'gridgumshoe.py',
-              'examples/clean.csv'], capture_output=True, text=True)
-          readme = pathlib.Path('README.md').read_text()
+              'examples/clean.csv'], capture_output=True, text=True,
+              encoding='utf-8')
+          readme = pathlib.Path('README.md').read_text(encoding='utf-8')
           block = re.search(r'```text\n(# GridGumshoe report — messy\.csv\n.*?)```',
                             readme, re.S).group(1)
           assert messy.returncode == 1, messy.returncode
           assert messy.stdout == block, repr(messy.stdout)
           assert clean.returncode == 0, clean.returncode
           assert clean.stdout == ('# GridGumshoe report — clean.csv\n\n'
-              'No problems found. ✅ (20 checks across 1 sheet(s), '
+              f'No problems found. ✅ ({n} checks across 1 sheet(s), '
               '15 cell(s))\n'), repr(clean.stdout)
-          for path, pat in [('gridgumshoe.py', r'\(20 checks across'),
-                  ('README.md', r'20 checks'), ('README.zh-TW.md', r'20 項檢查'),
-                  ('docs/social-preview.md', r'20 checks')]:
-              assert re.search(pat, pathlib.Path(path).read_text()), path
+          for path, pat in [('gridgumshoe.py', rf'\({n} checks across'),
+                  ('README.md', rf'(?<![0-9]){n} checks'),
+                  ('README.zh-TW.md', rf'{n} 項檢查'),
+                  ('docs/social-preview.md', rf'(?<![0-9]){n} checks')]:
+              assert re.search(pat, pathlib.Path(path).read_text(
+                  encoding='utf-8')), path
           print('demo exact + checks count OK')
           PY
       - name: Verify tag, version, and changelog agree
@@ -195,9 +234,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           VERSION="${TAG#v}" python - <<'PY'
-          import os, sys, zipfile
+          import hashlib, os, subprocess, sys, zipfile
           version = os.environ["VERSION"]
-          expected = {
+          expected = [
               "gridgumshoe.py", "gridgumshoe_precommit.py",
               "action.yml", ".pre-commit-hooks.yaml",
               "README.md", "README.zh-TW.md", "CHANGELOG.md",
@@ -207,29 +246,102 @@ jobs:
               "security.txt", "examples/clean.csv",
               "examples/messy.csv",
               "skills/grid-gumshoe/SKILL.md",
-              "skills/grid-gumshoe/gridgumshoe.py"}
+              "skills/grid-gumshoe/gridgumshoe.py"]
           prefix = f"gridgumshoe-{version}/"
-          with zipfile.ZipFile(
-                  f"dist/gridgumshoe-v{version}.zip") as z:
-              names = {n.removeprefix(prefix)
-                       for n in z.namelist()
-                       if not n.endswith("/")}
-              mode = z.getinfo(
-                  prefix + "gridgumshoe_precommit.py"
-              ).external_attr >> 16
-          if names != expected:
-              sys.exit(f"zip allowlist drift: "
-                       f"extra={sorted(names - expected)} "
-                       f"missing={sorted(expected - names)}")
-          if mode != 0o100755:
-              sys.exit(f"wrapper zip mode {oct(mode)} != 100755")
+          with zipfile.ZipFile(f"dist/gridgumshoe-v{version}.zip") as z:
+              infos = [i for i in z.infolist()
+                       if not i.filename.endswith("/")]
+              names = [i.filename.removeprefix(prefix)
+                       for i in infos]
+              # Exact namelist: duplicates or extras fail,
+              # a set comparison would fold them away.
+              if sorted(names) != sorted(expected) or \
+                      len(names) != len(expected):
+                  sys.exit(f"zip namelist drift: {names}")
+              for info, name in zip(infos, names):
+                  mode = info.external_attr >> 16
+                  # git archive marks only executable files
+                  # with a unix mode; the rest carry 0.
+                  want_mode = 0o100755 if name in (
+                      "gridgumshoe.py",
+                      "gridgumshoe_precommit.py",
+                      "skills/grid-gumshoe/gridgumshoe.py") else 0
+                  if mode != want_mode:
+                      sys.exit(f"zip mode {name} "
+                               f"{oct(mode)} != {oct(want_mode)}")
+                  blob = subprocess.check_output(
+                      ["git", "show", f"HEAD:{name}"])
+                  if hashlib.sha256(z.read(info)).digest() != \
+                          hashlib.sha256(blob).digest():
+                      sys.exit(f"zip content drift: {name}")
           print(f"zip allowlist OK: {len(names)} files")
           PY
+      - name: Check for an existing published release
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Decide before attesting: a re-run over an already
+          # published (immutable) release must verify what is
+          # published, not attest a fresh rebuild and byte-cmp
+          # it (zip bytes are not promised reproducible).
+          if gh release view "${TAG}" >/dev/null 2>&1 && \
+             [ "$(gh release view "${TAG}" --json isDraft \
+                  --jq .isDraft)" = "false" ]; then
+            echo "published=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "published=false" >> "${GITHUB_OUTPUT}"
+          fi
+      - name: Verify already-published release (re-run)
+        if: steps.existing.outputs.published == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          # Exact asset set, title and prerelease flag.
+          gh release view "${TAG}" \
+            --json assets,name,isPrerelease > dist/release.json
+          TAG="${TAG}" VERSION="${version}" python - <<'PY'
+          import json, os, pathlib, sys
+          rel = json.loads(pathlib.Path("dist/release.json").read_text())
+          version = os.environ["VERSION"]
+          want = {f"gridgumshoe-v{version}.zip",
+                  f"gridgumshoe-v{version}.zip.sha256"}
+          got = {a["name"] for a in rel["assets"]}
+          if got != want:
+              sys.exit(f"published asset set drift: {sorted(got)}")
+          if rel["name"] != f"GridGumshoe {os.environ['TAG']}":
+              sys.exit(f"published title drift: {rel['name']!r}")
+          if rel["isPrerelease"]:
+              sys.exit("published release is a prerelease")
+          print("published release metadata OK")
+          PY
+          mkdir -p dist/published
+          gh release download "${TAG}" --dir dist/published --clobber
+          cd dist/published
+          sha256sum -c "gridgumshoe-v${version}.zip.sha256"
+          gh attestation verify "gridgumshoe-v${version}.zip" \
+            --repo "${GITHUB_REPOSITORY}"
+          cd ../..
+          gh release view "${TAG}" --json body \
+            --jq .body > dist/published-notes.md
+          python - <<'PY'
+          import pathlib, sys
+          want = pathlib.Path("release-notes.md").read_text()
+          got = pathlib.Path("dist/published-notes.md").read_text()
+          if want.strip() != got.strip():
+              sys.exit("published release notes differ")
+          print("published release verified; skipping rebuild")
+          PY
       - name: Attest release zip provenance
+        if: steps.existing.outputs.published != 'true'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: "dist/gridgumshoe-v*.zip"
       - name: Publish GitHub release (idempotent, draft-first)
+        if: steps.existing.outputs.published != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -238,46 +350,14 @@ jobs:
           zip="dist/gridgumshoe-v${version}.zip"
           # Draft-first: an interrupted run leaves a draft that a
           # re-run can complete, never a half-published immutable
-          # release that cannot be repaired.
+          # release that cannot be repaired. An already-published
+          # release never reaches this step (verified above).
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            is_draft="$(gh release view "${TAG}" --json isDraft \
-              --jq .isDraft)"
-            if [ "${is_draft}" = "true" ]; then
-              gh release upload "${TAG}" "${zip}" "${zip}.sha256" \
-                --clobber
-              gh release edit "${TAG}" \
-                --title "GridGumshoe ${TAG}" \
-                --notes-file release-notes.md --draft=false
-            else
-              # Already published (immutable): a re-run succeeds
-              # only if both assets are present; never clobber.
-              assets="$(gh release view "${TAG}" --json assets \
-                --jq '.assets[].name')"
-              echo "${assets}" | grep -qx \
-                "gridgumshoe-v${version}.zip"
-              echo "${assets}" | grep -qx \
-                "gridgumshoe-v${version}.zip.sha256"
-              # Verify content, not just names: download and
-              # compare hash and notes with this run's build.
-              mkdir -p dist/published
-              gh release download "${TAG}" \
-                --dir dist/published --clobber
-              cmp "${zip}" \
-                "dist/published/gridgumshoe-v${version}.zip"
-              cmp "${zip}.sha256" \
-                "dist/published/gridgumshoe-v${version}.zip.sha256"
-              gh release view "${TAG}" --json body \
-                --jq .body > dist/published-notes.md
-              python - <<'PY'
-          import pathlib, sys
-          want = pathlib.Path("release-notes.md").read_text()
-          got = pathlib.Path(
-              "dist/published-notes.md").read_text()
-          if want.strip() != got.strip():
-              sys.exit("published release notes differ")
-          PY
-              echo "release ${TAG} already published; verified"
-            fi
+            gh release upload "${TAG}" "${zip}" "${zip}.sha256" \
+              --clobber
+            gh release edit "${TAG}" \
+              --title "GridGumshoe ${TAG}" \
+              --notes-file release-notes.md --draft=false
           else
             gh release create "${TAG}" "${zip}" "${zip}.sha256" \
               --title "GridGumshoe ${TAG}" \

@@ -31,6 +31,20 @@ from xml.etree import ElementTree
 
 __version__ = "0.1.0"
 
+# Single source of truth for the check codes: CI asserts the
+# README table, the codes actually emitted, and every
+# claimed count in the docs all equal this set exactly.
+CHECK_CODES = (
+    "total-mismatch", "stale-or-wrong-total",
+    "double-counted-subtotal", "volatile-function",
+    "unread-content", "missing-value", "ragged-row",
+    "formula-error", "broken-reference",
+    "circular-reference", "division-by-zero",
+    "hardcoded-in-formula", "hidden-in-aggregate",
+    "hidden-sheet", "external-link", "number-as-text",
+    "hidden-by-format", "mixed-currency",
+    "unresolved-reference", "formula-injection")
+
 ERROR_TOKENS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!",
                 "#N/A", "#NULL!", "#GETTING_DATA", "#SPILL!",
                 "#CALC!", "#FIELD!", "#BLOCKED!", "#CONNECT!",
@@ -168,7 +182,15 @@ TOTAL_LABEL = re.compile(
     r"|^(?:Gesamt(?:betrag|summe)?|Totale|Итого|รวม(?:ทั้งสิ้น)?)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
-    r"|^(?:総計|総額|小計)(?:\s*\([^)]*\))?\s*[:：]?\s*$",
+    r"|^(?:総計|総額|小計)(?:\s*\([^)]*\))?\s*[:：]?\s*$"
+    r"|^(?:sous[-\s]total|zwischensumme|summe|gesamtsumme|"
+    r"totale|subtotale|importo\s+totale|totaal|subtotaal|"
+    r"eindtotaal|"
+    r"gesamtbetrag|suma|importe\s+total|montant\s+total)"
+    r"(?:\s+(?:ohne|hors|sans|sin|exkl\.?|excluding|excl\.?)"
+    r"\s+\S+(?:\s+\S+)?)?(?:\s*\([^)]*\))?\s*[:：]?\s*$"
+    r"|^(?:total|summe|suma|totale|totaal)\s+(?:ohne|hors|sans|sin|exclusief|zonder)\s+\S+(?:\s+\S+)?"
+    r"(?:\s*\([^)]*\))?\s*[:：]?\s*$",
     re.IGNORECASE)
 # One subtractive vocabulary, shared by the column (summary
 # block) and row (header) checks: a word that deducts in one
@@ -201,6 +223,11 @@ _SUBTRACTIVE = re.compile(
     r"returns?\b(?! rate| department| dept| policy)|"
     r"credit notes?|credits?(?! card)\b|less:|minus|cashback|"
     r"折扣|預扣|扣繳|扣款|減項|扣除|扣減|貸方|折讓|優惠券|優惠(?!價|价)|"
+    r"割引|値引き|クーポン|返品|返金|할인|쿠폰|환불|반품|"
+    r"remise|rabatt|descuento|réduction|nachlass|skonto|"
+    r"bonificación|devolución|remboursement|rückgabe|"
+    r"desconto|sconto|korting|"
+    r"erstattung|retour|gutschrift|"
     r"扣薪|勞退自提|自提|已執行|已使用|已支出|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|回扣|耗損|盤虧|"
     r"流出|累計折舊|累計攤銷|備抵|庫藏股|處分|沖銷|報廢|減損|"
@@ -222,11 +249,31 @@ _RATE_WORDS = re.compile(
     r"payments?|gift cards?|sg&a|g&a|"
     r"cost of (?:goods|sales|revenue)|operating expenses?|"
     r"稅|税|折扣|優惠|佣金|回扣|預扣|扣繳|退款|扣款|折讓|耗損|盤虧|"
-    r"運費|手續費|附加|服務費|利息|利率|減免|促銷|特惠|加價", re.IGNORECASE)
+    r"運費|手續費|附加|服務費|利息|利率|減免|促銷|特惠|加價|"
+    r"割引|値引き|クーポン|할인|쿠폰|"
+    r"remise|rabatt|descuento|desconto|sconto|korting|"
+    r"réduction|nachlass|tva|mwst|iva|btw|"
+    r"mehrwertsteuer", re.IGNORECASE)
 _TAX_LIKE = re.compile(
-    r"tax|vat|gst|pst|hst|qst|稅|税", re.IGNORECASE)
+    r"tax|vat|gst|pst|hst|qst|tva|mwst|iva|btw|稅|税", re.IGNORECASE)
+# One identifier-header vocabulary for every consumer (row
+# totals, number-as-text, missing-value): three drifting
+# copies each missed headers the others knew.
+_ID_HEADER = re.compile(
+    r"\bid\b|\bsku\b|code|phone|postal|zip|serial|barcode|"
+    r"isbn|issn|account|employee|rank|ranking|"
+    r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
+    r"license\s*plate|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|"
+    r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
+    r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
+    r"工號|工号|員編|帳號|账号|"
+    r"會員|会员|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
+    r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
+    r"班級|病歷號|床號|航班|座位|區碼|條碼", re.IGNORECASE)
 _EXCL_TAX = re.compile(
-    r"excl\.?|excluding|ex-tax|ex tax|before\s+"
+    r"excl\.?|exkl\.?|excluding|ex-tax|ex tax|hors\s|sans\s|"
+    r"sin\s|ohne\s|exclusief\s|zonder\s|before\s+"
     r"(?:tax(?:es)?|vat|gst|shipping|discount|fees?)|未稅|不含稅|稅前|"
     r"未含|不含|不包括|未包括",
     re.IGNORECASE)
@@ -241,7 +288,7 @@ def _is_tax_component(component_text) -> bool:
         return False
     return bool(re.search(
         r"稅額|稅金|稅款|營業稅|所得稅|消費稅|增值稅|"
-        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst)"
+        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw)"
         r"(?![a-z])", component_text, re.IGNORECASE))
 
 
@@ -252,17 +299,18 @@ def _excluded_component(total_text, component_text):
     if re.search(r"ex-tax|ex tax", total_text, re.I):
         return bool(_is_tax_component(component_text))
     m = re.search(
-        r"(?:excl\.?|excluding)\s+"
-        r"((?:tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?)"
+        r"(?:excl\.?|exkl\.?|excluding|hors|sans|sin|ohne|exclusief|zonder)\s+"
+        r"((?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|shipping|discount|payment|returns|allowance|fees?)"
         r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
         r"discount))*)",
         total_text, re.I)
     if m:
         words = re.findall(
-            r"tax|vat|gst|pst|hst|qst|shipping|discount|payment|returns|allowance|fees?",
+            r"tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|shipping|discount|payment|returns|allowance|fees?",
             m.group(1).casefold())
-        for word in words:
-            if word in ("tax", "vat", "gst", "pst", "hst", "qst"):
+        for word in (w.replace(" ", "") for w in words):
+            if word in ("tax", "vat", "gst", "pst", "hst", "qst",
+                        "tva", "mwst", "iva", "btw"):
                 if _is_tax_component(component_text):
                     return True
             elif word in component_text.casefold():
@@ -1046,7 +1094,7 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"(?:cash|receivables?)\s+collected|"
             r"(?:principal|loan)\s+repaid|"
             r"(?:interest|taxes?|wages|salaries|claims?)\s+paid|"
-            r"buybacks?|layoffs?|lost\s+subscribers?|unsubscribed|lost\s+members?|customers?\s+lost|stock\s+issued|headcount\s+reduction|spoilage|parts\s+issued|paid\s+amount|prepaid|已付金額|訂金已付|預付金額|已付|已付款|已繳款|訂金金額|付款金額|已支付|支付金額|繳款金額|已匯款|匯款金額|maturities|credits?\s+issued|capex|capital\s+expenditure|資本支出|资本支出|已出售|已死亡|死亡|出售|redemptions?|written\s+off|defaulted|deactivated|transferred\s+out|(?<![a-z])(?:repaid|used)(?![a-z])|[a-z]+\s+paid|"
+            r"buybacks?|layoffs?|lost\s+subscribers?|unsubscribed|lost\s+members?|customers?\s+lost|stock\s+issued|headcount\s+reduction|spoilage|parts\s+issued|paid\s+amount|prepaid|已付金額|訂金已付|預付金額|已付|已付款|已繳款|訂金金額|付款金額|已支付|支付金額|繳款金額|已匯款|匯款金額|maturities|credits?\s+issued|capex|capital\s+expenditure|資本支出|资本支出|已出售|已死亡|死亡|出售|redemptions?|written\s+off|defaulted|deactivated|transferred\s+out|(?<![a-z])(?:repaid|used)(?![a-z])|[a-z]{1,64}\s+paid|"
             r"^(?:sales|tax|wages|rent\s+paid|paid|"
             r"amount\s+paid|cash\s+paid)$|"
             r"withdrawn|spent)(?![a-z])|"
@@ -1077,7 +1125,10 @@ def _metric_kind(text):
     against its parts instead."""
     if not text:
         return None
-    t = text.casefold()
+    # Labels are short; a 50k-char cell is prose/data, not a
+    # metric label, and unbounded label regexes over it are
+    # quadratic (50k x's hung >70s). Cap the scan window.
+    t = text.casefold()[:512]
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
     if re.search(
@@ -1157,6 +1208,7 @@ def _metric_kind(text):
         r"p\s*/\s*e|本益比|percentile|百分位|p9[59]|p99|"
         r"(?<![a-z])mode(?![a-z])|眾數|众数|"
         r"temperature|溫度|温度|humidity|濕度|湿度|"
+        r"pressure|壓力|压力|血壓|血压|酸鹼值|酸碱值|"
         r"score\s*%|"
         r"unitprice|unitcost|taxrate|"
         r"current\s+ratio|price\s+index|流動比率|價格指數|"
@@ -1228,7 +1280,7 @@ def _metric_kind(text):
         r"perplexity|困惑度|交併比|domain\s+authority|網域權重|"
         r"page\s+authority|ad\s+rank|廣告排名|trust\s+flow|citation\s+flow|"
         r"扶養比|性別比|存貸比|壓縮比|股價營收比|成本收入比|勝算比|風險比")
-    _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
+    _rate = (re.search(r"[a-z]{1,64}[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
     if re.search(
@@ -1625,9 +1677,9 @@ _CURRENCY_SUFFIX = re.compile(r"\s*" + _CURRENCY + r"$", re.IGNORECASE)
 
 
 _UNIT_SUFFIX = re.compile(
-    r"\s*(?:kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|gal|gallon|gallons|kwh|gb|mb|tb|kb|bytes?|dozen|m²|m2|坪|平方公尺|pcs?|units?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|"
+    r"\s*(?:km/h|mph|m/s|°c|°f|℃|℉|kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|gal|gallon|gallons|kwh|gb|mb|tb|kb|bytes?|dozen|m²|m2|坪|平方公尺|pcs?|units?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|"
     r"items?|boxes|個|个|件|箱|台|臺|人|次|份|本|張|张|小時|小时|"
-    r"分鐘|分钟|天|元|圓|円|塊|块)$", re.IGNORECASE)
+    r"分鐘|分钟|星期|週|周|天|秒|元|圓|円|塊|块)$", re.IGNORECASE)
 
 _CN_DIGITS = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "两": 2,
               "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8,
@@ -1938,6 +1990,14 @@ def _parse_number_cached(value, decimal_comma: bool = False) -> float | None:
         elif s.endswith("%"):
             percent = True
             s = s[:-1].strip()
+        elif re.search(
+                r"(?i)(?:個百分點|百分點|percentage\s+points?|pp)$",
+                s) and any(ch.isdigit() for ch in s):
+            # 3個百分點 / 3pp beside 5% is 0.03, not dropped.
+            percent = True
+            s = re.sub(
+                r"(?i)\s*(?:個百分點|百分點|percentage\s+points?|pp)$",
+                "", s).strip()
         elif s.startswith("%") and any(ch.isdigit() for ch in s):
             # Turkish style writes the percent sign first: %12,5.
             percent = True
@@ -2027,10 +2087,20 @@ def _parse_number_cached(value, decimal_comma: bool = False) -> float | None:
     # into a sum poisons the verdict ("add up to nan") or, for
     # inf == inf, manufactures a clean report.
     if not math.isfinite(number):
+        if any(ch.isdigit() for ch in s):
+            # 1e999 / a 400-digit integer: numeric but out of
+            # range. Returning None silently dropped it from
+            # every sum and manufactured a clean report;
+            # Excel shows #NUM!. Unreadable input, exit 2.
+            raise ValueError(
+                "number out of range (overflow): "
+                + s[:40] + ("..." if len(s) > 40 else ""))
         return None
     if negative:
         number = -number
     number *= scale
+    if not math.isfinite(number):
+        raise ValueError("number out of range (overflow)")
     return number / 100.0 if percent else number
 
 
@@ -2171,6 +2241,34 @@ _HOMOGLYPHS = str.maketrans({
 })
 
 
+# Simplified -> traditional fold for label matching: the
+# vocabularies are written in traditional characters, and a
+# mixed sheet (优惠券 over 總计, 金额合计) must read the same
+# as its traditional twin in both directions.
+_SIMPLIFIED = str.maketrans({
+    "总": "總", "计": "計", "额": "額", "优": "優", "税": "稅",
+    "务": "務", "货": "貨", "运": "運", "费": "費", "减": "減",
+    "项": "項", "贷": "貸", "让": "讓", "预": "預", "缴": "繳",
+    "劳": "勞", "执": "執", "损": "損", "亏": "虧", "积": "積",
+    "旧": "舊", "摊": "攤", "备": "備", "库": "庫", "处": "處",
+    "冲": "沖", "销": "銷", "报": "報", "废": "廢", "续": "續",
+    "价": "價", "订": "訂", "单": "單", "编": "編", "号": "號",
+    "码": "碼", "护": "護", "驾": "駕", "统": "統", "发": "發",
+    "条": "條", "历": "歷", "区": "區", "级": "級", "医": "醫",
+    "应": "應", "实": "實", "净": "淨", "营": "營", "业": "業",
+    "产": "產", "负": "負", "债": "債", "权": "權", "资": "資",
+    "账": "帳", "户": "戶", "员": "員", "证": "證", "邮": "郵",
+    "电": "電", "话": "話", "机": "機", "车": "車", "楼": "樓",
+    "层": "層", "龄": "齡", "体": "體", "压": "壓", "温": "溫",
+    "湿": "濕", "开": "開", "关": "關", "门": "門", "间": "間",
+    "时": "時", "长": "長", "宽": "寬", "购": "購", "买": "買",
+    "卖": "賣", "价": "價", "钱": "錢", "银": "銀", "转": "轉",
+    "汇": "匯", "兑": "兌", "现": "現", "结": "結", "余": "餘",
+    "还": "還", "进": "進", "出": "出", "仓": "倉", "领": "領",
+    "单": "單", "据": "據", "凭": "憑", "审": "審", "核": "核",
+})
+
+
 @lru_cache(maxsize=65536)
 def normalize_label(text: str) -> str:
     """NFKC + zero-width strip + homoglyph fold for label matching.
@@ -2183,6 +2281,13 @@ def normalize_label(text: str) -> str:
         r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufe00-\ufe0f"
         r"\ufeff\u00ad\u034f\u2066-\u2069]", "", folded)
     folded = folded.translate(_HOMOGLYPHS).replace("ſ", "s")
+    folded = folded.translate(_SIMPLIFIED)
+    # Emoji/symbol decoration is not part of the label:
+    # "Total 🧮" / "總計✅" are totals. Currency symbols
+    # (category Sc) stay: they carry meaning in headers.
+    folded = "".join(
+        ch for ch in folded
+        if unicodedata.category(ch) not in ("So", "Sk"))
     # CamelCase headers are words: UnitPrice, TaxRate,
     # ChangePct read as Unit Price / Tax Rate / Change Pct.
     folded = re.sub(r"(?<=[a-z0-9])(?=[A-Z][a-z])", " ", folded)
@@ -8076,7 +8181,10 @@ _UNIT_FAMILIES = [
      "h": 60.0, "hr": 60.0, "hrs": 60.0, "hour": 60.0,
      "hours": 60.0, "min": 1.0, "mins": 1.0, "minute": 1.0,
      "minutes": 1.0, "sec": 1.0 / 60, "secs": 1.0 / 60,
-     "second": 1.0 / 60, "seconds": 1.0 / 60},
+     "second": 1.0 / 60, "seconds": 1.0 / 60, "秒": 1.0 / 60,
+     "天": 1440.0, "週": 10080.0, "周": 10080.0,
+     "星期": 10080.0},
+    {"km/h": 1.0, "mph": 1.609344, "m/s": 3.6},
     {"tb": 1e12, "gb": 1e9, "mb": 1e6, "kb": 1e3,
      "byte": 1.0, "bytes": 1.0},
     {"dozen": 12.0, "pc": 1.0, "pcs": 1.0, "unit": 1.0,
@@ -8100,6 +8208,20 @@ def _unit_expected(cells, total_cell, fallback_text=""):
         total_unit = m.group(1) if m else None
     if not total_unit:
         return None
+    _temp = {"°c": "c", "℃": "c", "°f": "f", "℉": "f"}
+    if total_unit in _temp:
+        # Temperature converts affinely, not by a factor:
+        # convert each part into the total's unit, then sum.
+        parts = [(unit_of(c), c.number) for c in cells
+                 if c.number is not None]
+        if len(parts) < 2 or any(u not in _temp for u, _ in parts):
+            return None
+        def _conv(v, u):
+            if _temp[u] == _temp[total_unit]:
+                return v
+            return v * 9 / 5 + 32 if _temp[total_unit] == "f" \
+                else (v - 32) * 5 / 9
+        return sum(_conv(v, u) for u, v in parts)
     for family in _UNIT_FAMILIES:
         if total_unit not in family:
             continue
@@ -8239,13 +8361,13 @@ def _semantic_expected(pairs, total_text):
     def find(pattern):
         return [pair[1] for pair in pairs
                 if re.search(pattern, pair[0] or "", re.IGNORECASE)]
-    wins, draws = find(r"\bwins?\b|勝場|勝"), find(
-        r"\bdraws?\b|和局|平局|和")
+    wins, draws = find(r"\bwins?\b|勝場|勝(?!率|負|算|利)"), find(
+        r"\bdraws?\b|和局|平局|和(?!局|平)")
     if wins and draws and re.search(r"points?|積分|總分", t):
         bonus = sum(find(r"bonus|獎分|加分"))
         deduct = sum(find(r"deduct|penalt|扣分"))
         known = re.compile(
-            r"\bwins?\b|勝|\bdraws?\b|和|平局|"
+            r"\bwins?\b|勝場|勝率|勝負|勝(?!率|負|算|利)|\bdraws?\b|和局|平局|"
             r"\bloss(?:es)?\b|敗|負場|bonus|獎分|加分|"
             r"deduct|penalt|扣分", re.IGNORECASE)
         if any(not known.search(label or "")
@@ -8385,11 +8507,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     id_cols = {c.col for row in range(1, 6)
                for c in by_row.get(row, ())
                if isinstance(c.value, str)
-               and re.search(
-                   r"\bid\b|\bsku\b|code|phone|postal|zip|"
-                   r"serial|barcode|isbn|account|employee|"
-                   r"編號|電話|郵遞|學號|学号|工號|工号|員編|"
-                   r"帳號|账号|會員|会员|證號|证号|身分證|身份證",
+               and _ID_HEADER.search(
                    normalize_label(c.value).casefold())}
     hidden_numeric = [c for c in ordered
                       if (c.row in sheet.hidden_rows
@@ -8441,6 +8559,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             or norm.replace(".", "") in markers \
             or norm.replace(" ", "") in markers
     for col, cells in by_col.items():
+        if col in id_cols:
+            continue  # "-" in an ID column is not missing data
         numeric = [c for c in cells if c.number is not None
                    and (not c.is_text or sheet.all_text)]
         if len(numeric) < 2:
@@ -10461,7 +10581,16 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             len(percent_cells) * 2 > len(numeric_cells)
         if "%" in text or percent_formatted:
             if values and max(values) > 1 and percent_formatted:
-                return True
+                # Amount 100 + GST 5% + PST 7% is predominantly
+                # percent-written but is not a share column:
+                # the plain amount and the money total say so.
+                # A true share column is all-percent or its
+                # total is itself a share (<=200%).
+                if len(percent_cells) == len(numeric_cells) or \
+                        (totals and max(abs(t) for t in totals)
+                         <= 2):
+                    return True
+                return False
             if "%" in text and values and \
                     all(abs(v) <= 1 for v in values) and totals:
                 return True
@@ -10491,12 +10620,16 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                      r"金額|數量|售價", text) and not re.search(
                 r"%|\brate\b|avg|average|平均|稅率|折扣率", text):
             return False
-        return bool(re.search(
+        return bool(_ID_HEADER.search(text) or re.search(
             r"(?<![a-z])date(?![a-z])|(?<![a-z])year(?![a-z])|"
             r"(?<![a-z])zip(?![a-z])|(?<![a-z])code(?![a-z])|"
             r"when|日期|年月日|\bid\b|postal|phone|編號|郵遞|年份|"
             r"序號|排名|名次|電話|手機|學號|座號|rank|ranking|"
             r"統編|工號|員編|帳號|證號|發票號碼|緯度|經度|"
+            r"民國年|西元年|民國|西元|身高|體重|体重|房號|樓層|"
+            r"車牌|车牌|里程|年齡|年龄|年資|年资|油量|電壓|电压|"
+            r"生日|staff\s*no|room\s*(?:no|number)|license\s*plate|"
+            r"mileage|voltage|(?<![a-z])bmi(?![a-z])|"
             r"latitude|longitude|"
             r"serial|sequence|"
             r"avg|average|unit price|%|\brate\b|費率|平均|稅率|率|"
@@ -10646,7 +10779,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         label_multiplier = _label_scale(
             label.value if label else "")
         is_subtotal = bool(label and re.search(
-            r"sub[\s-]*total|小計|小计|소계|Q[1-4]\s*total|第[一二三四]季", label.value,
+            r"sub[\s-]*total|sous[-\s]total|zwischensumme|小計|小计|소계|Q[1-4]\s*total|第[一二三四]季", label.value,
             re.IGNORECASE))
         for cell in by_row.get(r, ()):
             if cell.is_date_format or (
@@ -11287,6 +11420,15 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             _nl = label_of(_no.row)
                             _next_label = normalize_label(
                                 _nl.value).casefold() if _nl else ""
+                            # Two rate rows before one amount
+                            # row (營業稅率/附加稅率/稅額): look
+                            # through intervening rate rows to
+                            # the amount row they describe.
+                            if re.search(r"rate|率", _next_label) \
+                                    and isinstance(_no.value, str) \
+                                    and _no.value.strip().endswith(
+                                        "%"):
+                                continue
                             break
                     _stem = re.sub(
                         r"rate|率|%|年|annual", "", row_label).strip()
@@ -11294,7 +11436,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         is_pct and _RATE_WORDS.search(row_label)
                         and _next_label and (
                             (_stem and _stem in _next_label)
-                            or (re.search(r"tax|稅", row_label)
+                            or (re.search(r"tax|稅|surcharge|附加",
+                                          row_label)
                                 and re.search(r"稅額|稅金|tax",
                                               _next_label))
                             or (re.search(r"discount|折扣",
@@ -11878,7 +12021,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             subtotal_cols_d = [
                 o.col for o in left_cells_d
                 if is_total_label(header_by_col_d.get(o.col, ""))
-                and re.search(r"sub|小計|小计|소계",
+                and re.search(r"sub|sous|zwischensumme|小計|小计|소계",
                               header_by_col_d.get(o.col, ""),
                               re.IGNORECASE)]
             segment_d = []
@@ -12578,7 +12721,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     if _seg_vals:
                         _row_segment_candidate = sum(_seg_vals)
                 total_is_subtotal = bool(re.search(
-                    r"sub|小計|小计|소계",
+                    r"sub|sous|zwischensumme|小計|小计|소계",
                     header_text.get(c, ""), re.IGNORECASE))
                 _sec = _section_name(header_text.get(c, ""))
                 _prev_sec = _section_name(
@@ -12759,7 +12902,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         o.col in non_amount_cols
                         for o in left_cells):
                 if _prev_subtotal_value is not None and \
-                        re.search(r"sub|小計|小计|소계",
+                        re.search(r"sub|sous|zwischensumme|小計|小计|소계",
                                   header_text.get(c, ""), re.I):
                     _seg_hdr = next(
                         (header_text.get(o.col, "")
@@ -13270,7 +13413,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         if subtractive else
                         _prev_series[-1] + sum(left))
             if _prev_subtotal_value is not None and re.search(
-                    r"sub|小計|小计|소계", total_header, re.I):
+                    r"sub|sous|zwischensumme|小計|小计|소계", total_header, re.I):
                 # Cumulative subtotal column: previous subtotal
                 # plus this segment is as legitimate as the
                 # segment alone.
@@ -14071,10 +14214,22 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = _Parser(
         prog="gridgumshoe",
-        description="Spreadsheet health checks for .csv, .xlsx and .xlsm files.")
-    parser.add_argument("file", type=Path)
+        description="Spreadsheet health checks for .csv, .xlsx and .xlsm files.",
+        epilog="Exit codes: 0 = clean (or below --fail-on), "
+               "1 = findings at or above --fail-on, "
+               "2 = unreadable input or bad arguments. "
+               "Examples: gridgumshoe budget.xlsx; "
+               "gridgumshoe budget.csv --format json; "
+               "gridgumshoe budget.xlsx --fail-on error. "
+               "The input file is never modified and no "
+               "network is used.")
+    parser.add_argument(
+        "file", type=Path,
+        help="the .csv, .xlsx or .xlsm file to check")
     parser.add_argument("--format", choices=("markdown", "json"),
-                        default="markdown")
+                        default="markdown",
+                        help="report format (default: markdown; "
+                             "json carries schema_version 1)")
     parser.add_argument("--fail-on", choices=("error", "warning", "never"),
                         default="warning",
                         help="lowest severity that makes the exit code 1")

@@ -100,7 +100,7 @@ git archive --format=zip --prefix=gridgumshoe-0.1.0/ HEAD --output=/tmp/gg.zip &
 # examples/messy.csv, skills/grid-gumshoe/SKILL.md,
 # skills/grid-gumshoe/gridgumshoe.py
 git ls-files -s gridgumshoe_precommit.py  # must be 100755
-gh label list --repo nowpa/gridgumshoe --limit 50  # 17 labels
+gh label list --repo nowpa/gridgumshoe --limit 50  # 18 labels
 gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git rev-parse HEAD)  # exact SHA, CI 9/9
 ```
 
@@ -207,15 +207,15 @@ result, zip allowlist and gitleaks version/command here.
   a pre-freeze rehearsal, not the release dry-run.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
-  entry above covers d71ae21 only (232 tests); HEAD 7afcc67
-  (60 commits, 249 tests) and later freeze-probe fixes have
-  no exact-commit evidence. CI on 9ff0352
-  (run 51882655660), cdd7ebf (51882863375), d25c529
-  (51882912357) and 7afcc67 (51884774906, 9 jobs, correct
-  names) failed at job start with 0 steps: GitHub
+  entry above covers d71ae21 only (232 tests); freeze-probe
+  rounds since (261 tests at the round-38 commit) have no
+  exact-commit evidence. CI runs through d7a7af8
+  (51885409794) failed at job start with 0 steps: GitHub
   account billing / spending-limit annotation, not a test
   failure; last green exact CI is 118d72a run 51881046761
-  9/9. nowpa must fix Billing, then re-run exact CI 9/9,
+  9/9. CI now has 11 jobs (9 test matrix + 2
+  action-no-setup); the release guard asserts that exact
+  name set. nowpa must fix Billing, then re-run exact CI,
   fresh-clone, gitleaks and zip allowlist on the final
   freeze commit and add its ledger entry before any
   public/tag step. The four boxes below stay unchecked
@@ -294,13 +294,13 @@ result, zip allowlist and gitleaks version/command here.
       result here; no findings expected) plus
       `git log --format='%ae %ce' | sort -u` noreply-only.
       No secrets/personal data in history.
-- [x] Labels synced from `.github/labels.yml` (17 labels:
+- [x] Labels synced from `.github/labels.yml` (18 labels:
       bug, enhancement, question, documentation,
-      accessibility, security, conduct, needs-triage,
+      accessibility, security, conduct, needs-triage, needs-info,
       false-positive, false-negative, good first issue,
       help wanted, duplicate, invalid, wontfix,
       dependencies, github-actions) — verified against the
-      remote with `gh label list` 2026-12-26 (17 labels);
+      remote with `gh label list` 2026-12-26 (18 labels);
       re-verify at publish time.
 - [x] Description set ("A detective for your spreadsheets:
       catches totals that don't add up, formula errors,

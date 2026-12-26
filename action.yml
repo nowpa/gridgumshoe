@@ -37,11 +37,21 @@ runs:
       run: |
         set +e
         py="$GG_PYTHON"
-        if ! command -v "$py" >/dev/null 2>&1; then
-          if [ "$py" = "python3" ] && command -v python >/dev/null 2>&1; then
+        # Probe, don't just look up: the Windows Store python3
+        # stub and the macOS no-CLT stub both exist on PATH
+        # but cannot run Python (exit 9009 / 1, which would
+        # masquerade as findings). A usable interpreter must
+        # actually execute and be 3.9+.
+        usable() {
+          command -v "$1" >/dev/null 2>&1 && \
+            "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' \
+              >/dev/null 2>&1
+        }
+        if ! usable "$py"; then
+          if [ "$py" = "python3" ] && usable python; then
             py="python"
           else
-            echo "gridgumshoe: python executable not found: $GG_PYTHON" >&2
+            echo "gridgumshoe: no usable python executable: $GG_PYTHON" >&2
             echo "exit-code=2" >> "$GITHUB_OUTPUT"
             exit 2
           fi
@@ -50,5 +60,14 @@ runs:
           --format "$GG_FORMAT" --fail-on "$GG_FAIL_ON" \
           -- "$GG_FILE"
         code=$?
+        # The contract is 0/1/2 only: anything else (stub
+        # 9009, interpreter crash) is unreadable input.
+        case "$code" in
+          0|1|2) ;;
+          *)
+            echo "gridgumshoe: checker exited $code; treating as 2" >&2
+            code=2
+            ;;
+        esac
         echo "exit-code=$code" >> "$GITHUB_OUTPUT"
         exit "$code"

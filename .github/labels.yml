@@ -25,6 +25,9 @@
 - name: needs-triage
   color: ededed
   description: Needs maintainer triage
+- name: needs-info
+  color: d876e3
+  description: Waiting for information from the reporter
 - name: false-positive
   color: fbca04
   description: A check fired on a correct sheet

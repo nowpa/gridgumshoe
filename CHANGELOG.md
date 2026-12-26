@@ -27,6 +27,39 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 
 ### Added
 
+- Freeze probe round 36 (A/B/C, 2026-12-26): a 100k-char
+  label no longer hangs the checker (label regexes are
+  length-capped), overflow numbers (1e999, 400-digit
+  integers) exit 2 instead of silently dropping out of
+  sums, emoji-decorated total labels (Total 🧮, 總計✅)
+  are recognised, 勝率 is not counted as wins, identifier
+  headers share one vocabulary across row totals,
+  number-as-text and missing-value (房號/班級/卡號/號碼/
+  Order Number/统一编号 and kin), 壓力/血壓/酸鹼值 are
+  bounded metrics, two percent rows over an amount
+  (Discount+Tax, GST+PST, two tax rates + 稅額) compose
+  instead of reading as a share column, 天/週/秒 and
+  百分點/pp convert, km/h/mph and °C/°F suffixes are
+  checked (temperature affinely), --help documents exit
+  codes and examples, the release workflow asserts the
+  exact 9 CI job names and verifies an already-published
+  release (asset set, title, sha256, attestation) instead
+  of re-attesting a rebuild, and needs-info is a real
+  label. Conduct reports are locked, recorded and
+  deleted (GitHub cannot hide an issue). Japanese/Korean
+  deductions (割引/クーポン/할인/쿠폰) deduct, simplified
+  labels fold to traditional (优惠券/总计/金额合计), CI
+  demo guard runs under bash with UTF-8 on Windows,
+  CHECK_CODES is the single source for the checks table,
+  and the zip guard verifies exact namelist, modes and
+  per-file hashes. French/German/Spanish/Portuguese/
+  Italian/Dutch deductions, subtotals and tax-excluded
+  totals (Remise/Rabatt/Descuento/Desconto/Sconto/
+  Korting, Sous-total/Zwischensumme/Subtotale/
+  Subtotaal, hors TVA/ohne MwSt/sin IVA/exclusief BTW)
+  compose, and the GitHub Action probes for a usable
+  Python instead of trusting a python3 stub, normalising
+  any non-0/1/2 exit to 2.
 - Freeze probe rounds continued (A/B/C, 2026-12-26): rate +
   amount pairs (tax/discount/interest) no longer double-count,
   ID/coordinate columns (統編/緯度) are non-amount, Chinese

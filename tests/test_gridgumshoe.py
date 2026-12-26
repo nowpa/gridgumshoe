@@ -5913,3 +5913,206 @@ class FreezeProbe35_20261226(unittest.TestCase):
         found = {f.code for f in findings}
         self.assertNotIn("circular-reference", found, findings)
         self.assertIn("unread-content", found, findings)
+
+
+class FreezeProbe36_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def paired(self, pairs):
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+    def test_long_label_no_quadratic_hang(self):
+        import time
+        start = time.monotonic()
+        f = self.run_csv(
+            "item,amount\n" + "x" * 100000 + ",10\nTotal,10\n")
+        self.assertEqual(f, [])
+        self.assertLess(time.monotonic() - start, 20)
+
+    def test_overflow_number_not_silently_dropped(self):
+        for raw in ("1e999", "9" * 400):
+            with self.assertRaises(ValueError):
+                self.run_csv(
+                    f"item,amount\na,{raw}\nb,5\nTotal,5\n")
+        # nan/inf literals stay text, not numbers.
+        self.assertEqual(self.run_csv(
+            "item,amount\na,nan\nb,5\nTotal,5\n"), [])
+
+    def test_emoji_total_label(self):
+        self.paired([
+            ("item,amount\na,10\nTotal 🧮,10\n",
+             "item,amount\na,10\nTotal 🧮,999\n"),
+            ("項目,金額\na,10\n總計🧮,10\n",
+             "項目,金額\na,10\n總計🧮,999\n"),
+            ("item,amount\na,10\nTotal ✅,10\n",
+             "item,amount\na,10\nTotal ✅,999\n")])
+
+    def test_winrate_and_non_amount_headers(self):
+        self.paired([
+            ("隊伍,勝場,和局,敗場,勝率,總分\n甲隊,3,1,2,50,10\n",
+             "隊伍,勝場,和局,敗場,勝率,總分\n甲隊,3,1,2,50,999\n"),
+            ("項目,民國年,西元年,甲,乙,總計\n招生,115,2026,10,20,30\n",
+             "項目,民國年,西元年,甲,乙,總計\n招生,115,2026,10,20,999\n"),
+            ("姓名,身高,體重,BMI,國文,英文,總分\n甲,165,60,22,80,90,170\n",
+             "姓名,身高,體重,BMI,國文,英文,總分\n甲,165,60,22,80,90,999\n"),
+            ("房號,姓名,國文,英文,總分\n305,甲,80,90,170\n",
+             "房號,姓名,國文,英文,總分\n305,甲,80,90,999\n"),
+            ("班級,國文,英文,總計\n301,80,90,170\n",
+             "班級,國文,英文,總計\n301,80,90,999\n"),
+            ("卡號,金額,合計\n4111111111111111,100,100\n",
+             "卡號,金額,合計\n4111111111111111,100,999\n"),
+            ("護照號碼,金額,合計\n123456789,100,100\n",
+             "護照號碼,金額,合計\n123456789,100,999\n"),
+            ("Order Number,Amount,Total\n20261226001,100,100\n",
+             "Order Number,Amount,Total\n20261226001,100,999\n"),
+            ("统一编号,金额,合计\n12345678,100,100\n",
+             "统一编号,金额,合计\n12345678,100,999\n"),
+            ("订单编号,金额,合计\n20261226001,100,100\n",
+             "订单编号,金额,合计\n20261226001,100,999\n")])
+
+    def test_pressure_ph_bounded_and_id_text(self):
+        self.paired([
+            ("項目,壓力\nA,10\nB,20\n總計,15\n",
+             "項目,壓力\nA,10\nB,20\n總計,999\n"),
+            ("項目,血壓\nA,120\nB,80\n總計,100\n",
+             "項目,血壓\nA,120\nB,80\n總計,999\n"),
+            ("Item,Pressure\nA,10\nB,20\nTotal,15\n",
+             "Item,Pressure\nA,10\nB,20\nTotal,999\n"),
+            ("項目,酸鹼值\nA,6\nB,8\n總計,6.3\n",
+             "項目,酸鹼值\nA,6\nB,8\n總計,99\n")])
+        # Leading-zero identifiers are not number-as-text.
+        for header, value in (("房號", "0305"),
+                              ("Staff No", "00123"),
+                              ("條碼", "04710123456789")):
+            f = self.run_csv(f"{header},金額\n{value},100\n")
+            self.assertNotIn("number-as-text",
+                             {c for c, _ in codes(f)}, header)
+        # "-" in an ID column is not a missing value; in an
+        # amount column it still is.
+        f = self.run_csv("座號,金額\n1,10\n-,20\n3,30\n")
+        self.assertNotIn("missing-value", {c for c, _ in codes(f)})
+        f = self.run_csv("項目,金額\nA,10\nB,-\nC,30\n")
+        self.assertIn("missing-value", {c for c, _ in codes(f)})
+        # XLSX barcode stored as text under a barcode header.
+        shared = "<sst><si><t>條碼</t></si>" \
+                 "<si><t>4710123456789</t></si></sst>"
+        xml = ('<worksheet><sheetData>'
+               '<row r="1"><c r="A1" t="s"><v>0</v></c></row>'
+               '<row r="2"><c r="A2" t="s"><v>1</v></c></row>'
+               '</sheetData></worksheet>')
+        f = self.run_xlsx(xml, shared)
+        self.assertNotIn("number-as-text",
+                         {c for c, _ in codes(f)})
+
+    def test_two_percent_rows_and_units(self):
+        self.paired([
+            ("Item,Amount\nA,100\nDiscount,10%\nTax,5%\n"
+             "Total,94.5\n",
+             "Item,Amount\nA,100\nDiscount,10%\nTax,5%\n"
+             "Total,95\n"),
+            ("Item,Amount\nA,100\nGST,5%\nPST,7%\nTotal,112\n",
+             "Item,Amount\nA,100\nGST,5%\nPST,7%\nTotal,999\n"),
+            ("項目,金額\n未稅金額,1000\n營業稅率,5%\n"
+             "附加稅率,1%\n稅額,60\n含稅總計,1060\n",
+             "項目,金額\n未稅金額,1000\n營業稅率,5%\n"
+             "附加稅率,1%\n稅額,60\n含稅總計,1120\n"),
+            ("項目,時間\nA,1週\nB,7天\n總計,14天\n",
+             "項目,時間\nA,1週\nB,7天\n總計,8天\n"),
+            ("項目,時間\nA,1分鐘\nB,60秒\n總計,2分鐘\n",
+             "項目,時間\nA,1分鐘\nB,60秒\n總計,61分鐘\n"),
+            ("項目,變化\nA,5%\nB,3個百分點\n總計,8%\n",
+             "項目,變化\nA,5%\nB,3個百分點\n總計,99%\n"),
+            ("Item,Change\nA,5%\nB,3pp\nTotal,8%\n",
+             "Item,Change\nA,5%\nB,3pp\nTotal,99%\n"),
+            ("Item,Speed\nA,60km/h\nB,37.2823mph\n"
+             "Total,120km/h\n",
+             "Item,Speed\nA,60km/h\nB,37.2823mph\n"
+             "Total,97.2823km/h\n"),
+            ("項目,溫度\nA,20°C\nB,10°C\n總計,30°C\n",
+             "項目,溫度\nA,20°C\nB,10°C\n總計,999°C\n"),
+            ("Item,Temp\nA,0°C\nB,32°F\nTotal,0°C\n",
+             "Item,Temp\nA,0°C\nB,32°F\nTotal,32°F\n")])
+
+    def test_help_is_complete(self):
+        import subprocess
+        out = subprocess.run(
+            [sys.executable, str(ROOT / "gridgumshoe.py"),
+             "--help"], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0)
+        for needle in ("the .csv, .xlsx or .xlsm file to check",
+                       "report format", "Exit codes:",
+                       "Examples:"):
+            self.assertIn(needle, out.stdout)
+
+
+class FreezeProbe37_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_ja_ko_simplified_deductions(self):
+        for good, bad in [
+                ("商品,金額\n商品,1000\n割引,100\n総計,900\n",
+                 "商品,金額\n商品,1000\n割引,100\n総計,999\n"),
+                ("商品,金額\n商品,1000\nクーポン,100\n総計,900\n",
+                 "商品,金額\n商品,1000\nクーポン,100\n総計,999\n"),
+                ("상품,금액\n상품,1000\n할인,100\n합계,900\n",
+                 "상품,금액\n상품,1000\n할인,100\n합계,999\n"),
+                ("상품,금액\n상품,1000\n쿠폰,100\n합계,900\n",
+                 "상품,금액\n상품,1000\n쿠폰,100\n합계,999\n"),
+                ("项目,金额\n商品,1000\n优惠券,100\n总计,900\n",
+                 "项目,金额\n商品,1000\n优惠券,100\n總计,999\n"),
+                ("项目,金额\n商品,1000\n金额合计,1000\n",
+                 "项目,金额\n商品,1000\n金额合计,999\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+        self.assertEqual(len(cs.CHECK_CODES), 20)
+        self.assertEqual(len(set(cs.CHECK_CODES)), 20)
+
+
+class FreezeProbe38_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_fr_de_es_pt_it_nl(self):
+        for good, bad in [
+                ("Article,Montant\nProduit,100\nRemise,10\nTotal,90\n",
+                 "Article,Montant\nProduit,100\nRemise,10\nTotal,999\n"),
+                ("Artikel,Betrag\nProdukt,100\nRabatt,10\nSumme,90\n",
+                 "Artikel,Betrag\nProdukt,100\nRabatt,10\nSumme,999\n"),
+                ("Artículo,Importe\nProducto,100\nDescuento,10\nTotal,90\n",
+                 "Artículo,Importe\nProducto,100\nDescuento,10\nTotal,999\n"),
+                ("Article,Montant\nA,100\nSous-total,100\nTotal,100\n",
+                 "Article,Montant\nA,100\nSous-total,999\nTotal,100\n"),
+                ("Artikel,Betrag\nA,100\nZwischensumme,100\nSumme,100\n",
+                 "Artikel,Betrag\nA,100\nZwischensumme,999\nSumme,100\n"),
+                ("Article,Montant\nProduit,100\nTVA,20\n"
+                 "Total (hors TVA),100\n",
+                 "Article,Montant\nProduit,100\nTVA,20\n"
+                 "Total (hors TVA),999\n"),
+                ("Artikel,Betrag\nProdukt,100\nMwSt,19\n"
+                 "Summe ohne MwSt,100\n",
+                 "Artikel,Betrag\nProdukt,100\nMwSt,19\n"
+                 "Summe ohne MwSt,999\n"),
+                ("Artículo,Importe\nProducto,100\nIVA,21\n"
+                 "Total sin IVA,100\n",
+                 "Artículo,Importe\nProducto,100\nIVA,21\n"
+                 "Total sin IVA,999\n"),
+                ("Produto,Valor\nProduto,100\nDesconto,10\nTotal,90\n",
+                 "Produto,Valor\nProduto,100\nDesconto,10\nTotal,999\n"),
+                ("Prodotto,Importo\nProdotto,100\nSconto,10\nTotale,90\n",
+                 "Prodotto,Importo\nProdotto,100\nSconto,10\nTotale,999\n"),
+                ("Prodotto,Importo\nA,100\nSubtotale,100\n"
+                 "Importo totale,100\n",
+                 "Prodotto,Importo\nA,100\nSubtotale,999\n"
+                 "Importo totale,100\n"),
+                ("Product,Bedrag\nProduct,100\nKorting,10\nTotaal,90\n",
+                 "Product,Bedrag\nProduct,100\nKorting,10\nTotaal,999\n"),
+                ("Product,Bedrag\nA,100\nSubtotaal,100\nEindtotaal,100\n",
+                 "Product,Bedrag\nA,100\nSubtotaal,999\nEindtotaal,100\n"),
+                ("Product,Bedrag\nProduct,100\nBTW,21\n"
+                 "Totaal exclusief BTW,100\n",
+                 "Product,Bedrag\nProduct,100\nBTW,21\n"
+                 "Totaal exclusief BTW,999\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)

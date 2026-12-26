@@ -28,10 +28,12 @@ This project has no private conduct-report inbox, and it will
 not pretend otherwise. To report a problem, open an issue titled
 `Code of conduct report` with only the minimum needed to identify
 the thread (a link is enough; do not paste sensitive details or
-anyone's personal data). The maintainer
-([@nowpa](https://github.com/nowpa)) will hide the issue, follow
-up, and remove or block contributions that break these rules,
-including repeat offenders. If the report concerns the maintainer,
+anyone's personal data). GitHub cannot hide an issue, so the
+report is public until the maintainer
+([@nowpa](https://github.com/nowpa)) handles it: the maintainer
+will lock the issue, record what is needed, delete the issue,
+follow up, and remove or block contributions that break these
+rules, including repeat offenders. If the report concerns the maintainer,
 say so in the title; GitHub's own
 [reporting tools](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)
 remain available for abuse on the platform.

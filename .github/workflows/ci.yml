@@ -47,33 +47,52 @@ jobs:
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
         run: |
           python - <<'PY'
-          # Derived guard: count the checks table in README,
-          # verify every code exists in the checker, and require
-          # the claimed number to match in every doc. A stale
-          # "14 checks" string cannot pass by itself.
+          # CHECK_CODES in the checker is the single source:
+          # the README table (unique, exact set), the codes
+          # actually emitted, and every claimed count in the
+          # docs must all equal it. No substring self-proof.
           import pathlib, re, sys
+          sys.path.insert(0, ".")
+          import gridgumshoe
+          want = set(gridgumshoe.CHECK_CODES)
+          if len(want) != len(gridgumshoe.CHECK_CODES):
+              sys.exit("CHECK_CODES has duplicates")
           readme = pathlib.Path("README.md").read_text(encoding="utf-8")
           table = readme.split("## What it checks", 1)[1].split(
               "Real-world files", 1)[0]
           codes = re.findall(r"^\| `([a-z-]+)` \|", table, re.M)
+          if len(codes) != len(set(codes)) or set(codes) != want:
+              sys.exit(f"README table drift: "
+                       f"missing={sorted(want - set(codes))} "
+                       f"extra={sorted(set(codes) - want)} "
+                       f"dupes={len(codes) - len(set(codes))}")
           checker = pathlib.Path("gridgumshoe.py").read_text(
               encoding="utf-8")
-          missing = [c for c in codes if f'"{c}"' not in checker]
+          emitted = set(re.findall(
+              r'(?:add|Finding)\(\s*"(?:error|warning)",\s*"([a-z-]+)"',
+              checker))
+          if emitted != want:
+              sys.exit(f"emitted codes drift: "
+                       f"missing={sorted(want - emitted)} "
+                       f"extra={sorted(emitted - want)}")
           claimed = set()
           for name in ("README.md", "CHANGELOG.md",
                        "skills/grid-gumshoe/SKILL.md",
-                       "README.zh-TW.md"):
+                       "README.zh-TW.md",
+                       "docs/social-preview.md"):
               text = pathlib.Path(name).read_text(encoding="utf-8")
               claimed |= {int(n) for n in
-                          re.findall(r"\b(\d+) checks\b", text)}
+                          re.findall(r"(?<![0-9])(\d+) checks\b", text)}
               claimed |= {int(n) for n in
                           re.findall(r"(\d+) listed above", text)}
               claimed |= {int(n) for n in
                           re.findall(r"共 (\d+) 項檢查", text)}
-          if missing or claimed != {len(codes)}:
-              sys.exit(f"check count drift: table={len(codes)} "
-                       f"claimed={sorted(claimed)} missing={missing}")
-          print(f"check count OK: {len(codes)}")
+              claimed |= {int(n) for n in
+                          re.findall(r"(\d+) 項檢查", text)}
+          if claimed != {len(want)}:
+              sys.exit(f"check count drift: codes={len(want)} "
+                       f"claimed={sorted(claimed)}")
+          print(f"check codes OK: {len(want)}")
           PY
       - name: README test count must match the suite
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
@@ -87,26 +106,34 @@ jobs:
       - name: Run the test suite
         run: python -m unittest discover -s tests -v
       - name: Demo exact stdout and checks-count guard
+        shell: bash
         run: |
           python - <<'PY'
           import pathlib, re, subprocess, sys
+          sys.path.insert(0, ".")
+          import gridgumshoe
+          n = len(gridgumshoe.CHECK_CODES)
           messy = subprocess.run([sys.executable, 'gridgumshoe.py',
-              'examples/messy.csv'], capture_output=True, text=True)
+              'examples/messy.csv'], capture_output=True, text=True,
+              encoding='utf-8')
           clean = subprocess.run([sys.executable, 'gridgumshoe.py',
-              'examples/clean.csv'], capture_output=True, text=True)
-          readme = pathlib.Path('README.md').read_text()
+              'examples/clean.csv'], capture_output=True, text=True,
+              encoding='utf-8')
+          readme = pathlib.Path('README.md').read_text(encoding='utf-8')
           block = re.search(r'```text\n(# GridGumshoe report — messy\.csv\n.*?)```',
                             readme, re.S).group(1)
           assert messy.returncode == 1, messy.returncode
           assert messy.stdout == block, repr(messy.stdout)
           assert clean.returncode == 0, clean.returncode
           assert clean.stdout == ('# GridGumshoe report — clean.csv\n\n'
-              'No problems found. ✅ (20 checks across 1 sheet(s), '
+              f'No problems found. ✅ ({n} checks across 1 sheet(s), '
               '15 cell(s))\n'), repr(clean.stdout)
-          for path, pat in [('gridgumshoe.py', r'\(20 checks across'),
-                  ('README.md', r'20 checks'), ('README.zh-TW.md', r'20 項檢查'),
-                  ('docs/social-preview.md', r'20 checks')]:
-              assert re.search(pat, pathlib.Path(path).read_text()), path
+          for path, pat in [('gridgumshoe.py', rf'\({n} checks across'),
+                  ('README.md', rf'(?<![0-9]){n} checks'),
+                  ('README.zh-TW.md', rf'{n} 項檢查'),
+                  ('docs/social-preview.md', rf'(?<![0-9]){n} checks')]:
+              assert re.search(pat, pathlib.Path(path).read_text(
+                  encoding='utf-8')), path
           print('demo exact + checks count OK')
           PY
       # The shipped interfaces are self-tested, not just
@@ -300,10 +327,14 @@ jobs:
           PY
       - name: Release zip allowlist (exact, mechanical)
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        env:
+          VERSION: "0.1.0"
         run: |
+          git archive --format=zip --prefix=gridgumshoe-0.1.0/ --output=/tmp/gg.zip HEAD
           python - <<'PY'
-          import subprocess, sys, tempfile, zipfile, pathlib
-          expected = {
+          import hashlib, os, subprocess, sys, zipfile
+          version = os.environ["VERSION"]
+          expected = [
               "gridgumshoe.py", "gridgumshoe_precommit.py",
               "action.yml", ".pre-commit-hooks.yaml",
               "README.md", "README.zh-TW.md", "CHANGELOG.md",
@@ -313,26 +344,68 @@ jobs:
               "security.txt", "examples/clean.csv",
               "examples/messy.csv",
               "skills/grid-gumshoe/SKILL.md",
-              "skills/grid-gumshoe/gridgumshoe.py"}
-          with tempfile.TemporaryDirectory() as d:
-              out = str(pathlib.Path(d) / "gg.zip")
-              subprocess.check_call(
-                  ["git", "archive", "--format=zip",
-                   "--prefix=gridgumshoe-0.1.0/",
-                   f"--output={out}", "HEAD"])
-              with zipfile.ZipFile(out) as z:
-                  names = {n.removeprefix("gridgumshoe-0.1.0/")
-                           for n in z.namelist()
-                           if not n.endswith("/")}
-                  mode = z.getinfo(
-                      "gridgumshoe-0.1.0/"
-                      "gridgumshoe_precommit.py"
-                  ).external_attr >> 16
-          if names != expected:
-              sys.exit(f"zip allowlist drift: "
-                       f"extra={sorted(names - expected)} "
-                       f"missing={sorted(expected - names)}")
-          if mode != 0o100755:
-              sys.exit(f"wrapper zip mode {oct(mode)} != 100755")
+              "skills/grid-gumshoe/gridgumshoe.py"]
+          prefix = f"gridgumshoe-{version}/"
+          with zipfile.ZipFile("/tmp/gg.zip") as z:
+              infos = [i for i in z.infolist()
+                       if not i.filename.endswith("/")]
+              names = [i.filename.removeprefix(prefix)
+                       for i in infos]
+              # Exact namelist: duplicates or extras fail,
+              # a set comparison would fold them away.
+              if sorted(names) != sorted(expected) or \
+                      len(names) != len(expected):
+                  sys.exit(f"zip namelist drift: {names}")
+              for info, name in zip(infos, names):
+                  mode = info.external_attr >> 16
+                  # git archive marks only executable files
+                  # with a unix mode; the rest carry 0.
+                  want_mode = 0o100755 if name in (
+                      "gridgumshoe.py",
+                      "gridgumshoe_precommit.py",
+                      "skills/grid-gumshoe/gridgumshoe.py") else 0
+                  if mode != want_mode:
+                      sys.exit(f"zip mode {name} "
+                               f"{oct(mode)} != {oct(want_mode)}")
+                  blob = subprocess.check_output(
+                      ["git", "show", f"HEAD:{name}"])
+                  if hashlib.sha256(z.read(info)).digest() != \
+                          hashlib.sha256(blob).digest():
+                      sys.exit(f"zip content drift: {name}")
           print(f"zip allowlist OK: {len(names)} files")
           PY
+  action-no-setup:
+    # No setup-python: the action must probe past the
+    # Windows Store / macOS CLT python3 stubs by itself.
+    name: action-no-setup (${{ matrix.os }})
+    timeout-minutes: 10
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Action self-test without setup-python (clean)
+        id: action-clean
+        uses: ./
+        with:
+          file: examples/clean.csv
+      - name: Action self-test without setup-python (messy)
+        id: action-messy
+        continue-on-error: true
+        uses: ./
+        with:
+          file: examples/messy.csv
+      - name: Action outputs must match the contract
+        shell: bash
+        env:
+          CLEAN_CODE: ${{ steps.action-clean.outputs.exit-code }}
+          MESSY_CODE: ${{ steps.action-messy.outputs.exit-code }}
+          MESSY_OUTCOME: ${{ steps.action-messy.outcome }}
+        run: |
+          test "$CLEAN_CODE" = "0"
+          test "$MESSY_CODE" = "1"
+          test "$MESSY_OUTCOME" = "failure"
