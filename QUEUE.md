@@ -43,13 +43,14 @@ the billing-blocked private CI decision (nowpa).
 - [ ] Thin packaging evaluation (PEP 723 inline metadata /
   pyproject / PyPI / uvx) against the one-file promise,
   consistent with the other Python projects. Post-v0.1.0.
-- [ ] OpenSSF Scorecard: workflow added 2026-12-26
+- [x] OpenSSF Scorecard: workflow added 2026-12-26
   (SHA-pinned ossf/scorecard-action, publish_results,
   SARIF upload; same pins as sibling repos). First runs
   startup_failed: the repo selected-actions allowlist
   lacked ossf/scorecard-action@* (added 2026-12-26,
-  github_owned_allowed preserved). Badge only after the
-  first published score is verified.
+  github_owned_allowed preserved). First published
+  score verified 2026-12-26: 5.3 (api.scorecard.dev,
+  commit e0efff0); badge added to README.
 - [x] Freeze probe 2026-12-26 night: round 1 found 3 P1
   (COGS closing/opening, summary cash rollforward, bare
   working capital) and round 3 found 1 P1 (summary
