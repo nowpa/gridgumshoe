@@ -12352,3 +12352,97 @@ class ProbeRound20261226Night2352C(unittest.TestCase):
         self.assertNotIn(
             "invalid/overlapping merge",
             self.load_xlsx(disjoint)[0].unread_parts)
+
+
+class ProbeRound20261227Night0022B(unittest.TestCase):
+    """00:22 probe B-line P1s: sales/purchase discounts
+    deduct, simplified-Chinese bottom lines checked,
+    impairment reversal adds back."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def assert_clean(self, text):
+        self.assertEqual(
+            [f for f in self.run_csv(text)
+             if f.severity == "error"], [], text)
+
+    def assert_flags(self, text):
+        self.assertTrue(
+            any(f.code == "total-mismatch"
+                for f in self.run_csv(text)), text)
+
+    def test_sales_purchase_discounts_deduct(self):
+        self.assert_clean(
+            "Gross sales,1000\nSales discounts,50\n"
+            "Net sales,950\n")
+        self.assert_flags(
+            "Gross sales,1000\nSales discounts,50\n"
+            "Net sales,1050\n")
+        self.assert_clean(
+            "Gross purchases,1000\nPurchase discounts,50\n"
+            "Net purchases,950\n")
+        self.assert_flags(
+            "Gross purchases,1000\nPurchase discounts,50\n"
+            "Net purchases,1050\n")
+        # Discount earned adds to an income bottom line;
+        # a sales-department headcount still adds.
+        self.assert_clean(
+            "Revenue,1000\nPurchase discount,50\n"
+            "Net income,1050\n")
+        self.assert_clean(
+            "Sales,10\nEngineering,20\n"
+            "Total headcount,30\n")
+
+    def test_simplified_bottom_lines_checked(self):
+        self.assert_clean(
+            "营业收入,1000\n营业成本,600\n营业利润,400\n"
+            "营业外收入,50\n营业外支出,30\n利润总额,420\n"
+            "所得税费用,100\n净利润,320\n")
+        self.assert_flags(
+            "营业收入,1000\n营业成本,600\n营业利润,999\n")
+        self.assert_flags(
+            "营业收入,1000\n营业成本,600\n营业利润,400\n"
+            "营业外收入,50\n营业外支出,30\n利润总额,999\n")
+        self.assert_clean(
+            "净利润,320\n少数股东损益,20\n归母净利润,300\n")
+        self.assert_flags(
+            "净利润,320\n少数股东损益,20\n归母净利润,340\n")
+        self.assert_clean(
+            "净利润,320\n少数股东损益,20\n"
+            "归属于母公司股东的净利润,300\n")
+        self.assert_clean(
+            "资产总计,1000\n负债合计,400\n"
+            "所有者权益合计,600\n负债和所有者权益总计,1000\n")
+        self.assert_flags(
+            "资产总计,1000\n负债合计,400\n"
+            "所有者权益合计,600\n负债和所有者权益总计,999\n")
+
+    def test_impairment_reversal_adds(self):
+        self.assert_clean(
+            "Operating profit before impairment,500\n"
+            "Reversal of impairment loss,50\n"
+            "Operating profit,550\n")
+        self.assert_flags(
+            "Operating profit before impairment,500\n"
+            "Reversal of impairment loss,50\n"
+            "Operating profit,450\n")
+        self.assert_clean(
+            "營業利益,500\n資產減損迴轉利益,50\n"
+            "稅前淨利,550\n")
+        self.assert_flags(
+            "營業利益,500\n資產減損迴轉利益,50\n"
+            "稅前淨利,450\n")
+        # Under its own contra balance the reversal reduces
+        # accumulated impairment; a plain impairment loss
+        # still deducts from profit.
+        self.assert_clean(
+            "Accumulated impairment,200\n"
+            "Reversal of impairment loss,50\n"
+            "Accumulated impairment,150\n")
+        self.assert_clean(
+            "Operating profit,500\nImpairment loss,50\n"
+            "Profit before tax,450\n")

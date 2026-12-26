@@ -113,6 +113,13 @@ the billing-blocked private CI decision (nowpa).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
+- [x] Probe 2026-12-27 00:22 B-line 3 P1 fixed
+  2026-12-27 night (sales/purchase discounts deduct,
+  purchase discount earned still adds to income;
+  simplified-Chinese bottom lines checked incl.
+  归母净利润/负债和所有者权益总计； impairment reversal
+  adds back, before-impairment base composes signed;
+  502 tests). A/C tickets below remain.
 - [ ] Probe 2026-12-27 00:22 found 9 new P1 (freeze
   stays reset). A: timestamp text coercion (=A1+0 /
   TIMEVALUE / HOUR on "2024-02-29 12:00" error instead
@@ -412,7 +419,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (499 tests at the current freeze-round
+  rounds since (502 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

@@ -11,6 +11,16 @@
 
 ### Fixed
 
+- `Sales discounts`/`Purchase discounts` now deduct
+  from `Net sales`/`Net purchases` (a purchase discount
+  earned still adds to an income bottom line), simplified-
+  Chinese bottom lines are checked （营业利润/利润总额/
+  净利润/归母净利润/负债和所有者权益总计， with 营业外支出
+  deducted and the minority share deducted from the
+  parent share), and an impairment-loss reversal
+  （資產減損迴轉利益） adds back to profit instead of
+  deducting; a `before impairment` base line composes
+  signed.
 - Three performance holes from the 23:52 probe no longer
   hang past the 55s budget: the CSV field-cap pre-scan is
   a linear run scan (two just-under-cap fields backtracked

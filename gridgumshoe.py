@@ -118,8 +118,8 @@ TOTAL_LABEL = re.compile(
     r"(?:common\s+shareholders|shareholders|parent"
     r"(?:\s+company)?|owners\s+of\s+the\s+parent)|"
     r"profit\s+attributable\s+to\s+owners\s+of\s+the\s+parent|"
-    r"歸屬於母公司(?:業主)?(?:之)?(?:淨利|淨損|綜合損益)|"
-    r"归属于母公司(?:股东)?(?:的)?净利润)"
+    r"歸屬於母公司(?:業主|股東)?(?:之|的)?"
+    r"(?:淨利潤|淨利|淨損|綜合損益)|歸母(?:淨利潤|淨利))"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^[a-z][a-z', &/-]{0,60},\s*net"
     r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$"
@@ -280,7 +280,7 @@ TOTAL_LABEL = re.compile(
     # opening anchor in the same segment, otherwise it is a
     # disclosed non-label. Every branch is anchored:
     # 應付金額說明 is prose, not a total row.
-    r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|股東權益總計|股東權益合計|股東權益總額|負債及股東權益總計|負債及股東權益合計|負債及股東權益總額|負債和股東權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
+    r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|股東權益總計|股東權益合計|股東權益總額|負債及股東權益總計|負債及股東權益合計|負債及股東權益總額|負債和股東權益總計|負債及權益總計|負債和權益總計|負債和所有者權益總計|負債及所有者權益總計|負債和所有者權益合計|所有者權益合計|所有者權益總計|所有者權益總額|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
     r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總束數|束數總計|總售出件數|總報廢件數|總烘焙件數|總麵包數|總杯數|杯數合計|杯數總計|总杯数|總冊數|冊數合計|冊數總計|总册数|册数合计|總印量|总印量|售出件數總計|報廢件數總計|全店總計|全店合計|全店平均|門市平均|门市平均|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
@@ -836,6 +836,7 @@ _BS_SECTIONS = {
     "stockholders equity",
     "shareholder equity", "資產", "負債", "權益", "流動資產",
     "非流動資產", "流動負債", "非流動負債", "股東權益",
+    "所有者權益",
     "revenue", "expenses", "income", "donations",
     "收入", "支出",
 }
@@ -926,14 +927,42 @@ def _direction_override(total_text, row_text):
     (they add in an expense list totalling to plain Total)."""
     total = (total_text or "").casefold()
     row = (row_text or "").casefold()
+    # Impairment reversal adds back to profit (it undoes a
+    # prior loss); only under its own contra balance
+    # (accumulated impairment) does it reduce the balance.
+    # A "before impairment" base line composes signed, its
+    # impairment word is not a deduction.
+    if re.search(r"reversal\s+of\s+(?:an?\s+)?impairment|"
+                 r"impairment\s+(?:loss\s+)?reversal|"
+                 r"(?:資產)?減損迴轉|迴轉利益", row):
+        return bool(re.search(
+            r"accumulated\s+impairment|累計減損", total))
+    if re.search(r"before\s+(?:an?\s+)?impairment|減損前",
+                 row):
+        return False
+    # Sales discounts/allowances are contra revenue and
+    # deduct from net sales (and from profit). Purchase
+    # discounts deduct from net purchases/cost, but as
+    # discount earned they add to an income bottom line.
+    if re.fullmatch(r"(?:sales\s+)?(?:discounts?|allowances?)"
+                    r"(?:\s+and\s+allowances?)?|銷貨折讓|銷售折讓",
+                    row.strip()):
+        return True
+    if re.fullmatch(r"purchase\s+(?:discounts?|allowances?)|"
+                    r"進貨折讓|採購折讓", row.strip()):
+        return not re.search(
+            r"net\s+(?:income|profit|earnings)|"
+            r"operating\s+(?:income|profit)|pretax|"
+            r"before\s+tax|淨利|稅前|營業利益|營業利潤",
+            total)
     # Attribution: parent/common share = total - NCI share.
     if re.search(r"attributable\s+to\s+(?:common\s+"
                  r"shareholders|shareholders|parent|owners)|"
-                 r"歸屬於母公司|归属于母公司|股東應佔|股东应占",
+                 r"歸屬於母公司|歸母|股東應佔",
                  total) \
             and re.search(r"noncontrolling|non-controlling|"
                           r"minority\s+interest|非控制權益|"
-                          r"少數股權|少数股东|非控股", row):
+                          r"少數股權|少數股東|非控股", row):
         return True
     # Net assets = total assets - total liabilities;
     # net current assets/liabilities likewise (the opposite
@@ -1265,7 +1294,8 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"營業(?:利益|淨利|虧損|損益)|"
             r"(?:所得稅前|除稅前|稅前)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
             r"(?:所得稅後|除稅後|稅後)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
-            r"本期(?:淨利|淨損|虧損|損益)|毛利|營業毛利|綜合損益(?:總額|合計)?",
+            r"本期(?:淨利|淨損|虧損|損益)|毛利|營業毛利|綜合損益(?:總額|合計)?|"
+            r"營業利潤|淨利潤|利潤總額",
             row_text.strip(), re.IGNORECASE):
         # A bottom-line component composes signed (operating
         # loss -150 under loss before tax); the expense
@@ -1492,7 +1522,7 @@ def _expense_deducts(total_text, row_text) -> bool:
                  r"(?:earnings|profit)\s+before\s+interest|"
                  r"(?:profit|earnings)\s+before\s+tax|"
                  r"gross\s+profit|營業毛利|毛利|股東應佔|"
-                 r"營業利益|營業淨利|經營利潤|營運溢利|經營溢利|稅前|稅後|除稅|淨利|淨損|虧損|淨收入|損益|息稅前",
+                 r"營業利益|營業淨利|經營利潤|營運溢利|經營溢利|營業利潤|利潤總額|稅前|稅後|除稅|淨利|淨損|虧損|淨收入|損益|息稅前",
                  total_text, re.IGNORECASE) and re.search(
             r"sg&a|g&a|operating\s+expenses?|expenses?|opex|"
             r"r&d|research|selling|general\s+and\s+administrative|"
@@ -2583,7 +2613,8 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
             r"(?:本期)?(?:稅後)?(?:淨利|淨損|損益|溢利)|"
             r"(?:所得稅前|除稅前|所得稅後|除稅後)"
             r"(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
-            r"停業單位(?:損益|淨利|淨損)?(?:淨額)?",
+            r"停業單位(?:損益|淨利|淨損)?(?:淨額)?|"
+            r"營業利潤|淨利潤|利潤總額",
             text.strip()):
         # A bottom-line component composes signed; its own
         # words ("provision for income taxes") are not a
@@ -2639,7 +2670,8 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
                  r"銷售|销售|申報服務|申报服务|手續費|手续费|"
                  r"提款機|提款机", text, re.IGNORECASE) \
             and not re.search(
-                r"returns?|less\b|deduction|withheld|"
+                r"returns?|less\b|deduction|withheld|discount|"
+                r"allowance|"
                 r"退貨|扣除|扣繳", text, re.IGNORECASE):
         return False  # product/service name, not a deduction
     if re.search(r"gift\s+cards?\s+sold|churn\s+recovery|"
@@ -3436,6 +3468,8 @@ _SIMPLIFIED = str.maketrans({
     "汇": "匯", "兑": "兌", "现": "現", "结": "結", "余": "餘",
     "还": "還", "进": "進", "出": "出", "仓": "倉", "领": "領",
     "单": "單", "据": "據", "凭": "憑", "审": "審", "核": "核",
+    "润": "潤", "归": "歸", "属": "屬", "东": "東", "数": "數",
+    "应": "應", "占": "佔", "亏": "虧", "损": "損",
 })
 
 
