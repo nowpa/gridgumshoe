@@ -123,6 +123,16 @@ the billing-blocked private CI decision (nowpa).
   the gross total row is a boundary/top-total); plural
   Purchases of property (plant) and equipment does not
   deduct (Free cash flow / Net cash used in investing).
+  A: *IF/*IFS "<>" criteria excludes error cells
+  (COUNTIF "<>" over #DIV/0!/5/blank/x cached 3
+  recomputes 2; SUMIF/AVERAGEIF/COUNTIFS/SUMIFS and
+  "<>5" likewise, MINIFS/MAXIFS already include);
+  IPMT/PPMT type=1 wrong from period 2 (IPMT(0.01,2,12,
+  -1200,0,1) cached 10.9444 recomputes 12.1094);
+  YEARFRAC basis 1 denominator wrong for <=1y crossing
+  a year boundary (2023-01-01 to 2024-01-01 cached 1
+  recomputes 0.998632; denominator 365/366, average
+  only over >1y).
   C (perf, timeout 70, no exit 2): SEARCH wildcard regex
   exponential backtracking (119B CSV, 8x *a+b over 80 a's;
   use the linear wildcard matcher); mc:Fallback
