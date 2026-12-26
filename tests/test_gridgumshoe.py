@@ -10688,3 +10688,32 @@ class FreezeRound20261226CoffeeSkill(unittest.TestCase):
                 if ln.startswith("description:")][0]
         self.assertLess(len(desc), 1024)
 
+class FreezeRound20261226Bookshop(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_bookshop_and_kaohsiung(self):
+        self.assertEqual([], self.run_csv(
+            "指標,台北店,高雄店,Total\n冊數,100,200,300\n"))
+        for label in ("每本售價", "書均價", "單本定價",
+                      "Book price"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,300\nB,500\nTotal,400\n"),
+                label)
+        for label in ("退書%", "電子書%", "Ebook %"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,10%\nB,20%\nTotal,15%\n"),
+                label)
+        for label in ("總冊數", "冊數合計", "Total books",
+                      "Books total", "總印量"):
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,Count\nA,100\nB,200\n"
+                    f"{label},999\n")}, label)
+        for label in ("書號", "版次號", "Book number",
+                      "Edition number"):
+            self.assertEqual([], self.run_csv(
+                f"{label},Amount\n001,100\n002,200\n"
+                "Total,300\n"), label)
+        self.assertEqual([], self.run_csv(
+            "X,售書收入\nA,100\nB,200\nTotal,300\n"))
+

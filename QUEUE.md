@@ -216,7 +216,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (424 tests at the current freeze-round
+  rounds since (425 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
@@ -849,3 +849,7 @@ diff "$REL/expected-sorted.txt" "$REL/namelist.txt"
 # Dependabot/Actions/fork-PR verification, profile pin
 # (ask nowpa first), then send only the repo URL to nowpa.
 ```
+
+- Promotion/social accounts: handle consistency pending
+  nowpa decision (linked to Q19 promotion baseline);
+  no promotion account is opened before that decision.
