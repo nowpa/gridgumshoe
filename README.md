@@ -1,6 +1,7 @@
 # GridGumshoe
 
 [![CI](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml/badge.svg)](https://github.com/nowpa/gridgumshoe/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/nowpa/gridgumshoe)](https://github.com/nowpa/gridgumshoe/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [繁體中文](README.zh-TW.md)
