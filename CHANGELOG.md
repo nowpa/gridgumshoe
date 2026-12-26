@@ -11,6 +11,12 @@
 
 ### Fixed
 
+- `TIMEVALUE` overflow carries modulo a day (`24:00` is 0,
+  `25:00` is 1:00, `1:60` is 2:00; `13:00 PM` stays
+  `#VALUE!`), `HOUR`/`MINUTE` truncate fractional seconds
+  instead of rounding (only `SECOND` rounds), and
+  `DCOUNT`/`DCOUNTA` with an omitted field count matching
+  records (`""` and `DSUM` omitted field stay errors).
 - Numeric `*IF`/`*IFS` criteria now match text numbers
   (COUNTIF over text `5.0` and number 5 with criteria 5
   counts both), exact `MATCH`/`XMATCH`/`XLOOKUP`/
@@ -227,7 +233,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-508 tests.
+511 tests.
 
 ## v0.1.0 — 2026-12-26
 

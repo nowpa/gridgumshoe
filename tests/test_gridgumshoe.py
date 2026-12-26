@@ -12554,3 +12554,92 @@ class ProbeRound20261227Night0122A(unittest.TestCase):
             '<c r="C1"><f>NPV(0,TRUE,100)</f><v>100</v></c>'
             '</row>'
             '<row r="2"><c r="A2"><v>100</v></c></row>')
+
+
+class ProbeRound20261227Night0152A(unittest.TestCase):
+    """01:52 probe A-line P1s: TIMEVALUE overflow carry,
+    HOUR/MINUTE truncate fractional seconds (only SECOND
+    rounds), DCOUNT/DCOUNTA omitted field counts records."""
+
+    run_xlsx = ProbeRound20261227Night0122A.run_xlsx
+    def assert_no_mismatch(self, rows):
+        bad = [f for f in self.run_xlsx(rows)
+               if f.code in ("formula-mismatch",
+                             "formula-error-mismatch",
+                             "stale-or-wrong-total")]
+        self.assertEqual(bad, [], rows)
+
+    def test_timevalue_overflow_carries(self):
+        self.assert_no_mismatch(
+            '<row r="1">'
+            '<c r="A1"><f>TIMEVALUE("24:00")</f><v>0</v></c>'
+            '<c r="B1"><f>TIMEVALUE("25:00")</f>'
+            '<v>0.0416666666666667</v></c>'
+            '<c r="C1"><f>TIMEVALUE("1:60")</f>'
+            '<v>0.0833333333333333</v></c>'
+            '<c r="D1"><f>TIMEVALUE("1:00:90")</f>'
+            '<v>0.0427083333333333</v></c>'
+            '<c r="E1"><f>TIMEVALUE("1:60 PM")</f>'
+            '<v>0.583333333333333</v></c>'
+            '<c r="F1"><f>TIMEVALUE("12:00:00.5")</f>'
+            '<v>0.500005787037037</v></c>'
+            '</row>')
+        # 13:00 PM is #VALUE!, not 13:00 carried.
+        bad = [f for f in self.run_xlsx(
+            '<row r="1"><c r="A1"><f>TIMEVALUE("13:00 PM")'
+            '</f><v>0.541666666666667</v></c></row>')
+            if f.code in ("formula-mismatch",
+                          "formula-error-mismatch",
+                          "stale-or-wrong-total")]
+        self.assertTrue(bad)
+
+    def test_hour_minute_truncate_fractional_seconds(self):
+        self.assert_no_mismatch(
+            '<row r="1">'
+            '<c r="A1"><f>HOUR(46799.9/86400)</f><v>12</v></c>'
+            '<c r="B1"><f>MINUTE(46799.9/86400)</f>'
+            '<v>59</v></c>'
+            '<c r="C1"><f>SECOND(46799.9/86400)</f>'
+            '<v>0</v></c>'
+            '<c r="D1"><f>HOUR(0.5)</f><v>12</v></c>'
+            '<c r="E1"><f>MINUTE(43199.9/86400)</f>'
+            '<v>59</v></c>'
+            '</row>')
+
+    def test_dcount_omitted_field_counts_records(self):
+        rows = (
+            '<row r="1">'
+            '<c r="A1" t="inlineStr"><is><t>Fruit</t></is></c>'
+            '<c r="B1" t="inlineStr"><is><t>Qty</t></is></c>'
+            '</row>'
+            '<row r="2">'
+            '<c r="A2" t="inlineStr"><is><t>apple</t></is></c>'
+            '<c r="B2"><v>10</v></c></row>'
+            '<row r="3">'
+            '<c r="A3" t="inlineStr"><is><t>pear</t></is></c>'
+            '</row>'
+            '<row r="4">'
+            '<c r="A4" t="inlineStr"><is><t>apple</t></is></c>'
+            '</row>'
+            '<row r="6">'
+            '<c r="A6" t="inlineStr"><is><t>Fruit</t></is></c>'
+            '</row>'
+            '<row r="7">'
+            '<c r="A7" t="inlineStr"><is><t>apple</t></is></c>'
+            '</row>'
+            '<row r="9">'
+            '<c r="A9"><f>DCOUNT(A1:B4,,A6:A7)</f>'
+            '<v>2</v></c>'
+            '<c r="B9"><f>DCOUNTA(A1:B4,,A6:A7)</f>'
+            '<v>2</v></c>'
+            '</row>')
+        self.assert_no_mismatch(rows)
+        # "" is not an omitted field, and DSUM still needs one.
+        for formula in ('DCOUNT(A1:B4,"",A6:A7)',
+                        'DSUM(A1:B4,,A6:A7)'):
+            bad = [f for f in self.run_xlsx(rows.replace(
+                'DCOUNT(A1:B4,,A6:A7)', formula))
+                if f.code in ("formula-mismatch",
+                              "formula-error-mismatch",
+                              "stale-or-wrong-total")]
+            self.assertTrue(bad, formula)

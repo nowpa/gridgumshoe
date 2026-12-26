@@ -11374,7 +11374,12 @@ class _Evaluator:
             if not isinstance(db, _Range) or \
                     not isinstance(crit, _Range):
                 raise _Unknown(f"{fn} range")
-            field = self.scalar(self.eval(args[1]))
+            # DCOUNT/DCOUNTA field may be omitted (empty
+            # argument, not ""), counting matching records.
+            field_omitted = fn in ("DCOUNT", "DCOUNTA") \
+                and args[1][0] == "empty"
+            field = None if field_omitted else \
+                self.scalar(self.eval(args[1]))
             grid = self.range_grid(db.bounds, sheet=db.sheet)
             cgrid = self.range_grid(crit.bounds,
                                     sheet=crit.sheet)
@@ -11389,7 +11394,9 @@ class _Evaluator:
                 return str(v).strip().casefold() \
                     if v is not None else ""
             headers = [_hdr(c) for c in grid[0]]
-            if isinstance(field, (int, float)) and \
+            if field_omitted:
+                fidx = None
+            elif isinstance(field, (int, float)) and \
                     not isinstance(field, bool):
                 fidx = int(field) - 1
                 if not 0 <= fidx < len(headers):
@@ -11451,6 +11458,8 @@ class _Evaluator:
                     if ok:
                         matched.append(row)
                         break
+            if fidx is None:
+                return float(len(matched))
             cells = [r[fidx] if fidx < len(r) else None
                      for r in matched]
             if fn == "DGET":
@@ -13058,20 +13067,26 @@ class _Evaluator:
                 raw = self.number(self.eval(args[0]))
                 if raw < 0:
                     raise _KnownError("time serial negative")
-                total = int(round((raw % 1) * 86400))
+                # Only SECOND rounds (12:59:59.9 is HOUR 12,
+                # MINUTE 59, SECOND 0); HOUR/MINUTE truncate.
+                # The epsilon only absorbs binary/decimal
+                # serial representation error at a boundary.
+                seconds = (raw % 1) * 86400
+                if fn == "SECOND":
+                    return float(int(round(seconds)) % 60)
+                total = int(seconds + 1e-6)
                 if total >= 86400:
                     total -= 86400
                 if fn == "HOUR":
                     return float(total // 3600)
-                if fn == "MINUTE":
-                    return float(total % 3600 // 60)
-                return float(total % 60)
+                return float(total % 3600 // 60)
             if fn in ("DATEVALUE", "TIMEVALUE"):
                 text = str(self.scalar(
                     self.eval(args[0]))).strip()
                 if fn == "TIMEVALUE":
                     m = re.fullmatch(
-                        r"(\d{1,2}):(\d{2})(?::(\d{2}))?"
+                        r"(\d{1,2}):(\d{2})"
+                        r"(?::(\d{2})(?:\.(\d+))?)?"
                         r"\s*([AaPp][Mm])?", text)
                     if not m:
                         if re.search(r"[A-Za-z]{3,}", text):
@@ -13081,14 +13096,22 @@ class _Evaluator:
                     hh, mm, ss = (int(m.group(1)),
                                   int(m.group(2)),
                                   int(m.group(3) or 0))
-                    if m.group(4):
+                    frac = float("0." + m.group(4)) \
+                        if m.group(4) else 0.0
+                    if m.group(5):
+                        # 13:00 PM is #VALUE!, but minute/
+                        # second overflow still carries.
+                        if hh > 12:
+                            raise _KnownError(
+                                "TIMEVALUE range")
                         if hh == 12:
                             hh = 0
-                        if m.group(4).casefold() == "pm":
+                        if m.group(5).casefold() == "pm":
                             hh += 12
-                    if hh > 23 or mm > 59 or ss > 59:
-                        raise _KnownError("TIMEVALUE range")
-                    return (hh * 3600 + mm * 60 + ss) / 86400
+                    # Overflow carries modulo a day:
+                    # 24:00 is 0, 25:00 is 1:00, 1:60 is 2:00.
+                    return ((hh * 3600 + mm * 60 + ss + frac)
+                            % 86400) / 86400
                 m = re.fullmatch(
                     r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})"
                     r"(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?", text)

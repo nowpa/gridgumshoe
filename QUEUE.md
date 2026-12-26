@@ -133,15 +133,13 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
-- [ ] Probe 2026-12-27 01:52 A-line found 3 new P1
-  (freeze stays reset; B/C lines blocked by execution
-  risk check, not measured this round). A1 TIMEVALUE
-  rejects overflow time text ("24:00" cached 0,
-  "25:00"/"1:60" carry mod a day); A2 HOUR/MINUTE
-  round fractional seconds up (12:59:59.9 cached
-  HOUR 12 / MINUTE 59, recomputes 13/0; only SECOND
-  rounds); A3 DCOUNT/DCOUNTA omitted field is an
-  error instead of counting matching records.
+- [x] Probe 2026-12-27 01:52 A-line 3 P1 fixed
+  2026-12-27 night (TIMEVALUE overflow carries mod a
+  day, 13:00 PM stays #VALUE!; HOUR/MINUTE truncate
+  fractional seconds, only SECOND rounds;
+  DCOUNT/DCOUNTA omitted field counts matching
+  records; 511 tests). B/C lines were blocked by
+  execution risk check that round, re-probed 02:22.
   C watch (static only, unverified): CF/DV formula
   _fault_scan nested-IF rescan; rels ContentType
   re.split per needle; nested headerFooter/sheetView
@@ -476,7 +474,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (508 tests at the current freeze-round
+  rounds since (511 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
