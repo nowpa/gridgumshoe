@@ -3783,6 +3783,7 @@ def _decode_csv(raw: bytes) -> str:
     # decodes and keep the most plausible reading.
     _label_re = re.compile("|".join(map(re.escape, (
         "總計", "合計", "小計", "总计", "合计", "小计",
+        "総計", "総額",
         "합계", "총계", "소계", "Total", "total",
         "Итого", "Всего", "Сумма", "Σύνολο", "รวม",
         "סך הכל", "المجموع", "Razem", "razem", "Toplam",
@@ -14115,7 +14116,7 @@ def _formula_ref_bounds(formula, sheet):
     anything else (other sheets, names, tables, unparseable)."""
     try:
         node = _parse_formula(formula)
-    except _Unknown:
+    except (_Unknown, RecursionError):
         return None
     bounds = []
     # Iterative: a flat A1+A1+... (1000 terms) tree is 1000
@@ -14950,10 +14951,13 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                    and (not c.is_text or sheet.all_text)]
         if len(numeric) < 2:
             continue
-        for c in cells:
+        _last_numeric_row = max(n.row for n in numeric)
+        for _mi, c in enumerate(cells):
+            if _mi % 1024 == 0:
+                _check_deadline()
             if isinstance(c.value, str) and not c.formula \
                     and _is_marker(c.value) \
-                    and c.row < max(n.row for n in numeric):
+                    and c.row < _last_numeric_row:
                 add("warning", "missing-value", c.ref,
                     f"'{c.value.strip()}' marks a missing value in "
                     "a numeric column; totals over this column "
@@ -17065,7 +17069,12 @@ def _total_formula_scale(formula: str):
                 return None
         return None
 
-    result = ok(node)
+    try:
+        result = ok(node)
+    except RecursionError:
+        # A flat =1+1+... chain is thousands of nodes deep;
+        # not a scaled sum we can verify, not a crash.
+        return None
     if result is None or result[0] == 0:
         return None
     return result
@@ -17891,6 +17900,18 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # that is a mismatch, over +100/-100 it is clean.
                 cell_value = 0.0
             if cell_value is None:
+                continue
+            if isinstance(cell_value, bool) or not isinstance(
+                    cell_value, (int, float)):
+                # Total,="abc" / ="" / ="1"&"2" (or an XLSX
+                # t="str" cache): the total claim is text, not
+                # a number. Disclose it; never crash the whole
+                # check and lose every other finding.
+                findings.append(Finding(
+                    "warning", "unresolved-reference",
+                    sheet.name, cell.ref,
+                    "labelled total formula evaluates to text, "
+                    "not a number; its value was not verified"))
                 continue
             if not cell.formula:
                 formula_scale, formula_offset, formula_tol = \
@@ -20253,6 +20274,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     cell_value, _ = _eval_formula(
                         cell.formula, sheet, ordered, by_col, by_row)
             if cell_value is None:
+                continue
+            if isinstance(cell_value, bool) or not isinstance(
+                    cell_value, (int, float)):
+                findings.append(Finding(
+                    "warning", "unresolved-reference",
+                    sheet.name, cell.ref,
+                    "row total formula evaluates to text, "
+                    "not a number; its value was not verified"))
                 continue
             _hdr = header_text.get(c, "")
             _stub = next(

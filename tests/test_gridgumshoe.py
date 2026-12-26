@@ -11675,3 +11675,68 @@ class ProbeRound20261226Night2155(unittest.TestCase):
         # Two shown components still compose and flag.
         self.assert_flags(
             "Revenue,1000\nCOGS,600\nGross profit,999\n")
+
+
+class ProbeRound20261226Night2122C(unittest.TestCase):
+    """21:22 probe C-line P1s: Shift_JIS 総計/総額 decode,
+    labelled-total text/deep formula crash, missing-value
+    quadratic scan."""
+
+    run_csv = CsvChecks.run_csv
+
+    def test_shift_jis_total_without_kana(self):
+        for label in ("総計", "総額"):
+            raw = ("項目,金額\n現金,100\n売掛金,200\n"
+                   + label + ",999\n").encode("shift_jis")
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.csv"
+                p.write_bytes(raw)
+                got = {c for c, _ in codes(cs.check(cs.load(p)))}
+            self.assertIn("total-mismatch", got, label)
+            raw_ok = ("項目,金額\n現金,100\n売掛金,200\n"
+                      + label + ",300\n").encode("shift_jis")
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.csv"
+                p.write_bytes(raw_ok)
+                got = {c for c, _ in codes(cs.check(cs.load(p)))}
+            self.assertNotIn("total-mismatch", got, label)
+
+    def test_labelled_total_text_formula_warns_not_crashes(self):
+        for formula in ('="abc"', '=""', '="1"&"2"', '="600"'):
+            text = ("Item,Amount\nCash,100\nTotal,"
+                    + formula + "\n")
+            got = {c for c, _ in codes(self.run_csv(text))}
+            self.assertIn("unresolved-reference", got, formula)
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.csv"
+                p.write_text(text, encoding="utf-8")
+                self.assertEqual(cs.main([str(p)]), 1, formula)
+        # Row-total header shape likewise.
+        got = {c for c, _ in codes(self.run_csv(
+            'Item,Amount,Total\nCash,100,="abc"\n'))}
+        self.assertIn("unresolved-reference", got)
+        # A plain numeric total still reconciles clean.
+        self.assertEqual(
+            self.run_csv("Item,Amount\nCash,100\nTotal,100\n"),
+            [])
+
+    def test_labelled_total_deep_formula_warns_not_crashes(self):
+        text = ("Item,Amount\nCash,100\nTotal,="
+                + "1+" * 1000 + "1\n")
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertIn("unresolved-reference", got)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            self.assertEqual(cs.main([str(p)]), 1)
+
+    def test_missing_value_markers_still_flag(self):
+        # Behaviour guard for the hoisted max-row scan:
+        # markers before the last numeric row flag, a
+        # trailing marker after it does not.
+        got = codes(self.run_csv(
+            "Item,Amount\nA,1\nB,-\nC,2\nTotal,3\n"))
+        self.assertIn(("missing-value", "B3"), got)
+        got = codes(self.run_csv(
+            "Item,Amount\nA,1\nC,2\nB,-\n"))
+        self.assertNotIn("missing-value", {c for c, _ in got})

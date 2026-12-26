@@ -11,6 +11,19 @@
 
 ### Fixed
 
+- Shift_JIS `総計`/`総額` total labels (no kana in the
+  sheet) now decode as Shift_JIS instead of GB18030
+  mojibake that checked clean.
+- A labelled total whose formula evaluates to text
+  (`Total,="abc"`, `=""`, `="1"&"2"`, an XLSX `t="str"`
+  cache) or is a thousands-deep `=1+1+...` chain now
+  reports an `unresolved-reference` warning instead of
+  crashing the whole check (exit 2, all findings lost);
+  the row-total header shape likewise.
+- Missing-value marker scan no longer recomputes the
+  last numeric row per marker (quadratic: 32k
+  alternating value/marker pairs took >45s, now ~7s)
+  and checkpoints the 55s budget while scanning.
 - English COGS inventory composition: `Closing inventory`
   deducts like `Ending inventory`, `Opening inventory`
   anchors the segment, and COGS above a closing-inventory
@@ -120,7 +133,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-477 tests.
+481 tests.
 
 ## v0.1.0 — 2026-12-26
 
