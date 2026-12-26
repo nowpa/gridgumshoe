@@ -412,6 +412,27 @@ https://github.com/nowpa/gridgumshoe#known-limitations
 
 ### Fixed
 
+- Probe round 2026-12-26 15:22 (5 P1 + 2 P2): year/quarter
+  and percentile headers (`item,2023,2024,Total`,
+  `item,Q1,Q2,Q3,Q4`, `P50/P90/P99`) are no longer treated
+  as total rows/columns, while row-direction statistic
+  summaries (a `P90` row) and real `Total` rows/columns are
+  still checked; coordinate-only self-references
+  (`ROW(A1)`, `COLUMN(A1)`, `FORMULATEXT(A1)`,
+  `CELL("address",A1)`) are not circular, while
+  `CELL("contents",A1)` and value cycles still are;
+  per-row `SUMIF` helper columns no longer rescan the
+  whole range per row (exact memo + group index +
+  double-count cache: 2,000 rows ~47s → ~6s, distinct
+  categories included); legacy-encoding detection scans
+  the full text for total labels, so a GB18030/Big5/
+  Shift_JIS/EUC-KR label after long ASCII filler is not
+  decoded as mojibake and reported clean; a single CSV
+  field over 4 MiB exits `2` instead of amplifying memory
+  (~12x), and delimiter sniffing honours the same cap so
+  semicolon files with long notes still parse; a closed
+  stdout pipe exits `2` per the documented contract
+  instead of 141 (SIGPIPE).
 - Fourth probe rounds A/B/C (2026-12-26): `DATE` overflow
   in Excel's calendar (`DATE(1900,1,60)` = serial 60,
   `DATE(1900,2,30)` = 61, `DATE(1900,3,0)` = 60,

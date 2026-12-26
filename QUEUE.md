@@ -9,45 +9,13 @@ but is excluded from the release zip via `export-ignore`
 in `.gitattributes`, along with `tests/`, `.github/` and
 `docs/`. The zip is the user-facing surface only.
 
-## Open P1 blockers (probe round 2026-12-26 15:22, HEAD 072066d)
+## Probe round 2026-12-26 15:22 — resolved
 
-Not frozen: 5 new P1s. Fix + regression tests, then re-probe;
-freeze needs 2 consecutive rounds with no new P0/P1.
-
-- [ ] P1 false positive: header row treated as total row.
-  `item,2023,2024,Total / a,10,20,30 / b,5,5,10` reports
-  total-mismatch at B1/C1 (2023/2024 are year headers).
-  `item,Q1,Q2,Q3,Q4` likewise: Q1-Q3/Pxx header labels hit
-  `is_total_label` (gridgumshoe.py:3287) and `label_of`
-  (gridgumshoe.py:16047) makes the header row a total row.
-  Reproduced 2026-12-26.
-- [ ] P1 false positive: `ROW`/`COLUMN`/`ROWS`/`COLUMNS`
-  self-reference reported circular-reference
-  (gridgumshoe.py:14625, cycle graph ~20781). Coordinate-only
-  functions do not read values; also check ISFORMULA,
-  FORMULATEXT, CELL("address"), SHEET.
-- [ ] P1 performance: per-row SUMIF helper column is O(n^2)
-  (matching_values gridgumshoe.py:9737, _criteria_match
-  :12623, _dc_criteria_excluded :12489). 2,000 rows 31.3s,
-  ~3,000 rows exceeds the 55s budget, exit 2 on ordinary
-  files. Cache same-range/same-criteria results.
-- [ ] P1 false clean: legacy-encoding scoring samples only
-  the first 200k chars (gridgumshoe.py:3492); a GB18030 CSV
-  whose total label appears after >200k ASCII filler is
-  decoded as cp950, label garbled, exit 0. Sample head/
-  middle/tail or byte-search label words before scoring.
-- [ ] P1 resource cap: single huge CSV field amplifies
-  memory ~12x (read_bytes :3596, field_size_limit maxsize
-  :3639, truncation after copies :3722). 128 MiB field ->
-  1,547 MiB RSS; 256 MiB cap input can OOM instead of
-  exit 2. Truncate/reject during parsing; disclose in
-  SECURITY.md until fixed.
-- [ ] P2 exit-code contract: stdout pipe close exits 141
-  (SIGPIPE SIG_DFL, gridgumshoe.py:20960), README promises
-  exit 2 for stdout write failure, codes only 0/1/2.
-- [ ] P2 docs: README.md:338 docProps limitation sits
-  between the Known limitations heading and the short
-  version; move into the detailed list.
+All 5 P1 + 2 P2 fixed with regression tests
+(ProbeRound20261226_1522); details in CHANGELOG.md
+"Fixed". Not frozen yet: freeze needs 2 consecutive
+probe rounds with no new P0/P1 on the fixed HEAD, plus
+the billing-blocked private CI decision (nowpa).
 
 ## Open (roadmap, not release blockers)
 

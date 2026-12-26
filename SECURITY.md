@@ -40,6 +40,8 @@ GridGumshoe is built to be pointed at untrusted spreadsheets:
   workbook, 2M cells, 10k zip entries, 1,024 worksheets,
   100k defined names, 8M XML elements / 512 XML depth
   with DOCTYPE rejected, 32,767-character string cap,
+  4 MiB single-CSV-field cap (over-cap exits `2` instead
+  of amplifying memory),
   streaming zip reads against the decompressed budget)
   and loading plus checking share a
   55-second budget, enforced at checkpoints in the load,

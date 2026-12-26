@@ -10717,3 +10717,148 @@ class FreezeRound20261226Bookshop(unittest.TestCase):
         self.assertEqual([], self.run_csv(
             "X,售書收入\nA,100\nB,200\nTotal,300\n"))
 
+
+
+class ProbeRound20261226_1522(unittest.TestCase):
+    """5 P1 + SIGPIPE P2 from the 15:22 probe round."""
+    run_csv = CsvChecks.run_csv
+    def run_bytes(self, raw):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_bytes(raw)
+            return cs.check(cs.load(p))
+
+    def test_year_and_quarter_headers_are_not_totals(self):
+        self.assertEqual([], self.run_csv(
+            "item,2023,2024,Total\na,10,20,30\nb,5,5,10\n"))
+        f = self.run_csv(
+            "item,2023,2024,Total\na,10,20,999\nb,5,5,10\n")
+        self.assertEqual({("total-mismatch", "D2")}, codes(f))
+        f = self.run_csv(
+            "item,2023,2024,Total\na,10,20,30\nb,5,5,10\n"
+            "Total,15,25,40\n")
+        self.assertEqual([], f)
+        self.assertEqual([], self.run_csv(
+            "item,Q1,Q2,Q3,Q4\na,10,20,30,40\nb,5,5,5,5\n"))
+        f = self.run_csv(
+            "item,Q1,Q2,Q3,Total\na,10,20,30,999\n")
+        self.assertEqual({("total-mismatch", "E2")}, codes(f))
+        self.assertEqual([], self.run_csv(
+            "item,P50,P90,P99\na,10,20,30\nb,5,5,5\n"))
+        self.assertEqual([], self.run_csv(
+            "item,qty,P90\na,10,99\n"))
+        # Row-direction statistic summary is still checked.
+        f = self.run_csv(
+            "Item,Value\nA,10\nB,20\nC,30\nP90,999\n")
+        self.assertIn("total-mismatch", {x.code for x in f})
+
+    def test_coordinate_only_self_reference_not_circular(self):
+        for formula in ("=ROW(A1)", "=COLUMN(A1)",
+                        "=ROWS(A1:A5)", "=COLUMNS(A1:E1)",
+                        "=SHEET(A1)", "=ISREF(A1)",
+                        "=FORMULATEXT(A1)"):
+            f = self.run_csv(formula + "\n")
+            self.assertNotIn(
+                "circular-reference", {x.code for x in f},
+                formula)
+        f = self.run_csv('"=ADDRESS(ROW(A1),COLUMN(A1))"\n')
+        self.assertNotIn("circular-reference",
+                         {x.code for x in f})
+        self.assertEqual([], self.run_csv("=ISFORMULA(A1)\n"))
+        f = self.run_csv('"=CELL(""address"",A1)"\n')
+        self.assertNotIn("circular-reference",
+                         {x.code for x in f})
+        f = self.run_csv('"=CELL(""contents"",A1)"\n')
+        self.assertIn("circular-reference", {x.code for x in f})
+        for formula in ("=A1", "=SUM(A1:A3)", "=ROW(A1)+A1"):
+            f = self.run_csv(formula + "\n")
+            self.assertIn("circular-reference",
+                          {x.code for x in f}, formula)
+        f = self.run_csv("=ROW(B1),=A1+1\n")
+        self.assertNotIn("circular-reference",
+                         {x.code for x in f})
+        f = self.run_csv("=B1,=A1\n")
+        self.assertEqual(
+            2, sum(1 for x in f
+                   if x.code == "circular-reference"))
+
+    def test_legacy_encoding_label_after_filler(self):
+        for encoding, label in [("big5", "總計"),
+                                ("gb18030", "总计"),
+                                ("shift_jis", "合計"),
+                                ("euc_kr", "합계")]:
+            raw = ("note," + "x" * 250_000 + "\n"
+                   "item,amount\na,10\nb,20\n"
+                   f"{label},999\n").encode(encoding)
+            self.assertIn(("total-mismatch", "B5"),
+                          codes(self.run_bytes(raw)), encoding)
+            raw = ("note," + "x" * 250_000 + "\n"
+                   "item,amount\na,10\nb,20\n"
+                   f"{label},30\n").encode(encoding)
+            self.assertEqual([], self.run_bytes(raw), encoding)
+
+    def test_huge_field_over_cap_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "big.csv"
+            p.write_text("a,b\nx," + "y" * (cs.MAX_FIELD_CHARS + 1)
+                         + "\n", encoding="utf-8")
+            r = subprocess.run(
+                [sys.executable, str(ROOT / "gridgumshoe.py"),
+                 str(p)], capture_output=True, text=True,
+                encoding="utf-8", timeout=60)
+            self.assertEqual(2, r.returncode, r.stdout + r.stderr)
+            self.assertIn("field", r.stderr)
+        # Semicolon file with a >128KiB note still sniffs ';'.
+        f = self.run_csv(
+            "item;amount;note\na;10;" + "y" * 200_000 +
+            "\nb;20;z\nTotal;999;z\n")
+        self.assertIn(("total-mismatch", "B4"), codes(f))
+
+    def test_sigpipe_exits_2_not_141(self):
+        import os
+        if not hasattr(__import__("signal"), "SIGPIPE"):
+            self.skipTest("POSIX only")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "many.csv"
+            rows = ["item,amount"] + [
+                f"r{i},{i}" for i in range(5000)]
+            rows.append("Total,999999")
+            p.write_text("\n".join(rows) + "\n",
+                         encoding="utf-8")
+            proc = subprocess.Popen(
+                [sys.executable, str(ROOT / "gridgumshoe.py"),
+                 str(p)], stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE, text=True,
+                encoding="utf-8")
+            proc.stdout.close()
+            err = proc.stderr.read()
+            proc.wait(timeout=60)
+            self.assertEqual(2, proc.returncode, err)
+            self.assertNotIn("Traceback", err)
+
+    def test_sumif_helper_column_performance(self):
+        # xlsx with cached values is the slow shape: per-row
+        # SUMIF over the whole column, repeated and distinct
+        # categories alike, must stay well under budget.
+        import time
+        for cats in (10, 2000):
+            rows = []
+            for i in range(2000):
+                r = i + 2
+                rows.append(
+                    f'<row r="{r}"><c r="A{r}" t="inlineStr">'
+                    f"<is><t>c{i % cats}</t></is></c>"
+                    f'<c r="B{r}"><v>{i % 7}</v></c>'
+                    f'<c r="C{r}"><f>SUMIF($A$2:$A$2001,A{r},'
+                    f"$B$2:$B$2001)</f><v>0</v></c></row>")
+            xml = ("<worksheet><sheetData>" + "".join(rows)
+                   + "</sheetData></worksheet>")
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.xlsx"
+                make_xlsx(p, xml)
+                start = time.monotonic()
+                f = cs.check(cs.load(p))
+                elapsed = time.monotonic() - start
+            self.assertLess(elapsed, 20, f"cats={cats}")
+            self.assertTrue(any(
+                x.code == "stale-or-wrong-total" for x in f))

@@ -227,7 +227,8 @@ amplification factor; see SECURITY.md): 256 MiB file /
 decompressed workbook, 2M cells (the 2M cap also
 bounds shared strings, merged-range area and row
 elements), 10k zip entries, 1,024
-worksheets, 100k defined names, and the Excel grid itself
+worksheets, 100k defined names, a 4 MiB single CSV field,
+and the Excel grid itself
 (1,048,576 rows × 16,384 columns — references outside it
 exit `2`). For CSV the 2M-cell cap counts every field
 position including empty fields and blank rows, so a sparse
@@ -334,8 +335,6 @@ Both spellings are intentional and neither is a typo to
 "fix" — renaming either would break installed copies.
 
 ## Known limitations
-
-Document properties (`docProps`, including custom properties) and `calcChain` are not disclosed as unread content; they cannot change cell values.
 
 The short version first — the detail follows below:
 
@@ -501,11 +500,15 @@ Honest list, not fine print:
   parse is not interruptible mid-parse). Caps (256 MiB file/
   decompressed workbook, 2M cells, 10k zip entries, 1,024
   worksheets, 100k defined names, 8M XML elements, 512 XML
-  depth, 32,767-character strings) can trigger before the
+  depth, 32,767-character strings, 4 MiB single CSV field)
+  can trigger before the
   budget on very large files; a 500k-row plain CSV is
   already near the practical limit.
   Formulas over Excel's 8,192-character limit warn
   `unresolved-reference` instead of being re-evaluated.
+- Document properties (`docProps`, including custom
+  properties) and `calcChain` are not disclosed as unread
+  content; they cannot change cell values.
 - Duration totals (`1:30 + 2:30 = 4:00`) are checked per
   segment: a second `Total` is compared with the durations
   since the previous total, and a row total with the segment
