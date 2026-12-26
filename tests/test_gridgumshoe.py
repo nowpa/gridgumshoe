@@ -8531,7 +8531,7 @@ class FreezeRound20261226CsvChain(unittest.TestCase):
         self.assertEqual(self.run_csv(
             'a,b\n="see #REF! /0","=SUM(A1:A9)"\n'), [])
         # Genuinely unresolvable CSV formula discloses.
-        f = self.run_csv("a,b\n5,=MEDIAN(A2:A2)\n")
+        f = self.run_csv("a,b\n5,=FILTER(A2:A2,A2:A2>0)\n")
         self.assertIn("unresolved-reference",
                       {x.code for x in f})
         # Already an error: no second generic warning.
@@ -8771,3 +8771,79 @@ class FreezeRound20261226Securities(unittest.TestCase):
             self.assertIn("total-mismatch",
                           {f.code for f in self.run_csv(text)},
                           text)
+
+
+class FreezeRound20261226AggregateStats(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_statistics_re_evaluate(self):
+        # Correct statistic over CSV data verifies clean; a
+        # labelled total contradicting it still flags.
+        clean = [
+            'a,b\n1,"=MEDIAN(A2:A5)"\n2,\n3,\n100,\n',
+            'a,b\n1,"=LARGE(A2:A5,2)"\n2,\n3,\n100,\n',
+            'a,b\n2,"=STDEV.S(A2:A5)"\n4,\n4,\n4,\n',
+            'a,b\n1,"=AGGREGATE(14,6,A2:A5,2)"\n2,\n3,\n100,\n',
+            'a,b\n1,"=SUBTOTAL(7,A2:A5)"\n2,\n3,\n4,\n',
+            'a,b\n1,"=AGGREGATE(12,6,A2:A5)"\n2,\n3,\n100,\n',
+            # AGGREGATE COUNTA option 6 ignores the error cell.
+            'a,b\n1,"=AGGREGATE(3,6,A2:A4)"\n#DIV/0!,\n2,\n',
+        ]
+        for text in clean:
+            codes = {f.code for f in self.run_csv(text)}
+            self.assertNotIn("unresolved-reference", codes, text)
+            self.assertNotIn("stale-or-wrong-total", codes, text)
+
+    def test_aggregate_double_count_and_hidden_option(self):
+        # Outer AGGREGATE option 4 includes the inner aggregate
+        # and its inputs: double count warns. Option 0 skips
+        # nested aggregates: no warning.
+        f = self.run_csv(
+            "Item,Amount\na,10\nb,20\n"
+            'Subtotal,"=SUM(B2:B3)"\n'
+            'Total,"=AGGREGATE(9,4,B2:B4)"\n')
+        self.assertIn("double-counted-subtotal",
+                      {x.code for x in f})
+        f = self.run_csv(
+            "Item,Amount\na,10\nb,20\n"
+            'Subtotal,"=AGGREGATE(9,6,B2:B3)"\n'
+            'Total,"=AGGREGATE(9,0,B2:B4)"\n')
+        self.assertNotIn("double-counted-subtotal",
+                         {x.code for x in f})
+
+
+class FreezeRound20261226TelecomRounding(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_telecom_bounded_and_availability(self):
+        clean = [
+            "方案,每用戶營收\nA,500\nB,700\n總計,600\n",
+            "地區,網路可用性\n北區,99%\n南區,98%\n總計,98.5%\n",
+            "方案,每用戶數據用量\nA,10\nB,20\n總計,15\n",
+            "Region,Data usage per user (GB)\n"
+            "North,10GB\nSouth,20GB\nTotal,15GB\n",
+        ]
+        cheat = [
+            "方案,每用戶營收\nA,500\nB,700\n總計,1200\n",
+            "地區,網路可用性\n北區,99%\n南區,98%\n總計,197%\n",
+            "方案,流量(GB/用戶)\nA,10\nB,20\n總計,30\n",
+            "Region,Data usage per user (GB)\n"
+            "North,10GB\nSouth,20GB\nTotal,30GB\n",
+        ]
+        for text in clean:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in cheat:
+            self.assertIn("total-mismatch",
+                          {f.code for f in self.run_csv(text)},
+                          text)
+
+    def test_labelled_total_rounding_places(self):
+        self.assertEqual(self.run_csv(
+            'Item,Amount\na,10.4\nb,10.4\n'
+            'Total,"=ROUND(B2+B3,0)"\n'), [])
+        self.assertEqual(self.run_csv(
+            'Item,A,B,Total\nx,10.4,10.4,"=ROUND(B2+C2,0)"\n'),
+            [])
+        f = self.run_csv(
+            "Item,Amount\na,10.4\nb,10.4\nTotal,25\n")
+        self.assertIn("total-mismatch", {x.code for x in f})

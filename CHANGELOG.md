@@ -54,7 +54,14 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   tolerance, unit-cost components), retail, hotel and
   insurance KPI shapes reconcile in English and Chinese.
   Hidden-column intervals no longer expand per column.
-  365 tests.
+  Statistics (`MEDIAN`/`MODE`/`STDEV`/`VAR`/`LARGE`/`SMALL`/
+  `PERCENTILE`/`QUARTILE`, `SUBTOTAL`/`AGGREGATE` codes
+  7-19), AGGREGATE COUNTA error exclusion, AGGREGATE
+  double-count/hidden-option evaluation, telecom
+  per-subscriber/availability KPIs, and labelled-total
+  rounding tolerance by places. Bank/securities KPIs,
+  `XMATCH`/`LOOKUP`, rounding family and `XOR` included.
+  369 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary

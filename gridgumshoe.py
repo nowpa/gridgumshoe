@@ -1443,6 +1443,13 @@ def _metric_kind(text):
     if re.search(r"生均|每生|師均|班均|校均|每師|每班|"
                  r"per\s+(?:student|pupil)", t):
         return "bounded"
+    if re.search(r"可用性|可用度|"
+                 r"每(?:用戶|用户|訂戶|订户|門號|门号|客戶|"
+                 r"客户|會員|会员).{0,6}"
+                 r"(?:營收|营收|收入|收益|流量|用量|數據|数据)|"
+                 r"/(?:用戶|用户|訂戶|订户|門號|门号|人|戶|户)",
+                 t):
+        return "bounded"  # per-subscriber / availability
     if re.search(r"每(?!月|年|日|天|週|季).{0,4}"
                  r"(?:租金|管理費|費用|價格|單價|收入|成本)",
                  t):
@@ -3598,6 +3605,10 @@ _REEVALUATED_FUNCTIONS = {
     "FLOOR", "CEILING.MATH", "FLOOR.MATH",
     "CEILING.PRECISE", "FLOOR.PRECISE", "ISO.CEILING",
     "MINUTE", "SECOND", "WEEKNUM", "YEARFRAC",
+    "MEDIAN", "MODE", "MODE.SNGL", "STDEV", "STDEV.S",
+    "STDEV.P", "VAR", "VAR.S", "VAR.P", "LARGE", "SMALL",
+    "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC",
+    "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC",
     "NOW", "TODAY", "RAND", "RANDBETWEEN", "RANDARRAY",
     "WEBSERVICE", "HYPERLINK", "CELL", "INFO",
 }
@@ -6259,6 +6270,65 @@ def _aggregate(fn: str, numbers: list[float]) -> float | None:
         return min(numbers)
     if fn == "MAX":
         return max(numbers)
+    if fn in ("MEDIAN", "MODE", "STDEV", "STDEVP", "VAR", "VARP"):
+        return _statistic(fn, numbers)
+    return None
+
+
+def _statistic(name: str, numbers, k=None):
+    """MEDIAN/MODE/STDEV/VAR/LARGE/SMALL/PERCENTILE/QUARTILE
+    over a materialised list; None means Excel error."""
+    vals = sorted(numbers)
+    n = len(vals)
+    if not n:
+        return None
+    if name == "MEDIAN":
+        mid = n // 2
+        return vals[mid] if n % 2 else (vals[mid - 1] + vals[mid]) / 2
+    if name == "MODE":
+        from collections import Counter
+        counts = Counter(vals)
+        best = max(counts.values())
+        if best < 2:
+            return None  # #N/A
+        return min(v for v, c in counts.items() if c == best)
+    if name in ("STDEV", "STDEVP", "VAR", "VARP"):
+        if name in ("STDEV", "VAR") and n < 2:
+            return None  # #DIV/0!
+        mean = sum(vals) / n
+        ss = sum((v - mean) ** 2 for v in vals)
+        var = ss / (n - 1) if name in ("STDEV", "VAR") else ss / n
+        return var ** 0.5 if name.startswith("STDEV") else var
+    if name in ("LARGE", "SMALL"):
+        if k is None or k != int(k) or not 1 <= int(k) <= n:
+            return None
+        return vals[n - int(k)] if name == "LARGE" else vals[int(k) - 1]
+    if name in ("PERCENTILE.INC", "PERCENTILE"):
+        if k is None or not 0 <= k <= 1:
+            return None
+        rank = k * (n - 1)
+        lo = int(rank)
+        frac = rank - lo
+        return vals[lo] + frac * (vals[min(lo + 1, n - 1)] - vals[lo])
+    if name == "PERCENTILE.EXC":
+        if k is None or not 0 < k < 1:
+            return None
+        rank = k * (n + 1)
+        if rank < 1 or rank > n:
+            return None
+        lo = int(rank)
+        frac = rank - lo
+        if lo >= n:
+            return vals[-1]
+        return vals[lo - 1] + frac * (vals[lo] - vals[lo - 1])
+    if name in ("QUARTILE.INC", "QUARTILE"):
+        if k is None or int(k) != k or not 0 <= int(k) <= 4:
+            return None
+        return _statistic("PERCENTILE.INC", vals, int(k) / 4)
+    if name == "QUARTILE.EXC":
+        if k is None or int(k) != k or not 1 <= int(k) <= 3:
+            return None
+        return _statistic("PERCENTILE.EXC", vals, int(k) / 4)
     return None
 
 
@@ -6472,7 +6542,8 @@ _AGG_CALL = re.compile(
     r"MINIFS|MAXIFS|SUMPRODUCT|SUBTOTAL|SUM|AVERAGE|COUNTA|COUNT|"
     r"MEDIAN|STDEV\.P|STDEV\.S|STDEVA|STDEV|AGGREGATE|SUMSQ|"
     r"LARGE|SMALL|PERCENTILE\.INC|PERCENTILE\.EXC|PERCENTILE|"
-    r"COUNTBLANK|AVERAGEA|MAXA|MINA|NPV|"
+    r"COUNTBLANK|AVERAGEA|MAXA|MINA|NPV|VAR\.S|VAR\.P|VAR|"
+    r"MODE\.SNGL|MODE|QUARTILE\.INC|QUARTILE\.EXC|QUARTILE|"
     r"MIN|MAX|PRODUCT)\s*\(", re.IGNORECASE)
 _ARG_REF = re.compile(
     r"^(?:('(?:[^']|'')+'|[^\s!]+)!)?"
@@ -8179,6 +8250,38 @@ class _Evaluator:
             if result is None:
                 raise _KnownError("average of no numbers")
             return result
+        if fn in ("MEDIAN", "MODE", "MODE.SNGL", "STDEV",
+                  "STDEV.S", "STDEV.P", "VAR", "VAR.S", "VAR.P",
+                  "LARGE", "SMALL", "PERCENTILE",
+                  "PERCENTILE.INC", "PERCENTILE.EXC",
+                  "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC"):
+            _k_fns = ("LARGE", "SMALL", "PERCENTILE",
+                      "PERCENTILE.INC", "PERCENTILE.EXC",
+                      "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC")
+            if fn in _k_fns:
+                if len(args) != 2:
+                    raise _Unknown(f"{fn} arity")
+                k = self.number(self.eval(args[1]))
+                numbers = self.aggregate_numbers(
+                    args[:1], materialize=True)
+            else:
+                if not args:
+                    raise _KnownError(f"{fn} with no arguments")
+                k = None
+                numbers = self.aggregate_numbers(
+                    args, materialize=True)
+            if isinstance(numbers, _PrefixNumbers):
+                numbers = list(numbers._parts[1]) if hasattr(
+                    numbers, "_parts") else []
+            _name = {"MODE.SNGL": "MODE", "STDEV.S": "STDEV",
+                     "STDEV.P": "STDEVP", "VAR.S": "VAR",
+                     "VAR.P": "VARP"}.get(fn, fn)
+            result = _statistic(_name, list(numbers), k)
+            if result is None:
+                raise _KnownError(
+                    f"{fn} undefined for these inputs",
+                    kind="na" if _name == "MODE" else "error")
+            return result
         if fn == "SUMPRODUCT":
             grids = []
             for arg in args:
@@ -8447,11 +8550,13 @@ class _Evaluator:
             option = int(self.number(self.eval(args[1])))
             names = {1: "AVERAGE", 2: "COUNT", 3: "COUNTA",
                      4: "MAX", 5: "MIN", 6: "PRODUCT",
-                     9: "SUM", 12: "MEDIAN"}
+                     7: "STDEV", 8: "STDEVP", 9: "SUM",
+                     10: "VAR", 11: "VARP", 12: "MEDIAN",
+                     13: "MODE", 14: "LARGE", 15: "SMALL",
+                     16: "PERCENTILE.INC", 17: "QUARTILE.INC",
+                     18: "PERCENTILE.EXC", 19: "QUARTILE.EXC"}
             if code not in names or not 0 <= option <= 7:
                 raise _Unknown("AGGREGATE code/option")
-            if names[code] == "MEDIAN":
-                raise _Unknown("AGGREGATE statistic code")
             if names[code] == "COUNTA":
                 count = 0
                 for arg in args[2:]:
@@ -8470,28 +8575,58 @@ class _Evaluator:
                                         r"\s*\(", c.formula,
                                         re.IGNORECASE):
                                 continue
+                            if option in (2, 3, 6, 7) and (
+                                    c.is_error or (
+                                        c.formula
+                                        and c.value is None
+                                        and isinstance(
+                                            self.cell_scalar(c),
+                                            _KnownError))):
+                                continue
                             if c.value is not None or c.formula:
                                 count += 1
                     elif value is not None:
                         count += 1
                 return float(count)
+            _agg_k = None
+            _agg_args = args[2:]
+            if names[code] in ("LARGE", "SMALL",
+                               "PERCENTILE.INC",
+                               "QUARTILE.INC",
+                               "PERCENTILE.EXC",
+                               "QUARTILE.EXC"):
+                if len(args) < 4:
+                    raise _Unknown("AGGREGATE k arity")
+                _agg_k = self.number(self.eval(args[-1]))
+                _agg_args = args[2:-1]
             numbers = self.aggregate_numbers(
-                args[2:],
+                _agg_args,
                 skip_hidden=option in (1, 3, 5, 7),
                 skip_subtotal=option <= 3,
                 skip_aggregate=option <= 3,
                 ignore_errors=option in (2, 3, 6, 7),
                 count_mode=(names[code] == "COUNT"),
                 filtered_unknown=False,
-                materialize=(names[code] == "PRODUCT"))
+                materialize=names[code] not in (
+                    "SUM", "AVERAGE", "COUNT", "MIN", "MAX"))
             if names[code] == "PRODUCT":
                 result = 1.0
                 for n in numbers:
                     result *= n
                 return result if numbers else 0.0
-            result = _aggregate(names[code], numbers)
+            if _agg_k is not None or names[code] in (
+                    "MEDIAN", "MODE", "STDEV", "STDEVP",
+                    "VAR", "VARP"):
+                if isinstance(numbers, _PrefixNumbers):
+                    raise _Unknown("AGGREGATE statistic prefix")
+                result = _statistic(names[code],
+                                    list(numbers), _agg_k)
+            else:
+                result = _aggregate(names[code], numbers)
             if result is None:
-                raise _KnownError("aggregate of no numbers")
+                raise _KnownError("aggregate of no numbers",
+                                 kind="na" if names[code] == "MODE"
+                                 else "error")
             return result
         if fn == "SUBTOTAL":
             if len(args) < 2:
@@ -8504,8 +8639,6 @@ class _Evaluator:
             base = code - 100 if code > 100 else code
             if base not in names:
                 raise _Unknown("SUBTOTAL code")
-            if names[base] in ("STDEV", "STDEVP", "VAR", "VARP"):
-                raise _Unknown("SUBTOTAL statistic code")
             if names[base] == "COUNTA":
                 count = 0
                 for arg in args[1:]:
@@ -8538,7 +8671,8 @@ class _Evaluator:
                 skip_subtotal=True,
                 ignore_errors=base in (2, 3),
                 count_mode=(names[base] == "COUNT"),
-                materialize=(names[base] == "PRODUCT"))
+                materialize=names[base] not in (
+                    "SUM", "AVERAGE", "COUNT", "MIN", "MAX"))
             if names[base] == "PRODUCT":
                 result = 1.0
                 for n in numbers:
@@ -10843,6 +10977,14 @@ def _unit_expected(cells, total_cell, fallback_text=""):
             return None
         m = _UNIT_SUFFIX.search(cell.value.strip())
         return m.group(0).strip().casefold() if m else None
+    if _metric_kind(fallback_text) in (
+            "bounded", "unique", "median", "peak",
+            "cumulative", "bounded-or-sum", "drawdown",
+            "spread", "product", "db", "var") and re.search(
+            r"per\b|每|平均|average|avg|可用性|availability|"
+            r"/(?:用戶|用户|人|戶|户)",
+            (fallback_text or "").casefold()):
+        return None  # per-unit KPI, not a unit sum
     total_unit = unit_of(total_cell)
     if not total_unit and fallback_text:
         m = re.search(r"\((kg|g|mg|km|m|cm|mm|l|ml|lb|oz|ft|in|h|hr|hrs|hours?|min|mins|minutes?|kb|mb|gb|tb|dozen|pcs?)\)",
@@ -11215,8 +11357,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     for _c in ordered:
         if _c.formula and re.match(
                 r"\s*\+?\(?\s*(?:_xlfn\.)?"
-                r"(?:SUBTOTAL|SUM|SUMPRODUCT|SUMIF|SUMIFS|"
-                r"PRODUCT)\s*\(", _c.formula, re.IGNORECASE):
+                r"(?:SUBTOTAL|AGGREGATE|SUM|SUMPRODUCT|"
+                r"SUMIF|SUMIFS|PRODUCT)\s*\(",
+                _c.formula, re.IGNORECASE):
             _agg_formula_by_col.setdefault(
                 _c.col, []).append(_c)
     total_label_rows = {
@@ -11458,8 +11601,11 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         scrubbed = _blank_iferror(_scrub_strings(
             _normalize_double_qualified(formula)))
         if sheet.all_text and re.search(
-                r"\(\s*\$?[A-Za-z]{1,3}\$?\d+"
+                r"\(\s*\(\s*\$?[A-Za-z]{1,3}\$?\d+"
                 r"(?::\$?[A-Za-z]{1,3}\$?\d+)?\s*,|"
+                r"(?<![A-Za-z0-9_.])\(\s*\$?[A-Za-z]{1,3}"
+                r"\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?"
+                r"\s*,\s*\$?[A-Za-z]{1,3}\$?\d+|"
                 r"\$?[A-Za-z]{1,3}\$?\d+"
                 r"(?::\$?[A-Za-z]{1,3}\$?\d+)?\s+"
                 r"\$?[A-Za-z]{1,3}\$?\d+|"
@@ -12632,13 +12778,19 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         "total and its inputs across arguments, "
                         "counting them twice")
             subtotal_code = None
-            if fn == "SUBTOTAL":
+            aggregate_option = None
+            if fn in ("SUBTOTAL", "AGGREGATE"):
                 first = _split_args(args_text)
                 if first:
                     code_value, _ = _eval_formula(
                         first[0], sheet, ordered, by_col, by_row)
-                    if code_value is not None:
+                    if isinstance(code_value, (int, float)):
                         subtotal_code = int(code_value)
+                if fn == "AGGREGATE" and len(first) > 1:
+                    opt_value, _ = _eval_formula(
+                        first[1], sheet, ordered, by_col, by_row)
+                    if isinstance(opt_value, (int, float)):
+                        aggregate_option = int(opt_value)
             for arg in _split_args(args_text):
                 bounds = _arg_bounds(arg, sheet)
                 if bounds is None:
@@ -12685,9 +12837,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                              and o.row in sheet.hidden_rows
                              and o.col not in sheet.hidden_cols)
                     and not (fn == "AGGREGATE"
-                             and len(_split_args(args_text)) > 1
-                             and _split_args(args_text)[1]
-                             .strip() in ("1", "3", "5", "7")
+                             and aggregate_option in (1, 3, 5, 7)
                              and o.row in sheet.hidden_rows
                              and o.col not in sheet.hidden_cols)
                     for _hc, _hcs in _hidden_src.items()
@@ -12716,15 +12866,16 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                 and c_lo <= o.col <= c_hi
                                 and o.formula and re.match(
                                     r"\s*\+?\(?\s*(?:_xlfn\.)?"
-                                    r"(?:SUBTOTAL|SUM|SUMPRODUCT|"
-                                    r"SUMIF|SUMIFS|PRODUCT)\s*\(",
+                                    r"(?:SUBTOTAL|AGGREGATE|SUM|"
+                                    r"SUMPRODUCT|SUMIF|SUMIFS|"
+                                    r"PRODUCT)\s*\(",
                                     o.formula, re.IGNORECASE)
                                 and not (
-                                    fn in ("SUBTOTAL",
-                                           "AGGREGATE")
+                                    fn in ("SUBTOTAL", "AGGREGATE")
                                     and re.match(
                                         r"\s*\+?\(?\s*"
-                                        r"(?:_xlfn\.)?SUBTOTAL"
+                                        r"(?:_xlfn\.)?"
+                                        r"(?:SUBTOTAL|AGGREGATE)"
                                         r"\s*\(",
                                         o.formula,
                                         re.IGNORECASE))):
@@ -12790,8 +12941,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         if subtotal_cell is not None \
                                 and subtotal_cell.number is not None \
                                 and above and not (
-                                    fn in ("SUBTOTAL",
-                                           "AGGREGATE")
+                                    fn in ("SUBTOTAL", "AGGREGATE")
                                     and subtotal_cell.formula
                                     and re.match(
                                         r"\s*\+?\(?\s*"
@@ -13033,7 +13183,18 @@ def _total_formula_scale(formula: str):
                 inner = ok(item[2][0])
                 if inner is None:
                     return None
-                extra = 1.0 if item[1] in ("INT", "TRUNC") else 0.01
+                if item[1] == "ABS":
+                    extra = 0.0
+                elif item[1] == "INT":
+                    extra = 1.0
+                else:
+                    places = 0.0
+                    if len(item[2]) > 1 and \
+                            item[2][1][0] == "num":
+                        places = item[2][1][1]
+                    unit = 10.0 ** (-places)
+                    extra = 0.5 * unit if item[1] == "ROUND" \
+                        else unit
                 return (inner[0], inner[1], inner[2] + extra)
             if item[1] in ("IFERROR", "IFNA") and item[2]:
                 return ok(item[2][0])
@@ -16861,9 +17022,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                    for cand in list(candidates)]
             scale_info = _total_formula_scale(cell.formula) \
                 if cell.formula else None
-            row_scale, row_offset = (scale_info[0], scale_info[1]) \
-                if scale_info else (1.0, 0.0)
+            row_scale, row_offset, row_tol = scale_info \
+                if scale_info else (1.0, 0.0, 0.0)
             if any(_tol(cell_value, cand * row_scale + row_offset, n)
+                   or abs(cell_value - (cand * row_scale
+                                        + row_offset)) <= row_tol
                    for cand in candidates):
                 continue
             # A bare pair product with other numbers unexplained

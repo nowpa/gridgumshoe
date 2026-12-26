@@ -432,9 +432,11 @@ Honest list, not fine print:
   formula sums too short a range is checked against the
   numbers above it. Functions outside the re-evaluated set
   — dynamic arrays (`FILTER`/`SORT`/`UNIQUE`/`SEQUENCE`),
-  most statistics (`MEDIAN`/`MODE`/`VAR`/`QUARTILE`/`RANK`),
-  iterative finance (`IRR`/`XIRR`/`XNPV`/`RATE`), and
-  `LOOKUP`/`XMATCH` — are not recomputed; they earn an
+  rank/order statistics beyond
+  `MEDIAN`/`MODE`/`STDEV`/`VAR`/`LARGE`/`SMALL`/
+  `PERCENTILE`/`QUARTILE` (recomputed, including via
+  `SUBTOTAL`/`AGGREGATE` statistic codes), and iterative
+  finance (`IRR`/`XIRR`/`XNPV`/`RATE`) — are not recomputed; they earn an
   `unresolved-reference` warning rather than a silent pass,
   in CSV files too.
   `INDIRECT`/`OFFSET`,
@@ -542,7 +544,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 365 tests (repo only;
+python3 -m unittest discover -s tests   # 369 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 
