@@ -11809,3 +11809,112 @@ class ProbeRound20261226Night2122A(unittest.TestCase):
                  1, 358 / 360)]:
             self.assertFalse(self.stale(formula, good), formula)
             self.assertTrue(self.stale(formula, bad), formula)
+
+
+class ProbeRound20261226Night2122B(unittest.TestCase):
+    """21:22 probe B-line P1s: ", net" detail row treated
+    as a total, pretax label variants breaking net-income
+    composition, continuing-operations bottom line
+    unchecked (en+zh)."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def assert_clean(self, text):
+        self.assertEqual(
+            [f for f in self.run_csv(text)
+             if f.severity == "error"], [], text)
+
+    def assert_flags(self, text):
+        self.assertTrue(
+            any(f.code == "total-mismatch"
+                for f in self.run_csv(text)), text)
+
+    def test_net_detail_row_is_not_a_total(self):
+        self.assert_clean(
+            "Cash,100\n\"Accounts receivable, net\",200\n"
+            "Inventories,300\nTotal current assets,600\n")
+        self.assert_flags(
+            "Cash,100\n\"Accounts receivable, net\",200\n"
+            "Inventories,300\nTotal current assets,999\n")
+        self.assert_clean(
+            "\"Other income, net\",50\n"
+            "Interest income,50\nTotal other income,100\n")
+        self.assert_clean(
+            "Goodwill,100\n"
+            "\"Property and equipment, net\",200\n"
+            "Total assets,300\n")
+        # With gross/contra components above it stays a
+        # checked contra-asset total.
+        ar = ("Accounts receivable,500\n"
+              "Less: allowance for doubtful accounts,-50\n")
+        self.assert_clean(ar + "\"Accounts receivable, net\",450\n")
+        self.assert_flags(ar + "\"Accounts receivable, net\",999\n")
+
+    def test_pretax_label_variants_compose(self):
+        for label in (
+                "Income before income tax expense",
+                "Income before provision for income taxes",
+                "Income (loss) before income taxes",
+                "Earnings before income taxes",
+                "Profit before income tax"):
+            self.assert_clean(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},600\nIncome tax expense,100\n"
+                "Net income,500\n")
+            self.assert_flags(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},999\nIncome tax expense,100\n"
+                "Net income,899\n")
+        # The bare tax-expense spelling still deducts.
+        self.assert_clean(
+            "Income before income taxes,600\n"
+            "Provision for income taxes,100\n"
+            "Net income,500\n")
+
+    def test_continuing_operations_bottom_line(self):
+        for label in (
+                "Income from continuing operations",
+                "Net income from continuing operations",
+                "\"Income from continuing operations, "
+                "net of tax\""):
+            self.assert_clean(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},600\n")
+            self.assert_flags(
+                "Revenue,1000\nOperating expenses,400\n"
+                f"{label},999\n")
+        self.assert_clean(
+            "Revenue,400\nOperating expenses,1000\n"
+            "Loss from continuing operations,-600\n")
+        for label in ("繼續營業單位本期淨利", "繼續營業單位淨利",
+                      "繼續營業單位稅後淨利", "繼續營業本期淨利"):
+            self.assert_clean(
+                "營業收入,1000\n營業費用,400\n"
+                f"{label},600\n")
+            self.assert_flags(
+                "營業收入,1000\n營業費用,400\n"
+                f"{label},999\n")
+        # Continuing + discontinued compose net income
+        # without double-counting the detail rows.
+        self.assert_clean(
+            "Revenue,1000\nOperating expenses,400\n"
+            "Income from continuing operations,600\n"
+            "\"Loss from discontinued operations, "
+            "net of tax\",-100\nNet income,500\n")
+        self.assert_flags(
+            "Revenue,1000\nOperating expenses,400\n"
+            "Income from continuing operations,600\n"
+            "\"Loss from discontinued operations, "
+            "net of tax\",-100\nNet income,999\n")
+        self.assert_clean(
+            "營業收入,1000\n營業費用,400\n"
+            "繼續營業單位本期淨利,600\n停業單位損益,-100\n"
+            "本期淨利,500\n")
+        self.assert_flags(
+            "營業收入,1000\n營業費用,400\n"
+            "繼續營業單位本期淨利,600\n停業單位損益,-100\n"
+            "本期淨利,999\n")

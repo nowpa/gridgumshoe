@@ -11,6 +11,19 @@
 
 ### Fixed
 
+- Income-statement bottom lines: pretax variants
+  (`Income before income tax expense`, `Income before
+  provision for income taxes`, `Income (loss) before
+  income taxes`, `Earnings/Profit before income tax(es)`)
+  and continuing-operations lines (`Income from
+  continuing operations`, `, net of tax`, 繼續營業單位本期
+  淨利/稅後淨利） are recognised and compose net income
+  with discontinued operations instead of false-alarming
+  or passing unchecked. A `X, net` detail row inside a
+  list (`Accounts receivable, net` between Cash and
+  Inventories) is no longer treated as a total that
+  resets the segment; with gross/contra rows above it
+  stays a checked contra-asset total.
 - `MODE.MULT` is an array again: `SUM(MODE.MULT(...))`
   sums every mode instead of truncating to the first
   (AVERAGE/COUNT/COUNTA/MAX/MIN likewise); a scalar
@@ -142,7 +155,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-484 tests.
+487 tests.
 
 ## v0.1.0 — 2026-12-26
 

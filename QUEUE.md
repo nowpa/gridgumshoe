@@ -66,13 +66,13 @@ the billing-blocked private CI decision (nowpa).
   tests). A-line 3 resolved 2026-12-26 night (COUNTIF
   "<>x" blank already correct at HEAD, regression guard
   added; MODE.MULT array in aggregates; DAYS360 US
-  Feb-end; 484 tests). Remaining B 3 P1 for the next
-  mainline writer, each needs a regression test:
-  ", net" detail row treated as total + segment reset;
-  pretax label variants break net-income composition;
-  continuing-operations bottom line unchecked (en+zh).
-  v0.1.1 needs these fixed
-  plus 2 consecutive clean probe rounds and exact-commit
+  Feb-end; 484 tests). B-line 3 resolved 2026-12-26
+  night (", net" detail row needs gross/contra context
+  to be a total; pretax label variants; continuing-
+  operations bottom line en+zh incl. discontinued
+  composition; 487 tests). All 9 P1 from the 21:22
+  probe are fixed; v0.1.1 still needs 2 consecutive
+  clean probe rounds on the fixed HEAD and exact-commit
   CI green; publish queue 2026-12-27 one only.
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
@@ -314,7 +314,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (481 tests at the current freeze-round
+  rounds since (487 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

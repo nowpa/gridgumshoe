@@ -297,7 +297,10 @@ TOTAL_LABEL = re.compile(
     r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益(?:總額|合計)?|"
     r"(?:total\s+)?comprehensive\s+(?:income|loss)|"
     r"稅後損益|息稅前利益|息稅折舊攤銷前利益|"
-    r"(?:income|earnings|loss)\s+before\s+(?:income\s+)?tax(?:es)?|營業利益|營業淨利|稅前淨利|稅前利益|稅前淨損)"
+    r"(?:income(?:\s*\(loss\))?|earnings|loss|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
+    r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
+    r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)|繼續營業(?:本期)?(?:稅後)?淨利|"
+    r"營業利益|營業淨利|稅前淨利|稅前利益|稅前淨損)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:overall|combined|year[-\s]to[-\s]date)"
     r"(?:\s+(?:amount|sum|value|sales|revenue|income))?"
@@ -1101,7 +1104,7 @@ def _direction_override(total_text, row_text):
             return True
         return False
     if re.search(r"net\s+(?:income|profit)|operating\s+"
-                 r"(?:income|profit)|pretax|income\s+before\s+tax|"
+                 r"(?:income|profit)|pretax|before\s+(?:provision\s+for\s+)?(?:income\s+)?tax|continuing\s+operations|繼續營業|"
                  r"gross\s+profit|淨利|營業利益|稅前|毛利", total) \
             and re.fullmatch(
                 r"rent|wages?|salaries|salary|utilities|"
@@ -1203,8 +1206,11 @@ def _expense_deducts(total_text, row_text) -> bool:
     if re.fullmatch(
             r"(?:operating|net|gross|pretax)\s+"
             r"(?:income|profit|loss)|"
-            r"(?:income|loss|earnings)\s+before\s+"
-            r"(?:income\s+)?tax(?:es)?|"
+            r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+"
+            r"(?:provision\s+for\s+)?(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
+            r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+"
+            r"continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
+            r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)|"
             r"營業(?:利益|淨利|虧損|損益)|稅前(?:淨利|淨損|虧損|損益|利益)|"
             r"本期(?:淨利|淨損|虧損|損益)|毛利|營業毛利",
             row_text.strip(), re.IGNORECASE):
@@ -1407,7 +1413,8 @@ def _expense_deducts(total_text, row_text) -> bool:
             row_text, re.IGNORECASE):
         return False  # EBITDA adds depreciation back
     if re.search(r"operating\s+(?:income|profit|loss)|pretax|"
-                 r"(?:income|loss)\s+before\s+(?:income\s+)?tax|"
+                 r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?tax|"
+                 r"(?:income|loss|earnings)\s+from\s+continuing\s+operations|繼續營業單位|"
                  r"net\s+(?:income|profit|loss)|"
                  r"net\s+earnings|ebit|income\s+from\s+operations|"
                  r"(?:profit|earnings)\s+before\s+tax|"
@@ -2483,6 +2490,19 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
         return False  # Sales department headcount adds
     if _is_opening_label(text.strip()):
         return False  # the anchor itself never deducts
+    if re.fullmatch(
+            r"(?i)(?:income(?:\s*\(loss\))?|loss|earnings|"
+            r"profit)\s+before\s+(?:provision\s+for\s+)?"
+            r"(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
+            r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+"
+            r"continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
+            r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)",
+            text.strip()):
+        # A bottom-line component composes signed; its own
+        # words ("provision for income taxes") are not a
+        # deduction from the next bottom line. The bare
+        # tax-expense spelling still deducts below.
+        return False
     if re.search(r"ق[یي]مت.*تخف[یي]ف|رعایت.*قیمت|"
                  r"قیمت.*رعایت", text):
         return False  # discounted price, not a deduction
@@ -17235,6 +17255,42 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     for x in labels)
             if _progress_denom:
                 return False  # denominator, not a sum
+        _lab = normalize_label(cell.value).strip()
+        _net_detail = re.fullmatch(
+            r"(?i)([a-z][a-z', &/-]{0,60}),\s*net|"
+            r"([a-z][a-z', &/-]{0,60})\s*\(\s*net\s*\)|"
+            r"net\s+(accounts?\s+receivable|receivables|"
+            r"inventories|inventory|"
+            r"property,?\s+plant\s+and\s+equipment|"
+            r"fixed\s+assets)", _lab)
+        if _net_detail:
+            # "X, net" is a contra-asset total only when its
+            # gross/contra components sit in the segment
+            # above (Accounts receivable + Less: allowance ->
+            # Accounts receivable, net). Inside a plain list
+            # (Cash / Accounts receivable, net / Inventories
+            # -> Total current assets) it is a detail row:
+            # treating it as a total false-alarms twice and
+            # resets the segment for the real total below.
+            _base = next(g for g in _net_detail.groups() if g)
+            _base = re.sub(r"\s+", " ", _base).casefold()
+            for r2 in range(row - 1, -1, -1):
+                if r2 in _header_like:
+                    break
+                _above = label_of(r2)
+                if not _above:
+                    continue
+                _txt = normalize_label(_above.value).strip()
+                if is_total_label(_txt):
+                    break  # segment boundary above
+                if re.search(
+                        r"(?i)allowance|accumulated\s+"
+                        r"(?:depreciation|amortization)|"
+                        r"^less\b|備抵|累計折舊|累計攤銷",
+                        _txt) or re.sub(
+                        r"\s+", " ", _txt).casefold() == _base:
+                    return True
+            return False
         return is_total_label(cell.value)
 
     total_rows = {r for r in by_row if row_is_total(r)}
@@ -17349,11 +17405,15 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     _bottom_line = re.compile(
         r"(?i)(?:gross|operating|pretax|pre-tax|net|"
         r"comprehensive)\s+(?:income|profit|loss)|"
-        r"(?:income|loss|earnings)\s+before\s+"
-        r"(?:income\s+)?tax(?:es)?|ebitda|ebit|"
+        r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+"
+        r"(?:provision\s+for\s+)?(?:income\s+)?tax(?:es)?(?:\s+expense)?|"
+        r"(?:net\s+)?(?:income|loss|earnings)\s+from\s+"
+        r"continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|ebitda|ebit|"
         r"營業(?:毛利|利益|淨利|虧損|損益)|毛利|"
         r"稅前(?:淨利|淨損|虧損|損益|利益)|"
-        r"本期(?:淨利|淨損|虧損|損益)|綜合損益(?:總額)?")
+        r"本期(?:淨利|淨損|虧損|損益)|綜合損益(?:總額)?|"
+        r"繼續營業單位(?:本期)?(?:稅後)?(?:淨利|淨損|損益)|"
+        r"繼續營業(?:本期)?(?:稅後)?淨利")
     def _numeric_row(r2):
         return any(isinstance(o.value, (int, float))
                    or (isinstance(o.value, str)
