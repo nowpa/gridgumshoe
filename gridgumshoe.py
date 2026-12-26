@@ -116,6 +116,17 @@ TOTAL_LABEL = re.compile(
     r"gross\s+margin|net\s+debt|淨負債|淨債務|"
     r"net\s+working\s+capital|營運資金淨額|"
     r"net\s+operating\s+income|營業現金淨額|"
+    r"net\s+(?:operating\s+)?cash\s+flows?|"
+    r"total\s+(?:kcal|calories|emissions|waste|energy|water)|"
+    r"總熱量|熱量總計|碳排放總量|排放總量|廢棄物總量|"
+    r"總耗水量|總耗電量|總用水量|總用電量|"
+    r"enterprise\s+value|企業價值|"
+
+    r"net\s+(?:written|earned)\s+premium|自留保費|淨簽單保費|"
+    r"total\s+market\s+cap(?:italization)?|總市值|市值總計|"
+    r"reorder\s+point|訂購點|再訂購點|"
+    r"(?:parallel|equivalent)\s+resistance|等效電阻|並聯總電阻|"
+    r"total\s+(?:power|energy|area)|總功率|總面積|總耗電量|"
     r"保險給付總額|給付總額)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:합계|총계|소계|총액|합계금액|총금액|총합계|소계금액|합계액|"
@@ -753,6 +764,20 @@ def _expense_deducts(total_text, row_text) -> bool:
     # closing-outflow vocabulary below would deduct).
     if _is_opening_label(row_text.strip()):
         return False
+    if re.search(r"enterprise\s+value|企業價值", total_text,
+                 re.IGNORECASE) and re.search(
+            r"^cash|現金及約當現金|現金$", row_text.strip(),
+            re.IGNORECASE):
+        return True  # EV = market cap + debt - cash
+    if re.search(r"cogs|cost\s+of\s+goods|銷貨成本",
+                 total_text, re.IGNORECASE) and re.search(
+            r"ending\s+inventory|期末存貨|期末庫存",
+            row_text, re.IGNORECASE):
+        return True  # COGS = beginning + purchases - ending
+    if re.search(r"net\s+(?:written|earned)|自留|淨簽單",
+                 total_text, re.IGNORECASE) and re.search(
+            r"ceded|分出|再保分出", row_text, re.IGNORECASE):
+        return True  # net written = gross - ceded
     if re.search(r"ebitda|息稅折舊攤銷前", total_text,
                  re.IGNORECASE) and re.search(
             r"interest|利息|所得稅|income\s+tax|^tax|稅|"
@@ -1042,6 +1067,8 @@ def _metric_kind(text):
     if not text:
         return None
     t = text.casefold()
+    if "功率" in t:
+        return None  # power is not a rate despite 率
     if re.search(
             r"市佔|佔有|占有|份額|market\s+share|佔比|占比", t):
         return None  # composition share: parts sum to total
@@ -1089,7 +1116,8 @@ def _metric_kind(text):
         r"(?<![a-z])(?:margin|churn|rating)(?![a-z])|"
         r"discount\s*(?:%|rate)|折扣\s*(?:%|率)|毛利\s*%|"
         r"(?:credit|fico|risk|quality|weighted)\s+score|"
-        r"(?<![a-z])(?:cvr|cpl|apy|apr|wacc|arppu)(?![a-z])|"
+        r"(?<![a-z])(?:cvr|cpl|apy|apr|wacc|arppu|oee|ppm|trir|cpi|spi)(?![a-z])|"
+        r"carbon\s+intensity|油耗|成本績效指數|用水強度|碳強度|"
         r"p\s*/\s*e|本益比|percentile|百分位|p9[59]|p99|"
         r"(?<![a-z])mode(?![a-z])|眾數|众数|"
         r"temperature|溫度|温度|humidity|濕度|湿度|"
@@ -1978,6 +2006,9 @@ def is_total_label(text) -> bool:
     label = re.sub(r"\s*[-–—]\s*(?=[A-Za-z%])", " ", label)
     if TOTAL_LABEL.match(label):
         return True
+    if re.match(r"(?i)(?:total|average|overall)\s+\S|總\S",
+                label) and _metric_kind(label):
+        return True  # Total defect rate / Total OEE / 總不良率
     if re.search(r"(?:未含|不含).+(?:總計|合計|小計)$", label) or \
             re.match(r"(?i)total\s+(?:excluding|excl\.?|before)\b",
                      label):
@@ -4857,6 +4888,14 @@ def _parse_formula(formula: str):
 _EMPTY = object()
 
 
+class _SparseCount(list):
+    """COUNTIF(A:XFD,"=") is arithmetic, not 17B items."""
+    def __init__(self, extra):
+        super().__init__(); self._extra = extra
+    def __len__(self):
+        return super().__len__() + self._extra
+
+
 class _Range:
     __slots__ = ("bounds",)
 
@@ -5298,7 +5337,15 @@ class _Evaluator:
                                 op, 0.0 if a is None else a,
                                 0.0 if b is None else b))
                         elif op == "&":
-                            row.append(f"{a}{b}")
+                            def _gt(v):
+                                if v is None:
+                                    return ""
+                                if isinstance(v, bool):
+                                    return "TRUE" if v else "FALSE"
+                                if isinstance(v, (int, float)):
+                                    return _general_text(v)
+                                return str(v)
+                            row.append(_gt(a) + _gt(b))
                         else:
                             x, y = self.number(a), \
                                 self.number(b)
@@ -5388,7 +5435,12 @@ class _Evaluator:
                           ignore_errors=False, count_mode=False):
         numbers = []
         for arg in args:
-            value = self.eval(arg)
+            try:
+                value = self.eval(arg)
+            except _KnownError:
+                if count_mode:
+                    continue  # COUNT(NA()) is 0, not #N/A
+                raise
             if isinstance(value, _Range):
                 numbers.extend(self.range_numbers(
                     value.bounds, skip_hidden=skip_hidden,
@@ -5471,8 +5523,11 @@ class _Evaluator:
                     for _, criteria in pairs):
                 _b = pairs[0][0]
                 _area = (_b[1] - _b[0] + 1) * (_b[3] - _b[2] + 1)
-                out.extend([1.0] * max(
-                    _area - len(offsets), 0))
+                _blank = max(_area - len(offsets), 0)
+                if _blank > 1_000_000:
+                    out = _SparseCount(_blank)
+                else:
+                    out.extend([1.0] * _blank)
             for dr, dc in sorted(offsets):
                 if all(_criteria_match(
                         self.sheet.cells.get((b[0] + dr, b[2] + dc)),
@@ -5654,12 +5709,16 @@ class _Evaluator:
             if len(args) < 3:
                 raise _KnownError("SWITCH arity")
             probe = self.scalar(self.eval(args[0]))
+            if probe is None:
+                probe = 0.0  # blank coerces to 0
             pairs = args[1:]
             default = pairs[-1] if len(pairs) % 2 else None
             if default is not None:
                 pairs = pairs[:-1]
             for i in range(0, len(pairs), 2):
                 candidate = self.scalar(self.eval(pairs[i]))
+                if candidate is None:
+                    candidate = 0.0
                 if type(candidate) is type(probe) and \
                         candidate == probe or (
                         isinstance(candidate, (int, float))
@@ -5684,7 +5743,11 @@ class _Evaluator:
             if fn == "COUNTA":
                 count = 0
                 for arg in args:
-                    value = self.eval(arg)
+                    try:
+                        value = self.eval(arg)
+                    except _KnownError:
+                        count += 1  # COUNTA(NA()) counts it
+                        continue
                     if isinstance(value, _Range):
                         count += sum(
                             1 for cell in self.range_cells(value.bounds)
@@ -6211,6 +6274,8 @@ class _Evaluator:
                 "utf-16-le")) // 2)  # Excel: UTF-16 units
         if fn == "VALUE":
             value = self.scalar(self.eval(args[0]))
+            if value is None:
+                return 0.0  # VALUE(blank)
             text = str(value).strip()
             # Excel VALUE is stricter than the CSV money
             # parser: no K/M suffixes, no Chinese numerals.
@@ -6292,8 +6357,9 @@ class _Evaluator:
                 raise _KnownError("DATE out of range")
             return float(serial)
         if fn == "TIME":
-            hour, minute, second = (self.number(self.eval(a))
-                                    for a in args[:3])
+            hour, minute, second = (
+                int(self.number(self.eval(a)))
+                for a in args[:3])  # Excel truncates
             if max(hour, minute, second) > 32767:
                 # Excel caps each TIME argument at 32767
                 # (#NUM! above), even when the wrapped
@@ -6782,6 +6848,9 @@ def _criteria_match(cell, criteria, date1904=False) -> bool:
     """Excel *IF criteria: ">=10", "<>x", "=x", wildcards, blanks."""
     if cell is not None and cell.formula and cell.value is None:
         raise _Unknown("uncached formula input")
+    if criteria is None:
+        return cell is None or (
+            cell.value is None and not cell.formula)
     value = None
     if cell is not None:
         if cell.number is not None and not isinstance(cell.value, bool):
@@ -7419,6 +7488,130 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                     f"value is {cell.number:g}")
 
 
+_UNIT_FAMILIES = [
+    {"kg": 1000.0, "g": 1.0, "mg": 0.001},
+    {"km": 1000.0, "m": 1.0, "cm": 0.01, "mm": 0.001},
+    {"l": 1000.0, "ml": 1.0},
+    {"小時": 60.0, "小时": 60.0, "分鐘": 1.0, "分钟": 1.0},
+    {"lb": 16.0, "oz": 1.0},
+    {"ft": 12.0, "in": 1.0},
+]
+
+
+def _unit_expected(cells, total_cell):
+    """Mixed-unit sum converted to the total's unit:
+    10kg + 1000g = 11kg, not 1010."""
+    def unit_of(cell):
+        if not isinstance(cell.value, str):
+            return None
+        m = _UNIT_SUFFIX.search(cell.value.strip())
+        return m.group(0).strip().casefold() if m else None
+    total_unit = unit_of(total_cell)
+    if not total_unit:
+        return None
+    for family in _UNIT_FAMILIES:
+        if total_unit not in family:
+            continue
+        parts = [(unit_of(c), c.number) for c in cells
+                 if c.number is not None]
+        if len(parts) < 2 or any(
+                u not in family for u, _ in parts):
+            return None
+        if len({u for u, _ in parts}) < 2:
+            return None
+        return sum(v * family[u] for u, v in parts) \
+            / family[total_unit]
+    return None
+
+
+def _semantic_expected(pairs, total_text):
+    """Domain totals that are not sums: league points
+    (3W+D or 2W+D), chargeable weight max(actual,
+    volumetric), calories 4/4/9/7."""
+    t = (total_text or "").casefold()
+    def find(pattern):
+        return [pair[1] for pair in pairs
+                if re.search(pattern, pair[0] or "", re.IGNORECASE)]
+    wins, draws = find(r"\bwins?\b|勝場|勝"), find(
+        r"\bdraws?\b|和局|平局|和")
+    if wins and draws and re.search(r"points?|積分|總分", t):
+        bonus = sum(find(r"bonus|獎分|加分"))
+        deduct = sum(find(r"deduct|penalt|扣分"))
+        known = re.compile(
+            r"\bwins?\b|勝|\bdraws?\b|和|平局|"
+            r"\bloss(?:es)?\b|敗|負場|bonus|獎分|加分|"
+            r"deduct|penalt|扣分", re.IGNORECASE)
+        if any(not known.search(label or "")
+               for label, *_ in pairs):
+            return None  # unmodelled component: do not judge
+        return {3 * sum(wins) + sum(draws) + bonus - deduct,
+                2 * sum(wins) + sum(draws) + bonus - deduct}
+    actual = find(r"actual|實際重量|實重")
+    volum = find(r"volumetric|dimensional|材積|體積重量|抛重")
+    if actual and volum and re.search(r"weight|重量", t):
+        return {max(actual[0], volum[0])}
+    price = find(r"unit\s*price|單價|单价")
+    qty = find(r"^(?:qty|quantity|數量|数量|件數)$")
+    if price and qty and re.search(r"total|總計|合計|金額", t):
+        expected = price[0] * qty[0]
+        for _pair in pairs:
+            label, v = _pair[0], _pair[1]
+            if re.search(r"unit\s*price|單價|单价|"
+                         r"^(?:qty|quantity|數量|数量|件數)$",
+                         label or "", re.IGNORECASE):
+                continue
+            _pct = len(_pair) > 2 and _pair[2]
+            _amt = abs(v) * price[0] * qty[0] \
+                if _pct and abs(v) <= 1 else \
+                abs(v) * price[0] * qty[0] / 100.0 \
+                if _pct else abs(v)
+            if re.search(r"discount|折扣|優惠", label or "",
+                         re.IGNORECASE):
+                expected -= _amt
+            elif re.search(r"tax|shipping|稅|運費|fee|手續費",
+                           label or "", re.IGNORECASE):
+                expected += _amt
+        return {expected}
+    share_price = find(r"share\s+price|stock\s+price|股價")
+    shares = find(r"shares?\s+outstanding|流通股|股數|股份數")
+    if share_price and shares and re.search(
+            r"market\s+cap|市值", t):
+        return {share_price[0] * shares[0]}
+    demand = find(r"daily\s+demand|每日需求|日需求")
+    lead = find(r"lead\s+time|前置時間|前置期")
+    safety = find(r"safety\s+stock|安全庫存|安全存量")
+    if demand and lead and re.search(
+            r"reorder\s+point|訂購點|再訂購點", t):
+        return {demand[0] * lead[0]
+                + (safety[0] if safety else 0)}
+    resistors = find(r"resistor|電阻|电阻")
+    if len(resistors) >= 2 and re.search(
+            r"parallel|並聯|并联|equivalent\s+resistance|"
+            r"等效電阻|總電阻", t) and all(
+            v for v in resistors):
+        return {1.0 / sum(1.0 / v for v in resistors)}
+    power = find(r"^power$|功率")
+    hours = find(r"^hours?$|時數|小时|小時")
+    if power and hours and re.search(
+            r"energy|耗電|用電量|電量", t):
+        return {power[0] * hours[0]}
+    voltage = find(r"voltage|電壓|电压")
+    current = find(r"^current$|電流|电流")
+    if voltage and current and re.search(r"power|功率", t):
+        return {voltage[0] * current[0]}
+    length = find(r"^length$|長度|长度|^長$|^长$")
+    width = find(r"^width$|寬度|宽度|^寬$|^宽$")
+    if length and width and re.search(r"area|面積|面积", t):
+        return {length[0] * width[0]}
+    protein, carb = find(r"protein|蛋白"), find(r"carb|碳水|醣")
+    fat, alcohol = find(r"\bfat\b|脂肪"), find(r"alcohol|酒精")
+    if protein and carb and fat and re.search(
+            r"kcal|calories|大卡|熱量|卡路里|千卡", t):
+        return {4 * protein[0] + 4 * carb[0] + 9 * fat[0]
+                + (7 * alcohol[0] if alcohol else 0)}
+    return None
+
+
 def check_sheet(sheet: Sheet) -> list[Finding]:
     findings: list[Finding] = []
 
@@ -7919,7 +8112,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             return value, err
 
         for _gm in list(re.finditer(
-                r"\b(IF|IFNA|CHOOSE|IFS|SWITCH|LET)\s*\(",
+                r"\b(IF|IFNA|CHOOSE|IFS|SWITCH|LET|COUNT|COUNTA)\s*\(",
                 _div_scan, re.IGNORECASE)):
             _depth, _end = 0, None
             for _i in range(_gm.end() - 1, len(_div_scan)):
@@ -7938,6 +8131,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 _orig = _args
             _fn = _gm.group(1).upper()
             _dead = set()
+            if _fn in ("COUNT", "COUNTA"):
+                _dead = set(range(len(_args)))
             if _fn == "LET" and len(_args) >= 3:
                 _bind = {}
                 for _j in range(0, len(_args) - 1, 2):
@@ -8149,6 +8344,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     "YEAR", "MONTH", "DAY", "WEEKDAY", "EDATE",
                     "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY",
                     "CHAR", "CODE", "TEXT", "NA", "INDIRECT", "OFFSET",
+                    "LET", "TRUE", "FALSE", "AGGREGATE", "ISERROR",
+                    "ISERR", "ISNA", "ISBLANK", "ISNUMBER", "ISTEXT",
+                    "ISLOGICAL", "COUNTBLANK",
                     "NOW", "TODAY", "RAND", "RANDBETWEEN",
                     "RANDARRAY", "WEBSERVICE", "HYPERLINK",
                     "CELL", "INFO"}})
@@ -8811,7 +9009,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 if bounds is None:
                     if fn in ("SUM", "AVERAGE", "COUNT", "MIN", "MAX",
                               "PRODUCT") and arg.upper() not in (
-                            "TRUE", "FALSE") and (
+                            "TRUE", "FALSE") and arg.casefold() not in {
+                            m.casefold() for m in re.findall(
+                                r"LET\s*\(\s*([A-Za-z_][A-Za-z0-9_.]*)",
+                                formula, re.IGNORECASE)} and (
                             re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", arg)
                             or "#" in arg or "[" in arg):
                         # A name/table/spill reference we cannot
@@ -9291,7 +9492,20 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
 
     def row_is_total(row: int) -> bool:
         cell = label_of(row)
-        return bool(cell and is_total_label(cell.value))
+        if not cell:
+            return False
+        if re.fullmatch(
+                r"(?i)cogs|cost\s+of\s+goods\s+sold|銷貨成本",
+                normalize_label(cell.value)):
+            # COGS is a component under gross profit unless
+            # beginning/purchases inventory rows sit above.
+            return any(
+                isinstance(o.value, str) and re.search(
+                    r"beginning\s+inventory|purchases|"
+                    r"期初存貨|進貨", o.value, re.IGNORECASE)
+                for r2 in by_row if r2 < row
+                for o in by_row[r2])
+        return is_total_label(cell.value)
 
     total_rows = {r for r in by_row if row_is_total(r)}
     # Closing balance / 期末餘額 with an opening anchor above
@@ -9304,9 +9518,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                    normalize_label(o.value))
                if isinstance(o.value, str) else False
                for o in cells)}
+    _cogs_rows = {r for r in total_rows if label_of(r)
+                  and re.fullmatch(
+                      r"(?i)cogs|cost\s+of\s+goods\s+sold|"
+                      r"銷貨成本",
+                      normalize_label(label_of(r).value))}
     for r, cells in by_row.items():
         if any(_is_closing_label(o.value) for o in cells) \
-                and any(o < r for o in _opening_rows):
+                and any(o < r for o in _opening_rows) \
+                and not any(c > r for c in _cogs_rows):
+            # Ending inventory above a COGS bottom line is
+            # a component, not a closing total.
             total_rows.add(r)
     # Statement of changes in equity: 本期淨利 between 期初權益
     # and 期末權益/權益總計 is a rollforward component, not a
@@ -9622,6 +9844,46 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 multiplier = 1.0
             target = (cell_value - formula_offset) \
                 / formula_scale * multiplier
+            _sem_pairs = []
+            for _o in _column_cells(cell.col):
+                if _o.row >= r or _o.row in total_rows \
+                        or _o.row in header_rows \
+                        or _o.number is None:
+                    continue
+                _lab = label_of(_o.row)
+                _sem_pairs.append((
+                    _lab.value if _lab else "", _o.number,
+                    _o.is_percent_format or (
+                        isinstance(_o.value, str)
+                        and _o.value.strip().endswith("%"))))
+            _unit_exp = _unit_expected(
+                [_o for _o in _column_cells(cell.col)
+                 if _o.row < r and _o.row not in total_rows
+                 and _o.row not in header_rows], cell)
+            if _unit_exp is not None:
+                if not _tol(target, _unit_exp, 3):
+                    findings.append(Finding(
+                        "error", "total-mismatch", sheet.name,
+                        cell.ref,
+                        f"labelled total is "
+                        f"{_fmt(cell_value)} but the parts "
+                        f"convert to {_fmt(_unit_exp)}"))
+                continue
+            _sem = _semantic_expected(
+                _sem_pairs,
+                (label.value if label else "") + " "
+                + header_text.get(cell.col, ""))
+            if _sem is not None:
+                if not any(_tol(target, _e, len(_sem_pairs))
+                           for _e in _sem):
+                    findings.append(Finding(
+                        "error", "total-mismatch", sheet.name,
+                        cell.ref,
+                        f"labelled total is "
+                        f"{_fmt(cell_value)} but the domain "
+                        f"formula gives "
+                        f"{_fmt(sorted(_sem)[-1])}"))
+                continue
             # KPI metric: the total label or the column
             # header carries non-sum semantics (unique /
             # cumulative / median / peak / average-ratio).
@@ -10912,6 +11174,37 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         cell.formula, sheet, ordered, by_col, by_row)
             if cell_value is None:
                 continue
+            _unit_exp = _unit_expected(
+                [o for o in by_row.get(cell.row, ())
+                 if o.col < c], cell)
+            if _unit_exp is not None:
+                if not _tol(cell_value, _unit_exp, 3):
+                    findings.append(Finding(
+                        "error", "total-mismatch", sheet.name,
+                        cell.ref,
+                        f"labelled total is "
+                        f"{_fmt(cell_value)} but the parts "
+                        f"convert to {_fmt(_unit_exp)}"))
+                continue
+            _sem = _semantic_expected(
+                [(header_text.get(o.col, ""), o.number,
+                  o.is_percent_format or (
+                      isinstance(o.value, str)
+                      and o.value.strip().endswith("%")))
+                 for o in by_row.get(cell.row, ())
+                 if o.col < c and o.number is not None],
+                header_text.get(c, ""))
+            if _sem is not None:
+                if not any(_tol(cell_value, _e, 3)
+                           for _e in _sem):
+                    findings.append(Finding(
+                        "error", "total-mismatch", sheet.name,
+                        cell.ref,
+                        f"labelled total is "
+                        f"{_fmt(cell_value)} but the domain "
+                        f"formula gives "
+                        f"{_fmt(sorted(_sem)[-1])}"))
+                continue
             # KPI row: the row label (Unique users /
             # Cumulative signups / Median cycle days / NPS /
             # Revenue per employee ...) or the Total header
@@ -11983,6 +12276,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             return None
         t = normalize_label(text)
         if not _kpi_label.match(t):
+            # Qualified generic KPI header: Total defect
+            # rate / Total OEE / 總不良率 is a bounded total
+            # even though the metric name is not listed.
+            if header and re.match(
+                    r"(?:total|average|overall|總|平均)",
+                    t, re.IGNORECASE):
+                return _metric_kind(t)
             return None
         if header and not re.search(
                 r"total|average|overall|median|cumulative|"
@@ -12036,8 +12336,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if _rev and _cost is not None:
                     _expected = (_rev - _cost) / _rev
                     _value = value_cell.number
-                    if _tol(_value, _rev - _cost, 2):
-                        continue  # gross margin amount
+                    if _tol(_value, _rev - _cost, 2) and \
+                            not re.search(
+                                r"rate|%|率", cell.value,
+                                re.IGNORECASE):
+                        continue  # plain gross margin amount
                     if abs(_value) > 1:
                         _value /= 100.0
                     if abs(_value - _expected) > 0.0011:

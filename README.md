@@ -243,6 +243,14 @@ Honest list, not fine print:
   `Net income`, 營業毛利／營業利益／稅前淨利／本期淨利） are
   checked as segments (COGS/SG&A/finance costs deduct,
   EBITDA adds depreciation back, a tax benefit adds).
+  Domain totals that are not sums (league points,
+  chargeable weight, calories, invoice unit price ×
+  quantity, enterprise value, COGS, net written premium,
+  market cap, reorder point, parallel resistance, power/
+  energy/area, mixed-unit sums) verify by their known
+  formula when component labels are recognised;
+  unrecognised domain formulas fall back to the sum check,
+  so label components plainly.
   `Closing balance` / `Ending balance` / `Month-end` /
   期末餘額 (and 期末庫存/結存/ending inventory, 剩餘預算/
   remaining budget with a budget anchor) are checked only
@@ -257,7 +265,7 @@ Honest list, not fine print:
   against their parts, not summed: `Peak` is the maximum,
   `Total unique`/`Total distinct` must lie between the
   largest part and their sum, `Cumulative` is the last
-  value, `Median` is the median, and average/ratio metrics
+  value, `Median` must lie between the subgroup medians, and average/ratio metrics
   (AOV, NPS, revenue per employee) must lie within the
   parts' range. A total value shifted one column right of
   its inputs (empty amount column, value over a note
@@ -397,7 +405,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 212 tests (repo only;
+python3 -m unittest discover -s tests   # 218 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

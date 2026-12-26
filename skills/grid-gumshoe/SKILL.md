@@ -52,3 +52,5 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
   With `--format json`, parse stdout only — the human
   error line is on stderr, and the JSON carries
   `"schema_version": 1`.
+
+Domain totals that are not sums (league points, chargeable weight, calories, invoice price × quantity, enterprise value, COGS, market cap, reorder point, parallel resistance, power/energy/area, mixed units) are verified by formula when component labels are recognised.

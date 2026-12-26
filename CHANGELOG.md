@@ -44,7 +44,15 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   metrics instead of row sums, a tax row whose label
   carries the rate ("Tax 5%,15") is the computed amount,
   and `&` concatenation keeps Excel's 15-significant-digit
-  General text.
+  General text. Later freeze rounds: domain totals that are
+  not sums verify by their formula (league points 3W+D/2W+D,
+  chargeable weight max(actual, volumetric), calories
+  4/4/9/7, invoice unit price × quantity, enterprise value,
+  COGS, net written premium), ESG totals (Total emissions/
+  waste/energy/water) and bounded KPIs (OEE, PPM, TRIR,
+  CPI/SPI, Total defect rate) verify against their parts,
+  and COUNTIF over a whole-grid blank range is counted
+  arithmetically instead of materialising billions of cells.
 
 - Sixth probe round (A/B): 淨流出/淨流入/淨減少 and
   `Net outflow`/`Net decrease in cash` are positive

@@ -4824,3 +4824,174 @@ class FreezeProbe7_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe8_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def test_semantic_and_blank(self):
+        for good, bad in [
+                ("Item,Count\nWins,10\nDraws,5\nLosses,3\n"
+                 "Total Points,35\n",
+                 "Item,Count\nWins,10\nDraws,5\nLosses,3\n"
+                 "Total Points,18\n"),
+                ("Item,kg\nActual weight,8\n"
+                 "Volumetric weight,12\nTotal Weight,12\n",
+                 "Item,kg\nActual weight,8\n"
+                 "Volumetric weight,12\nTotal Weight,20\n"),
+                ("Item,g\nProtein,10\nCarbs,20\nFat,10\n"
+                 "Total kcal,210\n",
+                 "Item,g\nProtein,10\nCarbs,20\nFat,10\n"
+                 "Total kcal,40\n"),
+                ("Item,Amount\nUnitPrice,100\nQty,2\n"
+                 "Discount,10\nTotal,190\n",
+                 "Item,Amount\nUnitPrice,100\nQty,2\n"
+                 "Discount,10\nTotal,92\n"),
+                ("Item,Amount\nCash received,500\n"
+                 "Cash paid,200\nNet operating cash flow,300\n",
+                 "Item,Amount\nCash received,500\n"
+                 "Cash paid,200\nNet operating cash flow,700\n"),
+                ("Item,Amount\nRevenue,1000\nCOGS,600\n"
+                 "Gross margin rate,40%\n",
+                 "Item,Amount\nRevenue,1000\nCOGS,600\n"
+                 "Gross margin rate,400\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+        # COUNTIF over the whole grid is arithmetic, not OOM.
+        xml = ('<worksheet><sheetData><row r="9">'
+               '<c r="Z9"><f>COUNTIF(A:XFD,"=")</f>'
+               '<v>17179869184</v></c></row>'
+               '</sheetData></worksheet>')
+        self.assertNotIn("stale-or-wrong-total",
+                         {c for c, _ in codes(self.book(xml))})
+        for formula, cached in [
+                ('SWITCH(C1,0,"zero","def")', '"zero"')]:
+            pass
+
+
+class FreezeProbe9_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_esg_oee_row_kpi(self):
+        for good, bad in [
+                ("Item,t\nScope 1,100\nScope 2,200\nScope 3,300\n"
+                 "Total emissions,600\n",
+                 "Item,t\nScope 1,100\nScope 2,200\nScope 3,300\n"
+                 "Total emissions,999\n"),
+                ("Item,OEE\nA,68\nB,72\nTotal,70\n",
+                 "Item,OEE\nA,68\nB,72\nTotal,140\n"),
+                ("Jan,Feb,Total defect rate\n10,20,15\n",
+                 "Jan,Feb,Total defect rate\n10,20,30\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe10_20261226(unittest.TestCase):
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def stale(self, formula, cached, rows=""):
+        xml = ('<worksheet><sheetData>' + rows +
+               f'<row r="9"><c r="Z9"><f>{formula}</f>'
+               f'<v>{cached}</v></c></row>'
+               '</sheetData></worksheet>')
+        return self.book(xml)
+
+    def test_time_count_concat(self):
+        for formula, good, bad in [
+                ("TIME(12.5,0,0)", 0.5, 0.5208),
+                ("COUNT(NA())", 0, 1),
+                ("COUNT(1,NA())", 1, 2),
+                ("COUNTA(NA())", 1, 0),
+                ("COUNT(1/0)", 0, 1)]:
+            self.assertEqual(self.stale(formula, good), [], formula)
+            self.assertTrue(self.stale(formula, bad), formula)
+        rows = ('<row r="1"><c r="A1"><v>1</v></c>'
+                '<c r="B1" t="inlineStr"><is><t>|x</t></is></c>'
+                '</row>')
+        self.assertEqual(self.stale(
+            'SUMPRODUCT(--((A1&amp;B1)="1|x"))', 1, rows), [])
+        self.assertTrue(self.stale(
+            'SUMPRODUCT(--((A1&amp;B1)="1|x"))', 0, rows))
+
+
+class FreezeProbe11_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_ev_cogs_net_written(self):
+        for good, bad in [
+                ("Item,Amount\nMarket cap,1000\nTotal debt,300\n"
+                 "Cash,200\nEnterprise value,1100\n",
+                 "Item,Amount\nMarket cap,1000\nTotal debt,300\n"
+                 "Cash,200\nEnterprise value,1500\n"),
+                ("Item,Amount\nBeginning inventory,100\n"
+                 "Purchases,500\nEnding inventory,150\n"
+                 "COGS,450\n",
+                 "Item,Amount\nBeginning inventory,100\n"
+                 "Purchases,500\nEnding inventory,150\n"
+                 "COGS,750\n"),
+                ("Item,Amount\nGross written premium,1000\n"
+                 "Ceded premium,300\nNet written premium,700\n",
+                 "Item,Amount\nGross written premium,1000\n"
+                 "Ceded premium,300\nNet written premium,1300\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe12_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_semantic_percent_points_kpi_market(self):
+        for good, bad in [
+                ("Item,Amount\nUnit Price,100\nQty,2\n"
+                 "Discount,10%\nTotal,180\n",
+                 "Item,Amount\nUnit Price,100\nQty,2\n"
+                 "Discount,10%\nTotal,199.9\n"),
+                ("Item,Count\nHome wins,5\nAway wins,5\n"
+                 "Draws,5\nBonus points,3\nTotal Points,38\n",
+                 "Item,Count\nHome wins,5\nAway wins,5\n"
+                 "Draws,5\nBonus points,3\nTotal Points,20\n"),
+                ("Plant,Defect rate\nA,10\nB,20\n"
+                 "Total defect rate,15\n",
+                 "Plant,Defect rate\nA,10\nB,20\n"
+                 "Total defect rate,50\n"),
+                ("Item,Amount\nShare price,50\n"
+                 "Shares outstanding,2000000\n"
+                 "Total market cap,100000000\n",
+                 "Item,Amount\nShare price,50\n"
+                 "Shares outstanding,2000000\n"
+                 "Total market cap,2000050\n"),
+                ("Item,Units\nDaily demand,100\nLead time,5\n"
+                 "Safety stock,50\nReorder point,550\n",
+                 "Item,Units\nDaily demand,100\nLead time,5\n"
+                 "Safety stock,50\nReorder point,155\n"),
+                ("Item,Ohms\nResistor 1,10\nResistor 2,10\n"
+                 "Parallel resistance,5\n",
+                 "Item,Ohms\nResistor 1,10\nResistor 2,10\n"
+                 "Parallel resistance,20\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+
+class FreezeProbe13_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_power_area_units(self):
+        for good, bad in [
+                ("項目,數值\n功率,2\n時數,5\n總耗電量,10\n",
+                 "項目,數值\n功率,2\n時數,5\n總耗電量,7\n"),
+                ("項目,數值\n電壓,12\n電流,2\n總功率,24\n",
+                 "項目,數值\n電壓,12\n電流,2\n總功率,14\n"),
+                ("Item,Value\nLength,5\nWidth,4\nTotal area,20\n",
+                 "Item,Value\nLength,5\nWidth,4\nTotal area,9\n"),
+                ("Item,Weight\nA,10kg\nB,1000g\nTotal,11kg\n",
+                 "Item,Weight\nA,10kg\nB,1000g\nTotal,1010kg\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
