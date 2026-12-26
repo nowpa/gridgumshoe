@@ -133,6 +133,35 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 02:52 found new P1 (freeze stays
+  reset; 02:22 B-line fixed 9c08d9f, 514 tests; CI red
+  only on QUEUE test-count claim, fixed with this entry).
+  A x3 (LO oracle): *IF/*IFS criteria strip trailing
+  spaces (COUNTIF "apple" over "apple " cached 0
+  recomputes 1; wildcard and reverse too); 255-char
+  limit unmodelled (COUNTIF/SUMIF criteria >255 cached
+  0 recompute count; MATCH/VLOOKUP >255 should be
+  #VALUE!/unknown, XMATCH exempt); financial type
+  non-0/1 extrapolated (PMT/FV type=2 or 0.5 must
+  normalise to 1; PV/NPER/RATE/IPMT/PPMT same branch).
+  A watch: MATCH match_type 0.5/-0.5 sign semantics;
+  VALUE/DATEVALUE yearless date unresolved.
+  B x3: rollforward additions deduct (Opening
+  provision/Charge for the year, Opening allowance/
+  Bad debt expense, 期初禮券負債/本期售出禮券）;
+  rollforward movement signs (Shares issued deducts
+  under Closing shares, Revenue recognized adds under
+  Closing backlog, 處分資產轉出累計折舊 adds under
+  期末累計折舊）; standard closings unchecked wrong
+  passes (contract/warranty liability en+zh, 期末商譽，
+  自由現金流量）.
+  C blocked by execution-risk check; static candidates:
+  DV list linear membership x deadline interval (mainline
+  scaled check: 100k list x 500 cells 4.6KB 1.25s, so
+  4M x 1024 cells overshoots 70s before deadline check;
+  set() + shorter interval); nested conditionalFormatting
+  subtree rescan; CF global ranges x cells full scan in
+  cell loop without deadline.
 - [ ] Probe 2026-12-27 02:22 found 6 new P1 (freeze
   stays reset; B-line 3 fixed 02:52 round, 514 tests;
   A/C below remain). A: small row height
@@ -491,7 +520,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (511 tests at the current freeze-round
+  rounds since (514 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
