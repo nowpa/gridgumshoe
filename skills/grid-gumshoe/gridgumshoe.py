@@ -419,7 +419,7 @@ _ID_HEADER = re.compile(
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
     r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
-    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
@@ -429,7 +429,8 @@ _ID_HEADER = re.compile(
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
     r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
-    r"班級|病歷號|床號|住院號|床位號|航班(?![數数總总準准取])|"
+    r"班級(?![^|]{0,4}(?:人數|人数|數|数|率|占比))|"
+    r"病歷號|床號|住院號|床位號|航班(?![數数總总準准取])|"
     r"座位(?![數数總总率])|區碼|條碼", re.IGNORECASE)
 _EXCL_TAX = re.compile(
     r"excl\.?|exkl\.?|ekskl\.?|excluding|ex-tax|ex tax|hors\s|sans\s|ilman\s|uten\s|uden\s|"
@@ -1452,6 +1453,16 @@ def _metric_kind(text):
             r"(?:費|费|課堂|课堂|出席|消費|消费)", t) \
             and not re.search(r"收入|營收|营收|revenue", t):
         return "bounded"  # per-member fee, not fee revenue
+    if re.search(
+            r"師幼比|幼師比|教保員幼兒比|保育員幼兒比|"
+            r"托育人員幼兒比|師生比|"
+            r"(?:女童|男童|女生|男生|女孩|男孩|girl|boy)"
+            r".{0,4}(?:占比|佔比|share)|"
+            r"(?:托育費|學費|childcare\s+fee|tuition\s+fee|"
+            r"幼兒收費|幼儿收费|每(?:幼兒|幼儿|童)收費)", t) \
+            and not re.search(
+                r"收入|營收|revenue|總計|总计|合計|total", t):
+        return "bounded"
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
     if re.search(r"油耗(?:公升|量|總量)|fuel\s+(?:used|"
@@ -2146,6 +2157,18 @@ def _metric_verdict(kind, value, parts):
                 f"between {_fmt(min(parts))} and "
                 f"{_fmt(max(parts))} (an average/ratio of "
                 f"the parts)")
+    if kind == "bounded" and parts and \
+            all(1 < abs(x) <= 100 for x in parts) and \
+            abs(value) <= 1 and \
+            min(parts) - 0.11 <= value * 100 <= \
+            max(parts) + 0.11:
+        return (True, "between the parts (percent scale)")
+    if kind == "bounded" and parts and \
+            all(abs(x) <= 1 for x in parts) and \
+            1 < abs(value) <= 100 and \
+            min(parts) - 0.0011 <= value / 100 <= \
+            max(parts) + 0.0011:
+        return (True, "between the parts (percent scale)")
     if kind == "bounded-or-sum" and abs(
             value - sum(parts)) <= 0.011 + 1e-9 * abs(
                 sum(parts)):

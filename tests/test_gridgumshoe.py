@@ -9606,6 +9606,24 @@ class FreezeRound20261226Laundry(unittest.TestCase):
                 "乾洗,3000,30\n熨燙,1000,10%\n"
                 "總計,10000,100%\n")})
 
+class FreezeRound20261226Childcare(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    paired = FreezeRound20261226Kpi.paired
+
+    def test_childcare(self):
+        for label, a, b, clean, cheat in [
+                ("師幼比", 8, 12, 10, 20),
+                ("學費", 10000, 14000, 12000, 24000),
+                ("女童占比", 60, 40, 50, 100),
+                ("學費收入", 10000, 14000, 24000, 12000),
+                ("班級幼兒人數", 20, 30, 50, 25)]:
+            self.paired(label, a, b, clean, cheat)
+        self.assertEqual([], self.run_csv(
+            "園,出席率\nA,80\nB,90\n總計,85%\n"))
+        self.assertEqual([], self.run_csv(
+            "Child No,金額\n0101,100\n0102,200\n"
+            "總計,300\n"))
+
 
 if __name__ == "__main__":
     unittest.main()
