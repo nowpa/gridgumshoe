@@ -426,6 +426,7 @@ _ID_HEADER = re.compile(
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
     r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|"
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
+    r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
     r"班級|病歷號|床號|住院號|床位號|航班(?![數数總总準准取])|"
     r"座位(?![數数總总率])|區碼|條碼", re.IGNORECASE)
@@ -1720,7 +1721,9 @@ def _metric_kind(text):
             r"容量因子|功率因子|負載因子|负载因子|"
             r"capacity\s+factor|load\s+factor|"
             r"(?:line\s+loss|線損|线损).{0,4}%|"
-            r"(?<![a-z])pe(?![a-z])", t):
+            r"(?<![a-z])pe(?![a-z])|"
+            r"(?<![a-z])fpy(?![a-z])|first[- ]pass|"
+            r"overall\s+equipment\s+effectiveness", t):
         return "bounded"
     if re.search(
             r"length\s+of\s+stay|hospital\s+stay|"
@@ -15102,6 +15105,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                      r"門診人數|佔用病床數|病床數)|"
                      r"(?:churn|流失).{0,4}(?:mrr|arr)", text):
             return False  # census / churned amount sums
+        if re.search(r"yield\s*\(\s*(?:kg|t|tonnes?|tons?|"
+                     r"lbs?)\s*\)", text):
+            return False  # Yield (kg) is production, sums
         if re.search(
                 r"growth\s+hormone|yield\s+sign|margin\s+note|"
                 r"conversion\s+van|phone\s+cases|postal\s+stamps|"
@@ -15588,6 +15594,26 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # Capacity repeats daily beside a turnover
                 # KPI; the Total row repeats it, never sums.
                 _kpi = "bounded"
+            if re.search(r"(?:total|總|总)\s*oee|oee\s*(?:total|總計|总计)",
+                         (label.value if label else "")
+                         + " " + header_text.get(cell.col, ""),
+                         re.IGNORECASE):
+                _factor_labels = [
+                    (label_of(o.row).value or "")
+                    for o in _col_slice(
+                        cell.col,
+                        _prev_in(_sorted_header_rows, 0, r) or 0,
+                        r)
+                    if o.row not in total_rows
+                    and o.row not in header_rows
+                    and o.number is not None and label_of(o.row)]
+                if len(_factor_labels) >= 2 and all(
+                        re.search(
+                            r"availability|performance|quality|"
+                            r"稼動|稼动|性能|品質|品质|良率",
+                            _fl, re.IGNORECASE)
+                        for _fl in _factor_labels):
+                    _kpi = "product"  # OEE = A x P x Q
             if not _kpi and _ID_HEADER.search(
                     header_text.get(cell.col, "")):
                 _id_parts = [
@@ -17522,6 +17548,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         for o in by_row.get(cell.row, ())
                         if o.col < c and o.number is not None):
                 _kpi = None  # category row: cumulative cols sum
+            if re.search(r"(?:total|總|总)\s*oee",
+                         header_text.get(c, ""), re.IGNORECASE):
+                _lh = [header_text.get(o.col, "")
+                       for o in by_row.get(cell.row, ())
+                       if o.col < c and o.number is not None]
+                if len(_lh) >= 2 and all(
+                        re.search(
+                            r"availability|performance|quality|"
+                            r"稼動|稼动|性能|品質|品质|良率", _h)
+                        for _h in _lh):
+                    _kpi = "product"
             if _kpi and re.match(
                     r"(?:average|overall|total)\s+\S",
                     header_text.get(c, "")):
@@ -18904,7 +18941,21 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                    "above it in the series")
                         continue
                 parts = [o.number for o in left]
-                _kpi_check(kind, value_cell.number, parts,
+                _kind = kind
+                if re.search(r"(?:total|總|总)\s*oee",
+                             str(cell.value), re.IGNORECASE):
+                    _lh = [next((o.value for o in texts
+                                 if o.col == _o.col), "")
+                           for _o in left]
+                    if len(_lh) >= 2 and all(
+                            re.search(
+                                r"availability|performance|"
+                                r"quality|稼動|稼动|性能|"
+                                r"品質|品质|良率",
+                                str(_h), re.IGNORECASE)
+                            for _h in _lh):
+                        _kind = "product"  # OEE = A x P x Q
+                _kpi_check(_kind, value_cell.number, parts,
                            value_cell.ref, "to its left")
     # Total-at-left mirror: Total,99,10,20 claims 99 is the
     # sum of the numbers to its right.
