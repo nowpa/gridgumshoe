@@ -9174,6 +9174,173 @@ class FreezeRound20261226Table(unittest.TestCase):
             self.book("SUM(Table1[Amount])", 50, label="—"),
             [])
 
+class FreezeRound20261226Kpi(unittest.TestCase):
+    """Game/streaming, travel, delivery, SaaS and medical KPI
+    vocabulary; composition vs weighted share; ID sums;
+    visible-only labelled totals (no crash). Paired."""
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def paired(self, label, a, b, clean, cheat):
+        self.assertEqual(self.run_csv(
+            f"X,{label}\nA,{a}\nB,{b}\nTotal,{clean}\n"),
+            [], label)
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                f"X,{label}\nA,{a}\nB,{b}\nTotal,{cheat}\n")},
+            label)
+        self.assertEqual(self.run_csv(
+            f"Metric,A,B,Total\n{label},{a},{b},{clean}\n"),
+            [], label)
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                f"Metric,A,B,Total\n{label},{a},{b},{cheat}\n")},
+            label)
+
+    def test_bounded_vocabulary(self):
+        for label, a, b, clean, cheat in [
+                ("Stickiness", 20, 40, 30, 60),
+                ("黏著度", 20, 40, 30, 60),
+                ("付費占比", 10, 30, 20, 40),
+                ("次日留存", 40, 60, 50, 100),
+                ("完播", 40, 60, 50, 100),
+                ("每用戶觀看時長", 10, 30, 20, 40),
+                ("入住比例", 60, 80, 70, 140),
+                ("OTA比例", 60, 80, 70, 140),
+                ("On-time %", 60, 80, 70, 140),
+                ("票價", 3000, 5000, 4000, 8000),
+                ("RASK", 60, 80, 70, 140),
+                ("接單比例", 60, 80, 70, 140),
+                ("Acceptance %", 60, 80, 70, 140),
+                ("Delivery time (min)", 25, 30, 27.5, 55),
+                ("配送時間", 25, 30, 27.5, 55),
+                ("ARPA", 100, 300, 200, 400),
+                ("NDR", 105, 115, 110, 220),
+                ("Magic number", 0.5, 1.5, 1.0, 2.0),
+                ("每帳號營收", 1000, 2000, 1750, 3000),
+                ("Length of stay (days)", 4, 8, 7, 12),
+                ("住院天數", 4, 8, 7, 12),
+                ("Readmission %", 10, 20, 17.5, 30),
+                ("護病比", 4, 8, 7, 12),
+                ("Per-patient cost", 1000, 2000, 1750, 3000),
+                ("平均每日房價", 3000, 5000, 4000, 8000)]:
+            self.paired(label, a, b, clean, cheat)
+
+    def test_additive_guards(self):
+        for label, a, b, clean, cheat in [
+                ("Revenue share", 60, 40, 100, 50),
+                ("營收占比", 60, 40, 100, 50),
+                ("占比", 60, 40, 100, 50),
+                ("渠道占比", 60, 40, 100, 50),
+                ("票價收入", 3000, 5000, 8000, 4000),
+                ("總配送時間", 25, 30, 55, 27.5),
+                ("留存人數", 100, 300, 400, 250),
+                ("完播數", 100, 300, 400, 250),
+                ("Churn MRR", 1000, 3000, 4000, 2500),
+                ("流失MRR", 1000, 3000, 4000, 2500),
+                ("平均每日住院人數", 40, 60, 100, 55),
+                ("Average daily census", 40, 60, 100, 55),
+                ("航班數", 100, 200, 300, 150),
+                ("座位數", 100, 200, 300, 150),
+                ("總住院天數", 400, 2400, 2800, 1900)]:
+            self.paired(label, a, b, clean, cheat)
+
+    def test_composition_vs_weighted_share(self):
+        # Parts compose 100: total must be 100, not the average.
+        self.paired("病患占比", 25, 75, 100, 62.5)
+        # Parts do not compose 100: weighted share between them.
+        self.paired("%", 10, 20, 17.5, 30)
+        self.paired("占比", 10, 20, 17.5, 30)
+
+    def test_identifier_sum(self):
+        for label in ["訂單ID", "BookingID", "order_id", "MRN",
+                      "Bed number", "航班編號"]:
+            # Arbitrary/count total: silent. Sum of IDs: flag.
+            self.assertEqual(self.run_csv(
+                f"X,{label}\nA,1001\nB,1002\nTotal,2\n"),
+                [], label)
+            self.assertEqual(self.run_csv(
+                f"X,{label}\nA,1001\nB,1002\nTotal,9999\n"),
+                [], label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,{label}\nA,1001\nB,1002\n"
+                    "Total,2003\n")}, label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Metric,A,B,Total\n{label},1001,1002,"
+                    "2003\n")}, label)
+
+    def test_average_header_not_row_summary(self):
+        self.assertEqual(self.run_csv(
+            "Dept,Patients,Average length of stay (days)\n"
+            "A,100,4\nB,300,8\nTotal,400,7\n"), [])
+        f = self.run_csv(
+            "Dept,Patients,Average length of stay (days)\n"
+            "A,100,4\nB,300,8\nTotal,400,12\n")
+        self.assertEqual(
+            [(x.code, x.cell) for x in f],
+            [("total-mismatch", "C4")])
+        # Period columns -> Average header is a row summary.
+        self.assertEqual(self.run_csv(
+            "Dept,Jan LOS,Feb LOS,"
+            "Average length of stay (days)\nA,4,8,6\n"), [])
+        self.assertIn("total-mismatch", {x.code for x in
+            self.run_csv(
+                "Dept,Jan LOS,Feb LOS,"
+                "Average length of stay (days)\nA,4,8,12\n")})
+
+    def test_visible_only_labelled_total_no_crash(self):
+        # Group-hidden row excluded from a labelled total:
+        # warning, never a crash; all-rows total clean;
+        # 999 still an error. Horizontal hidden column alike.
+        def book(sheet_xml):
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "t.xlsx"
+                make_xlsx(p, sheet_xml)
+                return cs.check(cs.load(p))
+        def vert(v):
+            return (
+                '<worksheet><sheetData>'
+                '<row r="1"><c r="A1" t="inlineStr"><is><t>x'
+                '</t></is></c><c r="B1"><v>10</v></c></row>'
+                '<row r="2"><c r="A2" t="inlineStr"><is><t>y'
+                '</t></is></c><c r="B2"><v>20</v></c></row>'
+                '<row r="3" hidden="1" outlineLevel="1">'
+                '<c r="A3" t="inlineStr"><is><t>z</t></is></c>'
+                '<c r="B3"><v>20</v></c></row>'
+                '<row r="4"><c r="A4" t="inlineStr"><is>'
+                f'<t>Total</t></is></c><c r="B4"><v>{v}</v>'
+                '</c></row></sheetData></worksheet>')
+        f = book(vert(30))
+        self.assertEqual([(x.severity, x.code) for x in f],
+                         [("warning", "hidden-in-aggregate")])
+        self.assertEqual(book(vert(50)), [])
+        self.assertIn("total-mismatch",
+                      {x.code for x in book(vert(999))})
+        def horiz(v):
+            return (
+                '<worksheet><cols><col min="2" max="2" '
+                'hidden="1" outlineLevel="1"/></cols>'
+                '<sheetData><row r="1">'
+                '<c r="A1" t="inlineStr"><is><t>a</t></is></c>'
+                '<c r="B1" t="inlineStr"><is><t>b</t></is></c>'
+                '<c r="C1" t="inlineStr"><is><t>c</t></is></c>'
+                '<c r="D1" t="inlineStr"><is><t>Total</t>'
+                '</is></c></row><row r="2"><c r="A2"><v>10'
+                '</v></c><c r="B2"><v>20</v></c><c r="C2">'
+                f'<v>5</v></c><c r="D2"><v>{v}</v></c></row>'
+                '</sheetData></worksheet>')
+        f = book(horiz(15))
+        self.assertEqual([(x.severity, x.code) for x in f],
+                         [("warning", "hidden-in-aggregate")])
+        self.assertEqual(book(horiz(35)), [])
+        self.assertIn("total-mismatch",
+                      {x.code for x in book(horiz(999))})
+
 
 if __name__ == "__main__":
     unittest.main()

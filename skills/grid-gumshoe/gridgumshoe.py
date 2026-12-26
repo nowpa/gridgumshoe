@@ -411,17 +411,21 @@ _SUBTOTAL_WORDS = re.compile(
 # totals, number-as-text, missing-value): three drifting
 # copies each missed headers the others knew.
 _ID_HEADER = re.compile(
-    r"\bid\b|\bsku\b|code|phone|postal|zip|serial|barcode|"
+    r"\bid\b|[\u4e00-\u9fff]id(?![a-z])|"
+    r"(?:booking|order|customer|member|user|hotel|flight|"
+    r"account|employee|invoice|card)id(?![a-z])|_id(?![a-z])|"
+    r"\bsku\b|code|phone|postal|zip|serial|barcode|"
     r"isbn|issn|account|employee|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
-    r"license\s*plate|"
+    r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
     r"(?:order|member|card|invoice|passport|license|tax|vat|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
-    r"班級|病歷號|床號|航班|座位|區碼|條碼", re.IGNORECASE)
+    r"班級|病歷號|床號|住院號|床位號|航班(?![數数總总準准取])|"
+    r"座位(?![數数總总率])|區碼|條碼", re.IGNORECASE)
 _EXCL_TAX = re.compile(
     r"excl\.?|exkl\.?|ekskl\.?|excluding|ex-tax|ex tax|hors\s|sans\s|ilman\s|uten\s|uden\s|"
     r"hariç|haric|بدون\s+مال[یي]ات|ٹیکس\s+کے\s+بغیر|"
@@ -1436,6 +1440,21 @@ def _metric_kind(text):
     if re.search(r"油耗(?:公升|量|總量)|fuel\s+(?:used|"
                  r"quantity)", t):
         return None  # fuel quantity sums
+    if re.search(r"(?:churn|流失).{0,4}(?:mrr|arr|金額|金额|"
+                 r"收入|營收|营收)", t) and not re.search(
+            r"rate|%|率", t):
+        return None  # churned MRR/ARR is an additive amount
+    if re.search(
+            r"(?:average|avg|平均).{0,8}(?:daily\s+"
+            r"(?:census|patients?|inpatients?)|census)|"
+            r"平均(?:每日|每天)?.{0,4}"
+            r"(?:住院人數|住院人数|門診人數|门诊人数|"
+            r"佔用病床數|占用病床数|病床數|病床数|"
+            r"住院人次)", t):
+        return None  # average daily census sums across wards
+    if re.search(r"住院總天數|住院总天数|總住院天數|总住院天数|"
+                 r"inpatient\s+days|bed[- ]days", t):
+        return None  # total bed-days sum
     if re.search(r"\balos\b|平均住院|"
                  r"每(?!月|年|日|天|週|季|小時|分鐘|秒)"
                  r".{0,4}(?:門診量|診次|床|量)|"
@@ -1624,9 +1643,79 @@ def _metric_kind(text):
                  r"配送天數|配送天数|delivery\s+days|"
                  r"每訪客|每访客|客單(?![價价])", t):
         return "bounded"
+    # Population/penetration shares are weighted averages of
+    # the segment rates, NOT composition shares: 付費占比
+    # 10% + 30% over two segments totals ~20%, never 40%.
+    # This must precede the composition rule below, which
+    # still owns revenue/market/bare 占比 (60+40=100).
     if re.search(
-            r"市佔|佔有|占有|份額|market\s+share|佔比|占比", t):
-        return None  # composition share: parts sum to total
+            r"stickiness|黏著|粘著|黏性|粘性|日活月活|"
+            r"(?:付費|付费|訂閱|订阅|paying|paid|payer|"
+            r"subscriber|subscription).{0,8}"
+            r"(?:占比|佔比|比例|share|penetration|滲透|渗透)|"
+            r"(?:penetration|滲透|渗透)(?!\s*(?:人數|人数|數|数))|"
+            r"每(?:用戶|用户|玩家|觀眾|观众|訂戶|订户|會員|会员)"
+            r".{0,6}(?:時長|时长|時間|时间|分鐘|分钟|duration)|"
+            r"(?:watch|play|viewing|session).{0,16}"
+            r"per\s+(?:user|player|viewer)", t):
+        return "bounded"
+    if re.search(r"(?:churn|流失).{0,4}(?:mrr|arr|金額|金额|"
+                 r"收入|營收|营收)", t) and not re.search(
+            r"rate|%|率", t):
+        return None  # churned MRR/ARR is an additive amount
+    if re.search(
+            r"(?<![a-z])(?:arpa|ndr|rask|cask|prask)(?![a-z])|"
+            r"magic\s+number|魔法數字|魔法数字|"
+            r"payback\s+months|rule\s+of\s+40|40\s*法則|"
+            r"每(?:帳戶|账户|帳號|账号|訂閱|订阅).{0,4}"
+            r"(?:營收|营收|收入|收益)|"
+            r"(?:入住|住房|取消|載客|载客|客座|準點|准点|"
+            r"準時|准时|直訂|直订|出租|訂房轉換|订房转换|"
+            r"點擊|点击|接單|接单|完成|空車|空车|空駛|空驶|"
+            r"利用|(?<![a-z])ota(?![a-z])|direct\s+booking|acceptance|deadhead)"
+            r".{0,6}(?:比例|占比|佔比|share|%)|"
+            r"(?:on[- ]time|load|empty\s+miles?)\s*%|"
+            r"座公里|可售房收益|客房收益|收益品質|收益品质|"
+            r"(?:票價|票价|fare)(?!\s*(?:收入|revenue))", t) \
+            and not re.search(r"票價收入|票价收入|fare\s+revenue", t):
+        return "bounded"
+    if re.search(r"delivery\s+time|配送時間|配送时间|"
+                 r"配送時長|配送时长|送達時間|送达时间|"
+                 r"訂單完成時間|订单完成时间|turnaround\s+time",
+                 t) and not re.search(
+            r"總配送|总配送|配送總|配送总|total\s+delivery", t):
+        return "bounded"  # per-order duration, not a total
+    if re.search(r"留存|完播", t) and not re.search(
+            r"留存(?:人數|人数|人次|數量|数量|數|数|金額|金额)|"
+            r"完播(?:數|数|人數|人数|數量|数量|金額|金额)|"
+            r"(?:人數|人数|數量|数量).{0,4}(?:留存|完播)", t):
+        return "bounded"  # bare retention/completion rate
+    if re.search(
+            r"length\s+of\s+stay|hospital\s+stay|"
+            r"inpatient\s+stay|(?<![a-z])los(?![a-z])|"
+            r"住院(?:天數|天数|日數|日数)|"
+            r"(?:readmission|再入院|再住院).{0,6}"
+            r"(?:%|比例|占比|佔比|proportion|rate)|"
+            r"case\s+fatality|(?:死亡|佔床|占床).{0,4}"
+            r"(?:%|比例|占比|佔比)|occupied\s+beds\s*%|"
+            r"護病比|医病比|醫病比|每醫師病患數|每医师病患数|"
+            r"patients?\s+per\s+(?:doctor|nurse|physician)|"
+            r"候診時間|候诊时间|waiting\s+time|"
+            r"per[- ]patient|cost\s*/\s*patient|"
+            r"每(?:位)?病患.{0,4}(?:成本|費用|费用|天數|天数)|"
+            r"病患人均|人均醫療|人均医疗|"
+            r"客房每間收益|每間客房收益|每间客房收益|"
+            r"(?:入住|取消|載客|载客|準點|准点)比(?!率)|"
+            r"occupancy\s+ratio", t):
+        return "bounded"
+    if re.search(
+            r"市佔|市占|佔有|占有|份額|份额|market\s+share|"
+            r"佔比|占比|組成比例|组成比例|"
+            r"(?:^|\s)(?:share|proportion|percentage)"
+            r"(?:\s*%)?(?:\s|$)|^\s*%\s*$|"
+            r"^(?:比例|占比|佔比|share\s*%)\s*$|"
+            r"\S(?:占比|佔比|比例)\s*$", t):
+        return "composition"  # parts sum to ~100, else bounded
     if re.search(
             r"std\s*dev|standard\s+deviation|標準差|标准差|"
             r"variance|變異數|变异数", t):
@@ -1901,6 +1990,24 @@ def _metric_verdict(kind, value, parts):
         return (0 <= value <= sum(parts) + 0.11,
                 f"between 0 and the sum {_fmt(sum(parts))} "
                 f"(diversified)")
+    if kind == "composition":
+        _s = sum(parts)
+        if abs(_s - 100) <= 0.06 * len(parts) + 0.05 or \
+                abs(_s - 1) <= 0.0006 * len(parts) + 0.0005:
+            _ftol = 0.0006 * len(parts) + 0.0005
+            _ptol = 0.06 * len(parts) + 0.05
+            return (abs(value - _s) <= (
+                        _ftol if abs(_s) <= 2 else _ptol)
+                    or abs(value - 100) <= _ptol
+                    or abs(value - 1) <= _ftol,
+                    f"the composition total {_fmt(_s)}")
+        _tol_c = 0.0011 if max(abs(x) for x in parts) <= 1 \
+            else 0.11
+        return (min(parts) - _tol_c <= value
+                <= max(parts) + _tol_c,
+                f"between {_fmt(min(parts))} and "
+                f"{_fmt(max(parts))} (a weighted share; the "
+                f"parts do not compose 100)")
     if kind == "unique":
         return (max(parts) <= value <= sum(parts),
                 f"between the largest part {_fmt(max(parts))} "
@@ -14844,6 +14951,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         return False
 
     def is_non_amount(col, text):
+        if re.search(r"(?:average|avg|平均).{0,8}(?:daily\s+"
+                     r"(?:census|patients?)|census)|"
+                     r"平均(?:每日|每天)?.{0,4}(?:住院人數|"
+                     r"門診人數|佔用病床數|病床數)|"
+                     r"(?:churn|流失).{0,4}(?:mrr|arr)", text):
+            return False  # census / churned amount sums
         if re.search(
                 r"growth\s+hormone|yield\s+sign|margin\s+note|"
                 r"conversion\s+van|phone\s+cases|postal\s+stamps|"
@@ -15045,7 +15158,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     cell.col in non_amount_cols
                     and not _metric_kind(
                         (label.value if label else "") + " "
-                        + header_text.get(cell.col, ""))):
+                        + header_text.get(cell.col, ""))
+                    and not _metric_kind(
+                        header_text.get(cell.col, ""))
+                    and not _ID_HEADER.search(
+                        header_text.get(cell.col, ""))):
                 continue
             cell_value = cell.number
             if cell.formula:
@@ -15314,7 +15431,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     continue
             _kpi = _metric_kind(
                 (label.value if label else "") + " "
-                + header_text.get(cell.col, ""))
+                + header_text.get(cell.col, "")) or \
+                _metric_kind(header_text.get(cell.col, ""))
             if not _kpi and re.fullmatch(
                     r"tables?|seats?|桌數|門市數|座位數",
                     header_text.get(cell.col, "").strip(),
@@ -15325,6 +15443,26 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 # Capacity repeats daily beside a turnover
                 # KPI; the Total row repeats it, never sums.
                 _kpi = "bounded"
+            if not _kpi and _ID_HEADER.search(
+                    header_text.get(cell.col, "")):
+                _id_parts = [
+                    o.number for o in _col_slice(
+                        cell.col,
+                        _prev_in(_sorted_header_rows, 0, r) or 0,
+                        r)
+                    if o.row not in total_rows
+                    and o.row not in header_rows
+                    and o.number is not None]
+                if len(_id_parts) >= 2 and _tol(
+                        target, sum(_id_parts), len(_id_parts)):
+                    findings.append(Finding(
+                        "error", "total-mismatch", sheet.name,
+                        cell.ref,
+                        f"labelled total is {_fmt(cell_value)} "
+                        f"but that is the sum of the "
+                        f"{len(_id_parts)} identifier values "
+                        f"above; identifiers do not add up"))
+                continue  # arbitrary ID total is not a sum claim
             if _kpi == "peak" and re.fullmatch(
                     r"max|maximum|滿分|最高分",
                     header_text.get(cell.col, "").strip()):
@@ -16438,7 +16576,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
 
                 if any(close_enough(c) for c in usable
                        if len(c) >= 2 or c is above_no_year
-                       or c is signed
+                       or c is signed or c is visible
                        or id(c) in _segment_ids):
                     if visible and above and \
                             _tol(target, sum(visible), len(visible)) \
@@ -16482,7 +16620,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 if len(above_no_year) >= 1:
                     verdict = (len(above_no_year), sum(above_no_year))
                     break
-            if verdict == "hidden":
+            if verdict == "hidden" or (isinstance(verdict, tuple)
+                    and verdict and verdict[0] == "hidden"):
                 findings.append(Finding(
                     "warning", "hidden-in-aggregate", sheet.name,
                     cell.ref,
@@ -17137,7 +17276,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                   sheet.decimal_comma) is None),
                 "")
             _kpi = _metric_kind(
-                _row_label + " " + header_text.get(c, ""))
+                _row_label + " " + header_text.get(c, "")) or \
+                _metric_kind(_row_label)
             if not _kpi:
                 # Yield A | Yield B | Total: the metric lives
                 # in the input headers, not the row label.
@@ -17152,6 +17292,22 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         len(set(_left_kinds)) == 1 and \
                         _left_kinds[0]:
                     _kpi = _left_kinds[0]
+            if not _kpi and _ID_HEADER.search(
+                    normalize_label(_row_label).casefold()):
+                _id_left = [o.number for o in
+                            by_row.get(cell.row, ())
+                            if o.col < c and o.number is not None]
+                if len(_id_left) >= 2 and _tol(
+                        cell_value, sum(_id_left),
+                        len(_id_left)):
+                    findings.append(Finding(
+                        "error", "total-mismatch", sheet.name,
+                        cell.ref,
+                        f"row total is {_fmt(cell_value)} but "
+                        f"that is the sum of the "
+                        f"{len(_id_left)} identifier values to "
+                        f"its left; identifiers do not add up"))
+                continue  # arbitrary ID total is not a sum claim
             if _WEIGHTED_LABEL.search(header_text.get(c, "")):
                 # Weighted-average header: with two or more
                 # qty/price pairs to its left (the transposed
@@ -17221,6 +17377,20 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         for o in by_row.get(cell.row, ())
                         if o.col < c and o.number is not None):
                 _kpi = None  # category row: cumulative cols sum
+            if _kpi and re.match(
+                    r"(?:average|overall|total)\s+\S",
+                    header_text.get(c, "")):
+                # Average length of stay beside a Patients
+                # denominator column is a metric column (the
+                # column total owns it), not a row summary of
+                # the denominator. Jan LOS | Feb LOS | Average
+                # LOS is a row summary: left headers share the
+                # metric kind.
+                _lk = [_metric_kind(header_text.get(o.col, ""))
+                       for o in by_row.get(cell.row, ())
+                       if o.col < c and o.number is not None]
+                if not _lk or any(k != _kpi for k in _lk):
+                    continue
             if _kpi:
                 _parts = [
                     o.number * _label_scale(
@@ -18281,6 +18451,22 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                    or abs(cell_value - (cand * row_scale
                                         + row_offset)) <= row_tol
                    for cand in candidates):
+                continue
+            _vis_left = [effective(o) for o in left_cells
+                         if effective(o) is not None
+                         and o.col not in non_amount_cols
+                         and o.col not in sheet.hidden_cols
+                         and not o.is_date_format
+                         and not _is_rate_cell(o)]
+            if _vis_left and len(_vis_left) < len(left) and \
+                    _tol(cell_value, sum(_vis_left),
+                         len(_vis_left)) and not _tol(
+                             cell_value, sum(left), len(left)):
+                findings.append(Finding(
+                    "warning", "hidden-in-aggregate", sheet.name,
+                    cell.ref,
+                    "row total matches only the visible columns; "
+                    "hidden columns to its left are excluded"))
                 continue
             # A bare pair product with other numbers unexplained
             # (qty/price/discount where the discount was not

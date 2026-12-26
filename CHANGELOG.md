@@ -86,7 +86,10 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   text-comparison criteria over numbers, legacy
   CEILING/FLOOR negative directions, LOG10/QUOTIENT/SUMSQ/
   SERIESSUM/MULTINOMIAL, and auto/retail/F&B bounded KPIs.
-  381 tests.
+  Game/streaming, travel, delivery, SaaS and medical
+  bounded KPIs, composition-vs-weighted share totals,
+  identifier-sum totals, and visible-only labelled totals
+  (warning, no crash). 387 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary
