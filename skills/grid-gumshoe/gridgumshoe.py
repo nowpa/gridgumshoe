@@ -7530,6 +7530,11 @@ class _Evaluator:
                         skip_aggregate=skip_aggregate))
                 else:
                     numbers.extend(got)
+            elif value is None and arg[0] == "call":
+                # AVERAGE(IF(TRUE,A4),10): a blank returned
+                # through IF/CHOOSE/LET is a direct 0, unlike
+                # a blank reference argument, which is ignored.
+                numbers.append(0.0)
             elif value is not None:
                 if count_mode and isinstance(value, str):
                     # COUNT("a")/COUNT("") ignore direct text;
@@ -7857,7 +7862,8 @@ class _Evaluator:
                         count += sum(
                             1 for cell in self.range_cells(value.bounds, sheet=value.sheet)
                             if cell.value is not None or cell.formula)
-                    elif value is not None or arg[0] == "empty":
+                    elif value is not None or arg[0] in (
+                            "empty", "call"):
                         count += 1
                 return float(count)
             numbers = self.aggregate_numbers(
@@ -9738,11 +9744,21 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
             cell = sheet.get(totals_row, col)
             data_cells = [sheet.get(row, col) for row in range(
                 data_lo, data_hi + 1)]
+            # SUBTOTAL semantics: text numbers and logicals
+            # in the data range do not count; errors
+            # propagate (except count, which counts them).
             numbers = [c.number for c in data_cells
-                       if c is not None and c.number is not None]
+                       if c is not None and c.number is not None
+                       and not c.is_text
+                       and not isinstance(c.value, bool)]
             visible = [c.number for c in data_cells
                        if c is not None and c.number is not None
+                       and not c.is_text
+                       and not isinstance(c.value, bool)
                        and c.row not in sheet.hidden_rows]
+            _has_error = any(
+                c is not None and c.is_error
+                for c in data_cells)
             expected = None
             if totals_formula or fn == "custom":
                 if totals_formula:
@@ -9773,8 +9789,8 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                         return float(sum(
                             1 for c in data_cells
                             if c is not None
-                            and c.value is not None
-                            and str(c.value).strip() != ""))
+                            and (c.value is not None
+                                 or c.formula)))
                     if fn == "stdDev":
                         return statistics.stdev(nums) \
                             if len(nums) >= 2 else None
@@ -9785,6 +9801,19 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                 # SUBTOTAL-based totals exclude filtered rows;
                 # accept either the all-rows or visible-rows
                 # aggregate, flag only a value matching neither.
+                if _has_error and fn != "count":
+                    if cell is not None \
+                            and cell.number is not None:
+                        add("error", "total-mismatch",
+                            cell.ref,
+                            f"table {name} column "
+                            f"{col_name!r} totals row "
+                            f"declares {fn} over data "
+                            "containing an error value, so "
+                            "it should be an error, but the "
+                            f"stored value is "
+                            f"{cell.number:g}")
+                    continue
                 candidates = {_agg(numbers), _agg(visible)}
                 candidates.discard(None)
                 if not candidates:

@@ -8399,6 +8399,16 @@ class FreezeRound20261226LookupBlank(unittest.TestCase):
         self.assertEqual([], cs._magic_numbers(
             "INDEX({10,20;30,40},2,1)"))
 
+    def test_blank_through_if_is_zero(self):
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "AVERAGE(IF(TRUE,A4),10)", 5)))
+        self.assertTrue(self.errors(self.formula(
+            "", "AVERAGE(IF(TRUE,A4),10)", 10)))
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "COUNTA(IF(TRUE,A4),10)", 2)))
+        self.assertEqual(set(), self.errors(self.formula(
+            "", "AVERAGE(A4,10)", 10)))
+
     def test_text_value_datedif_holidays(self):
         rows = ('<row r="1"><c r="A1"><v>0.5</v></c></row>')
         self.assertEqual(self.formula(
