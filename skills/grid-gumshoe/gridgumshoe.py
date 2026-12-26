@@ -5778,6 +5778,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         ("chartsheet", "chart sheet part"),
         ("image", "media/image part"),
         ("diagram", "diagram part"),
+        ("printersettings", "printer settings part"),
         ("cellimage", "cell-image part"),
         ("control", "form-control part"),
         ("oleobject", "embedded OLE object"),

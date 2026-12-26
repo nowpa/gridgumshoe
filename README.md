@@ -335,6 +335,8 @@ Both spellings are intentional and neither is a typo to
 
 ## Known limitations
 
+Document properties (`docProps`, including custom properties) and `calcChain` are not disclosed as unread content; they cannot change cell values.
+
 The short version first — the detail follows below:
 
 - **Clean is not an audit.** A clean report means none of the
