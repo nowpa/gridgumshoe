@@ -133,6 +133,43 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 04:22 found 9 new P1 (freeze
+  stays reset; 03:52 C x3 fixed this round, 525 tests,
+  pushed 23a4ffb). A x3: *IF/*IFS wildcard "*" does not
+  count formula "" cells (COUNTIF cache 2 flagged 1,
+  wrong cache 1 passes; COUNTIFS/SUMIF/AVERAGEIF/
+  SUMIFS/"=*"/"<>*" same branch, MINIFS/MAXIFS and
+  wildcard lookups ok); criteria with empty operand
+  (">"/"<"/">="/" <=") match every non-blank cell
+  instead of text-only vs "" (COUNTIF ">" over
+  0/5/"x"/-3 cache 1 flagged 4; triggered by
+  ">"&blank-cell); MOD lacks Excel #NUM! cap at
+  n >= d*1125900000000 (MOD(1125900000000,1) cache 0
+  passes, Excel is #NUM!).
+  B x3: Total equity after Total debt misread as a
+  total of the debt row (capitalization bridge
+  1000/800/1800 flags B3; other Total->Total
+  adjacencies clean); zh-TW investing outflows
+  取得不動產、廠房及設備/取得採用權益法之投資/
+  取得無形資產/購買無形資產 add instead of deduct
+  under 投資活動之淨現金流入（流出） (購買 PP&E and
+  取得子公司股權 already deduct); simplified-Chinese
+  库存股 does not deduct under 所有者权益合计/
+  股东权益合计 (TW 庫藏股 ok; 归属于母公司所有者
+  权益合计 unchecked) and zh 遞延所得稅資產淨額/
+  递延所得税资产净额 deducts its gross row too
+  (500/100/400 recomputes -600; EN net form ok).
+  C x3: SUMPRODUCT array & has no 32767 cap (4KB file,
+  500 shared 32767-char cells, 22.5s/RSS 192MB exit 0;
+  20000 rows >30s RSS 1.1GB; Excel #VALUE!); XML
+  attribute count uncapped (2M attrs on one element,
+  4.5MB zip, 12.1s RSS 646MB exit 0; element/depth caps
+  and deadline never fire inside one element; junk
+  element tree scans also lack deadline); COUNTIF
+  wildcard over long text rebuilds tokens per cell
+  with no deadline in the matching loop (2.5KB, 200
+  shared 32767-char cells, 4.6s; ~4000 cells >70s
+  without exit 2).
 - [ ] Probe 2026-12-27 03:52 found 9 new P1 (freeze
   stays reset; 03:22 C x3 fixed that round, 521 tests,
   CI on 381fc6e; 03:52 C x3 fixed 04:22 round, 525
