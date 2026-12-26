@@ -2990,7 +2990,11 @@ def _section_hides(sec: str) -> bool:
     unquoted = re.sub(r'"[^"]*"', "", sec)
     if re.search(r"\[\s*white\s*\]", unquoted, re.IGNORECASE):
         return True
-    return not unquoted.strip(" \t") or sec.strip() in ('""', "''")
+    # [>50]"" / [>50]" " render blank for matching values:
+    # strip condition/colour brackets and quoted literals.
+    bare = re.sub(r"\[[^\]]*\]", "", unquoted)
+    quoted = "".join(re.findall(r'"([^"]*)"', sec))
+    return not bare.strip(" \t") and not quoted.strip()
 
 
 def _format_hides(code: str) -> bool:
@@ -3331,6 +3335,13 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                             _font_rgb[i] = rgb
                         if rgb.endswith("FFFFFF") and len(rgb) >= 6:
                             white_fonts.add(i)
+                        elif len(rgb) == 8:
+                            try:
+                                if all(int(rgb[j:j + 2], 16) >= 240
+                                       for j in (2, 4, 6)):
+                                    white_fonts.add(i)
+                            except ValueError:
+                                pass
                         if color.get("indexed") == "9":
                             white_fonts.add(i)
                         if color.get("theme") == "0":
@@ -9892,7 +9903,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 bounds = _formula_ref_bounds(cell.formula, sheet)
                 scale_info = _total_formula_scale(cell.formula)
                 if scale_info is None:
-                    continue
+                    if bounds:
+                        continue
+                    # Constant/defined-name total: value is
+                    # the claim, checked below at scale 1.
+                    scale_info = (1.0, 0.0, 0.0)
                 if bounds is None or any(
                         c_lo != cell.col or c_hi != cell.col
                         or r_hi >= r
@@ -9916,12 +9931,22 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             found = _arg_bounds(arg, sheet)
                             if found is not None:
                                 resolved.append(found)
-                        if not resolved or any(
+                        if resolved and any(
                                 c_lo != cell.col or c_hi != cell.col
                                 or r_hi >= r
                                 for _r_lo, r_hi, c_lo, c_hi
                                 in resolved):
                             continue
+                        if not resolved:
+                            # Constant / defined-name total
+                            # (=1000, =LET(x,1000,x), =Secret)
+                            # still claims this column's total;
+                            # check its value, do not escape.
+                            _v, _ = _eval_formula(
+                                cell.formula, sheet, ordered,
+                                by_col, by_row)
+                            if _v is None and cell_value is None:
+                                continue
                     elif re.search(
                             r"\b(?:SUM|SUBTOTAL)\s*\(",
                             _scrub_strings(cell.formula),

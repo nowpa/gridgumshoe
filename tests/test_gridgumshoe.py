@@ -5263,3 +5263,19 @@ class FreezeProbe24_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], header)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, header)
+
+
+class FreezeProbe25_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def test_constant_total_and_hidden_format(self):
+        self.assertIn("total-mismatch", {c for c, _ in codes(
+            self.run_csv(
+                "item,amount\na,100\nb,100\nTotal,=1000\n"))})
+        self.assertEqual(self.run_csv(
+            "item,amount\na,100\nb,100\nTotal,=200\n"), [])
+        self.assertTrue(cs._format_hides_value('[>50]"";0', 100))
+        self.assertFalse(cs._format_hides_value('[>50]"";0', 10))
+        self.assertTrue(cs._format_hides_value('[>50]" ";0', 100))
