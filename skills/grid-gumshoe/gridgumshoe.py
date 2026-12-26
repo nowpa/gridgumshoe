@@ -1014,6 +1014,8 @@ def _metric_kind(text):
     if re.search(r"gross\s+margin", t) and not re.search(
             r"%|rate|率", t):
         return None  # Gross margin amount, not margin rate
+    if re.match(r"(?:gross\s+margin\s*(?:%|rate)|毛利率)\b", t):
+        return None  # margin-% row: (rev-cost)/rev check owns it
     if re.search(r"unique|distinct|deduplicat|dedup|不重複|不重复|去重", t):
         return "unique"
     # Bounded ratio/average vocabulary. A Total over such a
@@ -1051,6 +1053,8 @@ def _metric_kind(text):
         r"單位價格|单位价格|"
         r"(?<![a-z])(?:margin|churn|rating)(?![a-z])|"
         r"discount\s*(?:%|rate)|折扣\s*(?:%|率)|毛利\s*%|"
+        r"(?:credit|fico|risk|quality|weighted)\s+score|"
+        r"score\s*%|"
         r"unitprice|unitcost|taxrate|"
         r"current\s+ratio|price\s+index|流動比率|價格指數|"
         r"流失|成長|增長|評級")
@@ -1065,7 +1069,12 @@ def _metric_kind(text):
         return "change"
     if re.search(_bounded, t) or _rate:
         return "bounded"
-    if re.search(r"cumulative|累計|累计", t) and not re.search(
+    if re.search(r"minimum|trough|最小值|最低", t):
+        return "trough"
+    if re.search(
+            r"cumulative|累計|累计|(?<![a-z])ytd(?![a-z])|"
+            r"running\s+total|year[-\s]to[-\s]date|"
+            r"本年累計|年初至今", t) and not re.search(
             r"累計(?:折舊|攤銷|減損|折旧|摊销)|accumulated",
             t):
         # 累計折舊 is a contra-asset balance, not a cumulative
@@ -1074,7 +1083,7 @@ def _metric_kind(text):
         return "cumulative"
     if re.search(r"median|中位數|中位数", t):
         return "median"
-    if re.search(r"peak|maximum|峰值|最高", t):
+    if re.search(r"peak|maximum|max|峰值|最高|最大值", t):
         return "peak"
     return None
 
@@ -1132,6 +1141,9 @@ def _metric_verdict(kind, value, parts):
             (ordered[mid - 1] + ordered[mid]) / 2
         return (abs(value - med) <= 0.01 * len(parts),
                 f"the median {_fmt(med)}")
+    if kind == "trough":
+        return (abs(value - min(parts)) <= 0.01 * len(parts),
+                f"the smallest part {_fmt(min(parts))}")
     if kind == "peak":
         return (abs(value - max(parts)) <= 0.01 * len(parts),
                 f"the largest part {_fmt(max(parts))}")
@@ -7108,6 +7120,8 @@ def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None):
         if isinstance(result, _Range):
             result = _Evaluator(sheet, ordered, by_col,
                                 by_row, row=row).scalar(result)
+            if result is None:
+                result = 0.0  # =B9 over a blank cell is 0
         if isinstance(result, bool):
             return result, False
         if isinstance(result, (int, float)) and math.isfinite(result):
@@ -8015,7 +8029,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             if unknown_only or "{" in formula or "#" in scrubbed.replace(
                     "#REF!", "").replace(
                     "#DIV/0!", "").replace("#VALUE!", "") or (
-                    bare_name and bare_name.group(0).casefold()
+                    bare_name and not re.fullmatch(
+                        r"\$?[A-Za-z]{1,3}\$?\d+",
+                        bare_name.group(0))
+                    and bare_name.group(0).casefold()
                     not in sheet.defined_names
                     and bare_name.group(0).upper()
                     not in ("TRUE", "FALSE")):
@@ -8055,8 +8072,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             if isinstance(cell.value, bool) \
                             else parse_number(
                                 cell.value, sheet.decimal_comma)
-                        if cached is None or not _close(
-                                cached, expected):
+                        if isinstance(expected, bool) != \
+                                isinstance(cell.value, bool) \
+                                or cached is None or not _close(
+                                    cached, expected):
                             add("error", "stale-or-wrong-total",
                                 cell.ref,
                                 f"={formula} should be "
@@ -9881,9 +9900,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         # the labelled percent (5) or fraction.
                         _pct = float(_label_pct.group(1))
                         _base = sum(signed)
-                        if _base and _tol(
+                        _prefixes = [sum(signed[:i + 1])
+                                     for i in range(len(signed))]
+                        if _base and any(_tol(
                                 abs(value),
-                                abs(_base) * _pct / 100.0, 2) \
+                                abs(_b) * _pct / 100.0, 2)
+                                for _b in _prefixes) \
                                 and not _tol(abs(value), _pct, 1) \
                                 and not _tol(
                                     abs(value), _pct / 100.0, 1):
@@ -11801,8 +11823,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     _kpi_label = re.compile(
         r"^(?:monthly\s+|每月|月)?"
         r"(?:(?:grand\s+)?total|subtotal|總計|合計|小計|"
-        r"median|cumulative|peak|maximum|unique|distinct|"
-        r"average|overall|中位數|累計|峰值|最高|平均|總|"
+        r"median|cumulative|peak|maximum|minimum|unique|distinct|ytd|running|"
+        r"average|overall|中位數|累計|峰值|最高|最大值|最小值|本年累計|平均|總|"
         r"不重複|去重)?"
         r"(?:\s*(?:conversion\s+rate|nps|aov|arpu|ctr|cpc|"
         r"roas|roi|roe|roa|retention(?:\s+rate)?|"
@@ -11824,7 +11846,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             return None
         if header and not re.search(
                 r"total|average|overall|median|cumulative|"
-                r"peak|maximum|unique|distinct|subtotal|"
+                r"peak|maximum|minimum|unique|distinct|subtotal|ytd|running|"
                 r"總計|合計|小計|中位數|累計|峰值|最高|平均|"
                 r"不重複|去重", t, re.IGNORECASE):
             # A bare KPI column name (Conversion Rate, CPC,
@@ -11845,6 +11867,46 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 f"but it must be {expect} "
                 f"({len(parts)} numbers {where})"))
 
+    # Gross margin % / 毛利率 row: (revenue - cost) / revenue
+    # over the segment above, not a bounded average of the
+    # amount parts (40% over 1000/600 is exact, 60% is not).
+    for r in sorted(by_row):
+        for cell in by_row[r]:
+            if not isinstance(cell.value, str) or not re.search(
+                    r"gross\s+margin\s*(?:%|rate)|毛利率",
+                    normalize_label(cell.value), re.IGNORECASE):
+                continue
+            for value_cell in by_row[r]:
+                if value_cell.col == cell.col \
+                        or value_cell.number is None:
+                    continue
+                _rev = _cost = None
+                for o in _column_cells(value_cell.col):
+                    if o.row >= r or o.number is None:
+                        continue
+                    _lab = label_of(o.row)
+                    _lt = normalize_label(
+                        _lab.value).casefold() if _lab else ""
+                    if re.search(
+                            r"revenue|sales|營收|收入", _lt):
+                        _rev = o.number
+                    elif re.search(
+                            r"cogs|cost|成本", _lt):
+                        _cost = o.number
+                if _rev and _cost is not None:
+                    _expected = (_rev - _cost) / _rev
+                    _value = value_cell.number
+                    if abs(_value) > 1:
+                        _value /= 100.0
+                    if abs(_value - _expected) > 0.0011:
+                        findings.append(Finding(
+                            "error", "total-mismatch",
+                            sheet.name, value_cell.ref,
+                            f"gross margin is "
+                            f"{_fmt(value_cell.number)} but "
+                            f"(revenue {_fmt(_rev)} - cost "
+                            f"{_fmt(_cost)}) / revenue is "
+                            f"{_fmt(_expected)}"))
     for r in sorted(by_row):
         for cell in by_row[r]:
             kind = _kpi_kind(cell.value)

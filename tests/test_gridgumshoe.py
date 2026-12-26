@@ -4638,3 +4638,50 @@ class FreezeProbe2_20261226(unittest.TestCase):
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(
                     f"Item,{lab}\nA,10\nB,20\nTotal,30\n"))}, lab)
+
+
+class FreezeProbe3_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def test_bare_ref_and_bool_cache(self):
+        rows = ('<row r="1">'
+                '<c r="B1" t="inlineStr"><is><t>apple</t></is></c>'
+                '<c r="C1" t="b"><v>1</v></c></row>')
+        for formula, cached, t, stale in [
+                ("B1", "apple", "str", False),
+                ("B1", "zzz", "str", True),
+                ("B9", "0", None, False),
+                ("B9", "999", None, True),
+                ("1", "1", "b", True)]:
+            tc = f' t="{t}"' if t else ""
+            xml = ('<worksheet><sheetData>' + rows +
+                   f'<row r="9"><c r="Z9"{tc}><f>{formula}</f>'
+                   f'<v>{cached}</v></c></row>'
+                   '</sheetData></worksheet>')
+            got = "stale-or-wrong-total" in {
+                c for c, _ in codes(self.book(xml))}
+            self.assertEqual(got, stale, formula)
+
+    def test_kpi_score_tax_margin(self):
+        for good, bad in [
+                ("Month,Users\nJan,100\nFeb,50\nMinimum,50\n",
+                 "Month,Users\nJan,100\nFeb,50\nMinimum,999\n"),
+                ("Month,Amount,YTD\nJan,100,100\nFeb,50,150\n",
+                 "Month,Amount,YTD\nJan,100,100\nFeb,50,999\n"),
+                ("Item,Credit Score\nA,700\nB,800\nTotal,750\n",
+                 "Item,Credit Score\nA,700\nB,800\nTotal,1500\n"),
+                ("Item,Amount\nSubtotal,300\nShipping,50\n"
+                 "Tax 5%,15\nTotal,365\n",
+                 "Item,Amount\nSubtotal,300\nShipping,50\n"
+                 "Tax 5%,15\nTotal,999\n"),
+                ("Item,Amount\nRevenue,1000\nCOGS,600\n"
+                 "Gross margin %,40%\n",
+                 "Item,Amount\nRevenue,1000\nCOGS,600\n"
+                 "Gross margin %,60%\n"),
+                ("項目,金額\n營收,1000\n成本,600\n毛利率,40%\n",
+                 "項目,金額\n營收,1000\n成本,600\n毛利率,99%\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
