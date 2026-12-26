@@ -11,6 +11,26 @@
 
 ### Fixed
 
+- Cash-flow outflows now deduct from activity and
+  net-increase bottom lines (`Interest paid`, 支付利息,
+  `Acquisition of subsidiary`, 購置不動產及設備,
+  `Purchase of property and equipment` under
+  `Net increase in cash`; expense/asset lists still add).
+  Equity contra balances deduct from total equity
+  (`Accumulated deficit`, `Accumulated other
+  comprehensive loss`, 累計其他綜合損失， `Treasury
+  shares`), and `Accumulated amortisation` /
+  `Accumulated impairment losses` deduct like the
+  z-spelling. More bottom lines are checked:
+  `Profit from operations`, `Operating earnings`,
+  `Adjusted EBITDA`, spelled-out EBITDA, `Net cash
+  generated from operating activities`, `Cash generated
+  from operations`, 息稅前利潤/息稅前盈利/經營利潤/
+  營運溢利， 股東應佔溢利/本公司股東應佔溢利 (NCI share
+  deducts), `Net assets`/`Total net assets`/淨資產/
+  資產淨值 (liabilities deduct), 總收益/總開支/
+  營業收入總計， `Total comprehensive income for the
+  year`, and `Net current assets/liabilities`.
 - More bottom-line spellings are recognised and checked:
   `Pre-tax`/`Pre tax income`, `Income/Profit before
   taxation`, 所得稅前淨利/除稅前溢利， after-tax lines
@@ -175,7 +195,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-492 tests.
+496 tests.
 
 ## v0.1.0 — 2026-12-26
 

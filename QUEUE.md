@@ -94,26 +94,25 @@ the billing-blocked private CI decision (nowpa).
   (false clean). v0.1.1 needs these fixed plus
   2 consecutive clean probe rounds and exact-commit
   CI green; publish queue 2026-12-27 one only.
-- [ ] Probe 2026-12-26 23:22 B-line found 3 new P1
-  (freeze stays reset): B1 cash-flow outflows do not
-  deduct (Interest paid under Net cash from operating
-  activities adds instead of deducting; 支付利息,
-  Acquisition of subsidiary, 購置不動產及設備 likewise;
-  Purchase of property and equipment is correct under
-  investing but wrong under Net increase in cash — fix
-  with context); B2 equity contra items do not deduct
-  (Accumulated deficit, Accumulated other comprehensive
-  loss, 累計其他綜合損失 add into Total equity/權益總計
-  instead of deducting; Treasury stock/庫藏股 already
-  deduct); B3 common bottom-line labels unchecked
-  (Profit from operations, Operating earnings, EBITDA
-  spelled out, Adjusted EBITDA, Net cash generated from
-  operating activities, Cash generated from operations,
-  息稅前利潤/息稅前盈利/經營利潤/營運溢利, 股東應佔溢利/
-  本公司股東應佔溢利, Net assets/Total net assets/
-  淨資產/資產淨值, 總收益/總開支/營業收入總計 — Net
-  assets and 股東應佔溢利 need liability/NCI deduction
-  semantics, not just the label).
+- [x] Probe 2026-12-26 23:22 B-line 3 P1 fixed
+  2026-12-26 night (cash-flow outflows deduct with
+  context; equity contra deducts; bottom lines checked
+  incl. liability/NCI deduction semantics; 496 tests).
+  Same round fixed B-line static tickets verified by
+  mainline: Treasury shares, Accumulated
+  amortisation/impairment losses, Total comprehensive
+  income for the year, Net current assets/liabilities.
+- [ ] Probe 2026-12-26 23:52 A-line found 3 new P1
+  (static trace, mainline-verified with cached-value
+  xlsx; freeze stays reset): A1 IRR ignores guess and
+  bracket [-0.999999,10] false-alarms multi-root
+  (-100/230/-132 cached 0.1) and IRR 99 (-1/100);
+  A2 SUMPRODUCT array comparison loses blank semantics
+  (--(A1:A2="") with A1 blank cached 1 recomputes 0;
+  blank=FALSE likewise); A3 AVERAGEA family direct
+  text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
+  cached 5.333 recomputes 3.667; "abc" should be
+  #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
 - [ ] Probe 2026-12-26 23:22 A-line: no new P0/P1
   (3,722-case fuzz vs LibreOffice oracle clean apart from
   known Excel/LO differences). P2 coverage gaps, correct
@@ -375,7 +374,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (489 tests at the current freeze-round
+  rounds since (496 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

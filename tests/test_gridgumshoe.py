@@ -12089,3 +12089,151 @@ class ProbeRound20261226Night2252B(unittest.TestCase):
             "營業收入,1000\n營業費用,400\n"
             "繼續營業單位本期淨利,600\n停業單位損益淨額,-100\n"
             "本期淨利,999\n")
+
+
+class ProbeRound20261226Night2322B(unittest.TestCase):
+    """23:22 probe B-line P1s + B-line static tickets verified
+    23:52: cash-flow outflows deduct, equity contra deducts,
+    common bottom lines checked, treasury shares /
+    accumulated amortisation+impairment / TCI for the year /
+    net current assets."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def assert_clean(self, text):
+        self.assertEqual(
+            [f for f in self.run_csv(text)
+             if f.severity == "error"], [], text)
+
+    def assert_flags(self, text):
+        self.assertTrue(
+            any(f.code == "total-mismatch"
+                for f in self.run_csv(text)), text)
+
+    def test_cashflow_outflows_deduct(self):
+        self.assert_clean(
+            "Cash generated from operations,1000\n"
+            "Interest paid,100\n"
+            "Net cash from operating activities,900\n")
+        self.assert_flags(
+            "Cash generated from operations,1000\n"
+            "Interest paid,100\n"
+            "Net cash from operating activities,1100\n")
+        self.assert_clean(
+            "營運產生之現金,1000\n支付利息,100\n"
+            "營業活動之淨現金流入,900\n")
+        self.assert_flags(
+            "營運產生之現金,1000\n支付利息,100\n"
+            "營業活動之淨現金流入,1100\n")
+        self.assert_clean(
+            "Proceeds from sale of equipment,500\n"
+            "Acquisition of subsidiary,200\n"
+            "Net cash from investing activities,300\n")
+        self.assert_clean(
+            "出售設備價款,500\n購置不動產及設備,200\n"
+            "投資活動之淨現金流入,300\n")
+        self.assert_clean(
+            "Net cash from operating activities,1000\n"
+            "Purchase of property and equipment,200\n"
+            "Net increase in cash,800\n")
+        self.assert_flags(
+            "Net cash from operating activities,1000\n"
+            "Purchase of property and equipment,200\n"
+            "Net increase in cash,1200\n")
+        # Guards: expense list and asset list still add.
+        self.assert_clean(
+            "Rent,1000\nInterest paid,100\n"
+            "Total expenses,1100\n")
+        self.assert_clean(
+            "Cash,500\nAcquisition of subsidiary,200\n"
+            "Total assets,700\n")
+
+    def test_equity_contra_deducts(self):
+        for row in ("Accumulated deficit",
+                    "Accumulated other comprehensive loss",
+                    "Treasury shares"):
+            head = ("Common stock,1000\n"
+                    "Retained earnings,500\n"
+                    f"{row},100\n")
+            self.assert_clean(head + "Total equity,1400\n")
+            self.assert_flags(head + "Total equity,1600\n")
+        self.assert_clean(
+            "股本,1000\n保留盈餘,500\n累計其他綜合損失,100\n"
+            "權益總計,1400\n")
+        self.assert_flags(
+            "股本,1000\n保留盈餘,500\n累計其他綜合損失,100\n"
+            "權益總計,1600\n")
+
+    def test_contra_spellings(self):
+        for row in ("Accumulated amortisation",
+                    "Accumulated impairment losses"):
+            head = f"Cost,1000\n{row},200\n"
+            label = '"Property, plant and equipment, net"'
+            self.assert_clean(head + f"{label},800\n")
+            self.assert_flags(head + f"{label},1200\n")
+            self.assert_clean(
+                f"Cash,500\n{row},200\nTotal assets,300\n")
+
+    def test_bottom_lines_checked(self):
+        for label, head, good in (
+                ("Profit from operations",
+                 "Revenue,1000\nOperating expenses,400\n", 600),
+                ("Operating earnings",
+                 "Revenue,1000\nOperating expenses,400\n", 600),
+                ("Adjusted EBITDA",
+                 "Revenue,1000\nOperating expenses,400\n", 600),
+                ("Net cash generated from operating "
+                 "activities",
+                 "Cash receipts,1000\nCash payments,400\n",
+                 600),
+                ("Cash generated from operations",
+                 "Cash receipts,1000\nCash payments,400\n",
+                 600),
+                ("息稅前利潤",
+                 "營業收入,1000\n營業費用,400\n", 600),
+                ("息稅前盈利",
+                 "營業收入,1000\n營業費用,400\n", 600),
+                ("經營利潤",
+                 "營業收入,1000\n營業費用,400\n", 600),
+                ("營運溢利",
+                 "營業收入,1000\n營業費用,400\n", 600),
+                ("股東應佔溢利",
+                 "本期溢利,600\n非控股權益應佔溢利,100\n",
+                 500),
+                ("本公司股東應佔溢利",
+                 "本期溢利,600\n非控股權益應佔溢利,100\n",
+                 500),
+                ("Net assets",
+                 "Total assets,1000\nTotal liabilities,400\n",
+                 600),
+                ("Total net assets",
+                 "Total assets,1000\nTotal liabilities,400\n",
+                 600),
+                ("淨資產",
+                 "資產總計,1000\n負債總計,400\n", 600),
+                ("資產淨值",
+                 "資產總計,1000\n負債總計,400\n", 600),
+                ("總收益", "收入甲,1000\n收入乙,400\n", 1400),
+                ("總開支", "開支甲,1000\n開支乙,400\n", 1400),
+                ("營業收入總計",
+                 "收入甲,1000\n收入乙,400\n", 1400),
+                ("Total comprehensive income for the year",
+                 "Profit for the year,100\n"
+                 "Other comprehensive income,20\n", 120),
+                ("Net current assets",
+                 "Current assets,500\n"
+                 "Current liabilities,300\n", 200),
+                ("Net current liabilities",
+                 "Current liabilities,500\n"
+                 "Current assets,300\n", 200)):
+            self.assert_clean(head + f"{label},{good}\n")
+            self.assert_flags(head + f"{label},9999\n")
+        label = ('"earnings before interest, taxes, '
+                 'depreciation and amortization"')
+        head = "Revenue,1000\nOperating expenses,400\n"
+        self.assert_clean(head + f"{label},600\n")
+        self.assert_flags(head + f"{label},9999\n")

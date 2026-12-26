@@ -283,7 +283,7 @@ TOTAL_LABEL = re.compile(
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
     r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總束數|束數總計|總售出件數|總報廢件數|總烘焙件數|總麵包數|總杯數|杯數合計|杯數總計|总杯数|總冊數|冊數合計|冊數總計|总册数|册数合计|總印量|总印量|售出件數總計|報廢件數總計|全店總計|全店合計|全店平均|門市平均|门市平均|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
-    r"營業費用總計|營業費用合計|營業費用總額|總營業費用|[一-鿿]{1,10}總額|淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
+    r"營業費用總計|營業費用合計|營業費用總額|總營業費用|總收益|總開支|營業收入總計|營業收入合計|淨資產|資產淨值|息稅前利潤|息稅前盈利|經營利潤|營運溢利|經營溢利|(?:本公司)?股東應佔(?:溢利|利潤|盈利)|[一-鿿]{1,10}總額|淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|(?:shareholders?'?|stockholders?'?)\s+equity|liabilities\s+and\s+(?:(?:shareholders?'?|stockholders?'?)\s+)?equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
 
@@ -292,10 +292,10 @@ TOTAL_LABEL = re.compile(
     r"subscribers?|arr|mrr))?|total\s+(?:mrr|arr)|"
     r"total\s+headcount|"
     r"gross(?:\s+(?:sales|revenue|pay|profit|income))?|total\s+deductions?|contract\s+total|revised\s+contract\s+amount|estimate\s+at\s+completion|eac|unbilled\s+amount|total\s+toward\s+degree|remaining\s+benefit|total\s+freight|chargeable\s+weight|due|net|surplus|net\s+surplus|change\s+in\s+net\s+assets|excess|deficit|"
-    r"operating\s+(?:income|profit|loss)|(?:pretax|pre[-\s]?tax)\s+(?:income|profit|loss|earnings)|loss\s+from\s+operations|本期淨利|稅後淨利|營業虧損|稅前虧損|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
-    r"ebitda|ebit|net\s+earnings|(?:profit|earnings)\s+before\s+tax|"
+    r"operating\s+(?:income|profit|loss|earnings)|(?:profit|loss)\s+from\s+operations|(?:pretax|pre[-\s]?tax)\s+(?:income|profit|loss|earnings)|loss\s+from\s+operations|本期淨利|稅後淨利|營業虧損|稅前虧損|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
+    r"(?:adjusted\s+)?ebitda|ebit|(?:earnings|profit)\s+before\s+interest,?\s+tax(?:es)?,?\s+depreciation\s+and\s+amorti[sz]ation|(?:earnings|profit)\s+before\s+interest\s+and\s+tax(?:es)?|net\s+earnings|(?:profit|earnings)\s+before\s+tax|(?:total\s+)?net\s+assets|net\s+current\s+(?:assets|liabilities)|(?:net\s+)?cash\s+generated\s+from\s+(?:operating\s+activities|operations)|"
     r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益(?:總額|合計)?|"
-    r"(?:total\s+)?comprehensive\s+(?:income|loss)(?:\s*,\s*net\s+of\s+tax|\s+attributable\s+to\s+(?:the\s+)?(?:common\s+)?(?:shareholders|owners(?:\s+of\s+the\s+(?:parent|company))?|parent(?:\s+company)?))?|"
+    r"(?:total\s+)?comprehensive\s+(?:income|loss)(?:\s+for\s+the\s+(?:year|period))?(?:\s*,\s*net\s+of\s+tax|\s+attributable\s+to\s+(?:the\s+)?(?:common\s+)?(?:shareholders|owners(?:\s+of\s+the\s+(?:parent|company))?|parent(?:\s+company)?))?|"
     r"稅後損益|息稅前利益|息稅折舊攤銷前利益|"
     r"(?:income(?:\s*\(loss\))?|earnings|loss|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax(?:es)?(?:\s+expense)?|taxation)|"
     r"(?:net\s+)?(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+continuing\s+operations(?:\s*,\s*net\s+of\s+tax)?|"
@@ -375,8 +375,8 @@ _SUBTRACTIVE = re.compile(
     r"流出|累計折舊|累計攤銷|備抵|庫藏股|處分|沖銷|報廢|減損|"
     r"disposals?|write-?offs?|eliminations?|intersegment|"
     r"withdrawals?|outbound|outflows?|cash\s*out|"
-    r"accumulated\s+(?:depreciation|amortization)|"
-    r"treasury\s+stock", re.IGNORECASE)
+    r"accumulated\s+(?:depreciation|amorti[sz]ation|impairment(?:\s+losses)?)|"
+    r"treasury\s+(?:stock|shares)|own\s+shares\s+held", re.IGNORECASE)
 # One rate vocabulary for amount/percent/rate shapes in both
 # orientations: a word that signs a percent row signs a rate
 # column and an amount column identically.
@@ -870,7 +870,7 @@ def _cashflow_activity(text):
     previous activity line."""
     t = (text or "").casefold()
     if not re.search(
-            r"cash\s+flows?|cash\s+(?:provided|used)|"
+            r"cash\s+flows?|cash\s+(?:provided|used|generated)|"
             r"net\s+cash|現金流量|現金流", t):
         return None
     for name, pat in (("operating", r"operating|operations|營業"),
@@ -928,10 +928,36 @@ def _direction_override(total_text, row_text):
     # Attribution: parent/common share = total - NCI share.
     if re.search(r"attributable\s+to\s+(?:common\s+"
                  r"shareholders|shareholders|parent|owners)|"
-                 r"歸屬於母公司|归属于母公司", total) \
+                 r"歸屬於母公司|归属于母公司|股東應佔|股东应占",
+                 total) \
             and re.search(r"noncontrolling|non-controlling|"
                           r"minority\s+interest|非控制權益|"
-                          r"少數股權|少数股东", row):
+                          r"少數股權|少数股东|非控股", row):
+        return True
+    # Net assets = total assets - total liabilities;
+    # net current assets/liabilities likewise (the opposite
+    # side deducts, equity components still add).
+    if re.search(r"(?:total\s+)?net\s+assets|淨資產|資產淨值",
+                 total) and re.search(
+            r"liabilit|負債|负债", row):
+        return True
+    if re.search(r"net\s+current\s+assets", total) \
+            and re.search(r"liabilit", row):
+        return True
+    if re.search(r"net\s+current\s+liabilities", total) \
+            and re.search(r"assets", row) \
+            and not re.search(r"liabilit", row):
+        return True
+    # Equity contra balances deduct from total equity / net
+    # assets (treasury shares, accumulated deficit, AOCI
+    # loss); under their own rollforward total they compose.
+    if re.search(r"equity|權益|权益|net\s+assets|淨資產|"
+                 r"資產淨值", total) and re.search(
+            r"treasury\s+(?:stock|shares)|own\s+shares\s+held|"
+            r"accumulated\s+deficit|"
+            r"accumulated\s+other\s+comprehensive\s+loss|"
+            r"庫藏股|累計虧損|累積虧損|累計其他綜合損失|"
+            r"累積其他綜合損失", row):
         return True
     # Amount-owed / closing bottom lines: a payment made
     # （本期繳款/還款）, cashback （現金回饋, like English
@@ -985,20 +1011,28 @@ def _direction_override(total_text, row_text):
     # Activity cash-flow bottom line (signed): capex, loan
     # repayment and dividends paid are outflows that deduct;
     # asset-sale and borrowing proceeds add.
-    if re.search(r"cash\s+flows?|cash\s+(?:provided|used)|"
-                 r"net\s+cash|現金流量|現金流", total) \
+    if re.search(r"cash\s+flows?|cash\s+(?:provided|used|"
+                 r"generated)|net\s+cash|"
+                 r"net\s+(?:increase|decrease)\s+in\s+cash|"
+                 r"現金流量|現金流|淨現金|現金及約當現金淨|"
+                 r"現金淨(?:增加|減少)", total) \
             or _is_decrease_total(total):
         if re.search(r"payments?\s+received|receipts?|"
                      r"收款|收入", row) and not re.search(
                 r"payments?\s+made|paid", row):
             return False
         if re.search(r"資本支出|capex|capital\s+expenditure|"
-                     r"purchase\s+of\s+(?:equipment|assets?|"
-                     r"property)|購買設備|購置設備|"
+                     r"(?:purchase|acquisition)\s+of\s+"
+                     r"(?:equipment|assets?|property|"
+                     r"subsidiar(?:y|ies)|business|intangible|"
+                     r"investments?)|購買設備|購置設備|"
+                     r"購置|購買不動產|取得子公司|收購子公司|"
                      r"償還借款|償還|還款|loan\s+repayments?|"
                      r"borrowings?\s+repaid|repayments?\s+of\s+"
                      r"borrowings?|發放股利|股利支出|"
-                     r"dividends?\s+paid|^payments?$|"
+                     r"(?:dividends?|interest|income\s+tax(?:es)?|"
+                     r"tax(?:es)?)\s+paid|支付利息|支付所得稅|"
+                     r"支付股利|支付現金股利|^payments?$|"
                      r"cash\s+payments?|支出",
                      row):
             return True
@@ -1210,6 +1244,11 @@ def _expense_deducts(total_text, row_text) -> bool:
     if re.fullmatch(
             r"(?:operating|net|gross|pretax|pre[-\s]?tax)\s+"
             r"(?:income|profit|loss|earnings)|"
+            r"(?:profit|loss)\s+from\s+operations|"
+            r"(?:adjusted\s+)?ebitda|ebit|"
+            r"(?:earnings|profit)\s+before\s+interest,?\s+"
+            r"tax(?:es)?(?:,?\s+depreciation\s+and\s+"
+            r"amorti[sz]ation|\s+and\s+tax(?:es)?)?|"
             r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+"
             r"(?:provision\s+for\s+)?(?:income\s+)?(?:tax(?:es)?(?:\s+expense)?|taxation)|"
             r"(?:net\s+)?(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+"
@@ -1246,10 +1285,13 @@ def _expense_deducts(total_text, row_text) -> bool:
                  total_text, re.IGNORECASE) and re.search(
             r"ceded|分出|再保分出", row_text, re.IGNORECASE):
         return True  # net written = gross - ceded
-    if re.search(r"ebitda|息稅折舊攤銷前", total_text,
+    if re.search(r"ebitda|息稅折舊攤銷前|"
+                 r"before\s+interest,?\s+tax(?:es)?,?\s+"
+                 r"depreciation\s+and\s+amorti[sz]ation",
+                 total_text,
                  re.IGNORECASE) and re.search(
             r"interest|利息|所得稅|income\s+tax|^tax|稅|"
-            r"depreciation|amortization|折舊|攤銷",
+            r"depreciation|amorti[sz]ation|折舊|攤銷",
             row_text, re.IGNORECASE):
         return False  # EBITDA bridge adds these back
     if re.search(r"(?<![a-z])ebit(?![a-z])|息稅前",
@@ -1257,8 +1299,10 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"interest|利息|所得稅|income\s+tax|^tax|稅",
             row_text, re.IGNORECASE):
         return False  # EBIT bridge adds interest/tax back
-    if re.search(r"cash\s+flows?|net\s+cash|現金流量|現金流|"
-                 r"營業現金", total_text, re.IGNORECASE) and \
+    if re.search(r"cash\s+flows?|net\s+cash|cash\s+generated|"
+                 r"net\s+(?:increase|decrease)\s+in\s+cash|"
+                 r"現金流量|現金流|淨現金|營業現金", total_text,
+                 re.IGNORECASE) and \
             re.search(
                 r"支付|付款|cash\s+paid|paid\s+to|"
                 r"repurchases?|loans?\s+made|處分利益|"
@@ -1364,6 +1408,11 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"累計攤銷|攤銷|amorti[sz]ation", row_text,
             re.IGNORECASE):
         return False
+    if re.search(r"累計減損|accumulated\s+impairment",
+                 total_text, re.IGNORECASE) and re.search(
+            r"累計減損|減損|impairment", row_text,
+            re.IGNORECASE):
+        return False
     # Indirect cash flow working capital: an increase in a
     # current asset (receivables/inventory/prepaid) or a
     # decrease in a current liability (payables/accrued)
@@ -1400,9 +1449,12 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"utili[sz]ed|released|沖銷|迴轉", row_text,
             re.IGNORECASE):
         return False  # provision charged builds the balance
-    if re.search(r"treasury\s+stock|accumulated\s+depreciation|"
-                 r"庫藏股|累計折舊|累計攤銷|備抵", row_text,
-                 re.IGNORECASE):
+    if re.search(r"treasury\s+(?:stock|shares)|"
+                 r"own\s+shares\s+held|"
+                 r"accumulated\s+(?:depreciation|"
+                 r"amorti[sz]ation|impairment(?:\s+losses)?)|"
+                 r"庫藏股|累計折舊|累計攤銷|累計減損|備抵",
+                 row_text, re.IGNORECASE):
         return True
     # Under a net/closing bottom line, outflows and dividends
     # deduct (現金流入 - 現金流出 = 淨額; 期初權益 + 淨利 -
@@ -1420,21 +1472,26 @@ def _expense_deducts(total_text, row_text) -> bool:
     if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
                  row_text, re.IGNORECASE):
         return False  # a tax benefit adds to net income
-    if re.search(r"ebitda|息稅折舊攤銷前", total_text,
+    if re.search(r"ebitda|息稅折舊攤銷前|"
+                 r"before\s+interest,?\s+tax(?:es)?,?\s+"
+                 r"depreciation\s+and\s+amorti[sz]ation",
+                 total_text,
                  re.IGNORECASE) and re.search(
-            r"depreciation|amortization|折舊|攤銷",
+            r"depreciation|amorti[sz]ation|折舊|攤銷",
             row_text, re.IGNORECASE):
         return False  # EBITDA adds depreciation back
-    if re.search(r"operating\s+(?:income|profit|loss)|pretax|pre[-\s]?tax|"
+    if re.search(r"operating\s+(?:income|profit|loss|earnings)|"
+                 r"(?:profit|loss)\s+from\s+operations|pretax|pre[-\s]?tax|"
                  r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax|taxation)|"
                  r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+continuing\s+operations|continuing\s+operations\s*,\s*net\s+of\s+tax|繼續營業|持續經營|"
                  r"(?:income|profit|loss|earnings)\s+after\s+(?:income\s+)?tax|profit\s+for\s+the\s+(?:period|year)|"
                  r"comprehensive\s+(?:income|loss)|綜合損益|"
                  r"net\s+(?:income|profit|loss)|"
                  r"net\s+earnings|ebit|income\s+from\s+operations|"
+                 r"(?:earnings|profit)\s+before\s+interest|"
                  r"(?:profit|earnings)\s+before\s+tax|"
-                 r"gross\s+profit|營業毛利|毛利|"
-                 r"營業利益|營業淨利|稅前|稅後|除稅|淨利|淨損|虧損|淨收入|損益|息稅前",
+                 r"gross\s+profit|營業毛利|毛利|股東應佔|"
+                 r"營業利益|營業淨利|經營利潤|營運溢利|經營溢利|稅前|稅後|除稅|淨利|淨損|虧損|淨收入|損益|息稅前",
                  total_text, re.IGNORECASE) and re.search(
             r"sg&a|g&a|operating\s+expenses?|expenses?|opex|"
             r"r&d|research|selling|general\s+and\s+administrative|"
@@ -17344,8 +17401,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     break  # segment boundary above
                 if re.search(
                         r"(?i)allowance|accumulated\s+"
-                        r"(?:depreciation|amortization)|"
-                        r"^less\b|備抵|累計折舊|累計攤銷",
+                        r"(?:depreciation|amorti[sz]ation|"
+                        r"impairment(?:\s+losses)?)|"
+                        r"^less\b|備抵|累計折舊|累計攤銷|累計減損",
                         _txt) or re.sub(
                         r"\s+", " ", _txt).casefold() == _base:
                     return True
