@@ -3855,7 +3855,8 @@ def _bound_names(formula):
         _names = (_args[0::2][:-1] if len(_args) >= 3 else []) \
             if _lm.group(1).upper() == "LET" else _args[:-1]
         for _nm in _names:
-            _nm = _nm.strip().removeprefix("_xlpm.")
+            _nm = _nm.strip().strip("[]").removeprefix(
+                "_xlpm.").strip("[]")
             if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
                 bound.add(_nm.casefold())
                 bound.add("_xlpm." + _nm.casefold())
@@ -3919,6 +3920,55 @@ def _formula_rot_parts(formula, defined_names, tables=(),
             else:
                 local = True  # LET(5,5,5) binds a number
         _spans.append((_lm.start(), _end, _bound))
+    # LAMBDA helpers: MAP/BYROW/BYCOL/REDUCE/SCAN need a
+    # LAMBDA (or defined-name) last argument, and MAP's
+    # array count must match the lambda's parameters.
+    for _hm in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?"
+            r"(MAP|BYROW|BYCOL|REDUCE|SCAN|MAKEARRAY)\s*\(",
+            scrub, re.IGNORECASE):
+        _depth, _end = 0, None
+        for _i in range(_hm.end() - 1, len(scrub)):
+            if scrub[_i] == "(":
+                _depth += 1
+            elif scrub[_i] == ")":
+                _depth -= 1
+                if _depth == 0:
+                    _end = _i
+                    break
+        if _end is None:
+            local = True
+            continue
+        _args = _split_args(scrub[_hm.end():_end])
+        _fn = _hm.group(1).upper()
+        _min = 3 if _fn in ("REDUCE", "SCAN") else 2
+        if _fn == "MAKEARRAY":
+            _min = 3
+        if len(_args) < _min:
+            local = True
+            continue
+        _last = _args[-1].strip()
+        _lam = re.match(
+            r"(?:_xlfn\.)?(?:_xlws\.)?LAMBDA\s*\(",
+            _last, re.IGNORECASE)
+        if not _lam and _last.casefold() not in defined_names:
+            local = True
+            continue
+        if _fn == "MAP" and _lam:
+            _d, _e = 0, None
+            for _i in range(_lam.end() - 1, len(_last)):
+                if _last[_i] == "(":
+                    _d += 1
+                elif _last[_i] == ")":
+                    _d -= 1
+                    if _d == 0:
+                        _e = _i
+                        break
+            if _e is not None:
+                _params = _split_args(
+                    _last[_lam.end():_e])[:-1]
+                if len(_params) != len(_args) - 1:
+                    local = True
     def _in_scope(word, pos):
         return any(a <= pos <= b and word in names
                    for a, b, names in _spans)
@@ -6815,7 +6865,8 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
                     r"[A-Za-z_][A-Za-z0-9_.]*", _name):
                 continue
             scrubbed = re.sub(
-                r"(?i)(?<![\w.])" + re.escape(_name) +
+                r"(?i)(?<![\w.])(?:_xlpm\.)?"
+                + re.escape(_name) +
                 r"\s*[*/]\s*(?:\d+(?:\.\d*)?|\.\d+)",
                 _name, scrubbed)
             scrubbed = re.sub(
