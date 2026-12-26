@@ -12168,6 +12168,48 @@ class ProbeRound20261226Night2322B(unittest.TestCase):
             "股本,1000\n保留盈餘,500\n累計其他綜合損失,100\n"
             "權益總計,1600\n")
 
+    def test_equity_rollforward_total_labels(self):
+        # Probe 2026-12-27 02:22 B: 期初/期末權益總額 and
+        # Opening/Closing total equity anchor the rollforward;
+        # comprehensive income between them is a component.
+        for head, good in (
+                ("期初權益總額,3000\n本期綜合損益總額,800\n"
+                 "股利發放,250\n", "期末權益總額"),
+                ("Opening total equity,3000\n"
+                 "Total comprehensive income,800\n"
+                 "Dividends paid,250\n", "Closing total equity")):
+            self.assert_clean(head + f"{good},3550\n")
+            self.assert_flags(head + f"{good},9999\n")
+
+    def test_other_gains_losses_net_detail(self):
+        # 其他利益及損失淨額 is a signed detail line between
+        # 營業利益 and 稅前淨利, not a total of its siblings.
+        head = ("營業收入,5000\n營業成本,3000\n營業利益,2000\n"
+                "利息收入,100\n利息費用,40\n"
+                "其他利益及損失淨額,50\n")
+        self.assert_clean(head + "稅前淨利,2110\n")
+        self.assert_flags(head + "稅前淨利,9999\n")
+        self.assert_clean(
+            "營業利益,2000\n其他利益及損失淨額,-50\n"
+            "稅前淨利,1950\n")
+        self.assert_clean(
+            'Operating income,2000\nInterest income,100\n'
+            '"Other gains and losses, net",50\n'
+            "Pretax income,2150\n")
+
+    def test_adjusted_ebitda_addbacks(self):
+        # Restructuring etc. add back in the Adjusted EBITDA
+        # bridge; plain operating expenses still deduct.
+        self.assert_clean(
+            "EBITDA,1000\nRestructuring costs,70\n"
+            "Adjusted EBITDA,1070\n")
+        self.assert_flags(
+            "EBITDA,1000\nRestructuring costs,70\n"
+            "Adjusted EBITDA,930\n")
+        self.assert_clean(
+            "Revenue,1000\nOperating expenses,400\n"
+            "Adjusted EBITDA,600\n")
+
     def test_contra_spellings(self):
         for row in ("Accumulated amortisation",
                     "Accumulated impairment losses"):

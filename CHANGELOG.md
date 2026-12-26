@@ -11,6 +11,16 @@
 
 ### Fixed
 
+- Equity rollforwards anchor on `期初權益總額`/`期末權益總額`
+  and `Opening total equity`/`Closing total equity`
+  (comprehensive income between them is a component, a
+  wrong closing figure now flags), `其他利益及損失淨額`
+  is a signed non-operating detail line instead of a
+  total of its sibling interest rows (so `稅前淨利`
+  keeps `營業利益`), and Adjusted EBITDA add-backs
+  (restructuring, severance, share-based compensation,
+  impairment, write-downs) add in the bridge while plain
+  operating expenses still deduct.
 - `TIMEVALUE` overflow carries modulo a day (`24:00` is 0,
   `25:00` is 1:00, `1:60` is 2:00; `13:00 PM` stays
   `#VALUE!`), `HOUR`/`MINUTE` truncate fractional seconds
@@ -233,7 +243,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-511 tests.
+514 tests.
 
 ## v0.1.0 — 2026-12-26
 

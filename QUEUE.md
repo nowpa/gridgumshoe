@@ -134,22 +134,15 @@ the billing-blocked private CI decision (nowpa).
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
 - [ ] Probe 2026-12-27 02:22 found 6 new P1 (freeze
-  stays reset; 01:52 A-line fixed a8b51c5, 511 tests,
-  exact-commit CI green). A: small row height
+  stays reset; B-line 3 fixed 02:52 round, 514 tests;
+  A/C below remain). A: small row height
   (ht<=5pt, no hidden attr) treated as hidden in
   SUBTOTAL(109)/AGGREGATE recompute (cached 60
   false-alarms 40, cached 40 false-cleans; separate
   warning heuristic from recompute hidden set).
-  B: zh equity rollforward false alarm (期初權益總額
-  3000/本期綜合損益總額 800/股利發放 250/期末權益
-  總額 3550 recomputes -250; en Closing total equity
-  unchecked, wrong 9999 passes); 其他利益及損失淨額
-  detail row treated as labelled total in multi-line
-  non-operating section (double false alarm, 稅前淨利
-  loses 營業利益； en Other gains and losses, net OK);
-  Adjusted EBITDA add-backs deduct (EBITDA 1000/
-  Restructuring costs 70/Adjusted EBITDA 1070
-  recomputes 930).
+  B (fixed 02:52): zh/en equity rollforward total
+  labels anchor; 其他利益及損失淨額 signed detail;
+  Adjusted EBITDA add-backs add.
   C (perf, timeout 70, no exit 2): table overlap
   check cubic (2,400 tables, 540KB; list dedupe
   O(T^3), no deadline); sharedStrings rich-text

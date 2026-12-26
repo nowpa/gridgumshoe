@@ -667,7 +667,7 @@ _CLOSING_NOUN_ZH = (
     r"訂單|订单|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數|"
     r"貸款餘額|放款餘額|存款餘額|貸款|放款)")
 _CLOSING_LABEL = re.compile(
-    r"^(?:(?:closing|ending)\s+(?:balance|equity|"
+    r"^(?:(?:closing|ending)\s+(?:balance|equity|total\s+(?:shareholders'?\s+|stockholders'?\s+)?equity|"
     r"shareholders'?\s+equity|inventory|stock|cash|bank|"
     r"headcount|users?|customers?|members?|subscribers?|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|enrollment|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|tax\s+payable|accrued\s+(?:expenses?|liabilities)|gift\s+cards?\s+liabilit(?:y|ies)|prepaid\s+expenses?|"
     r"debt|loan|receivables?|payables?|assets?|"
@@ -691,7 +691,7 @@ _CLOSING_LABEL = re.compile(
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
 _OPENING_LABEL = re.compile(
-    r"^(?:opening(?:\s+(?:cash\s+balance|bank\s+balance|(?:deposits?|loans?)\s+balance|balance|equity|inventory|stock|cash|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|tax\s+payable|accrued\s+(?:expenses?|liabilities)|gift\s+cards?\s+liabilit(?:y|ies)|prepaid\s+expenses?|"
+    r"^(?:opening(?:\s+(?:cash\s+balance|bank\s+balance|(?:deposits?|loans?)\s+balance|balance|equity|total\s+(?:shareholders'?\s+|stockholders'?\s+)?equity|inventory|stock|cash|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|tax\s+payable|accrued\s+(?:expenses?|liabilities)|gift\s+cards?\s+liabilit(?:y|ies)|prepaid\s+expenses?|"
     r"bank|provision|retained\s+earnings|subscribers?|"
     r"headcount|users?|customers?|points?|debt|loan|"
     r"receivables?|payables?|assets?|liabilities|capital|"
@@ -726,7 +726,7 @@ _OPENING_LABEL = re.compile(
     r"預付費用|预付费用|應付費用|應付稅款|遞延收入|禮券負債|禮品卡負債|會員人數|員工人數|員工|訂閱者|用戶數|客戶數|"
     r"訂閱數|淨利|利潤|利润|會員數|会员数|訂單數|订单数|"
     r"貸款餘額|放款餘額|存款餘額|貸款|放款|"
-    r"訂單|订单|股東權益|股东权益|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數)?)"
+    r"訂單|订单|股東權益|股东权益|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數)?(?:總額|總計|合計)?)"
     r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
     r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$",
     re.IGNORECASE)
@@ -1295,6 +1295,9 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"(?:所得稅前|除稅前|稅前)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
             r"(?:所得稅後|除稅後|稅後)(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
             r"本期(?:淨利|淨損|虧損|損益)|毛利|營業毛利|綜合損益(?:總額|合計)?|"
+            r"其他(?:利益及損失|損益|收益及費損)(?:淨額)?|"
+            r"other\s+(?:gains?\s+and\s+losses?|income\s+and\s+expenses?)"
+            r"\s*,\s*net|"
             r"營業利潤|淨利潤|利潤總額",
             row_text.strip(), re.IGNORECASE):
         # A bottom-line component composes signed (operating
@@ -1325,6 +1328,17 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"depreciation|amorti[sz]ation|折舊|攤銷",
             row_text, re.IGNORECASE):
         return False  # EBITDA bridge adds these back
+    if re.search(r"adjusted\s+(?:ebitda|ebit)|調整後\s*(?:ebitda|ebit)",
+                 total_text, re.IGNORECASE) and re.search(
+            r"restructuring|severance|stock[- ]based\s+compensation|"
+            r"share[- ]based\s+(?:compensation|payment)|"
+            r"equity\s+compensation|impairment|write[- ]downs?|"
+            r"write[- ]offs?|one[- ]time|non[- ]recurring|"
+            r"transaction\s+(?:costs?|fees?)|legal\s+settlement|"
+            r"重組|資遣|股份基礎|股票基礎|減損|一次性|非經常性",
+            row_text, re.IGNORECASE):
+        return False  # Adjusted EBITDA adds these back; plain
+        # operating expenses still deduct (Revenue - opex)
     if re.search(r"(?<![a-z])ebit(?![a-z])|息稅前",
                  total_text, re.IGNORECASE) and re.search(
             r"interest|利息|所得稅|income\s+tax|^tax|稅",
@@ -2617,6 +2631,9 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
             r"(?:所得稅前|除稅前|所得稅後|除稅後)"
             r"(?:淨利|淨損|虧損|損益|利益|溢利|利潤)|"
             r"停業單位(?:損益|淨利|淨損)?(?:淨額)?|"
+            r"其他(?:利益及損失|損益|收益及費損)(?:淨額)?|"
+            r"other\s+(?:gains?\s+and\s+losses?|income\s+and\s+expenses?)"
+            r"\s*,\s*net|"
             r"營業利潤|淨利潤|利潤總額",
             text.strip()):
         # A bottom-line component composes signed; its own
@@ -17534,6 +17551,23 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if _progress_denom:
                 return False  # denominator, not a sum
         _lab = normalize_label(cell.value).strip()
+        if _is_opening_label(_lab):
+            # An opening anchor （期初權益總額 / Opening total
+            # equity) composes into its closing figure; it is
+            # never a sum of the rows above, and as a total
+            # row it would be skipped as the segment anchor.
+            return False
+        if re.fullmatch(
+                r"其他(?:利益及損失|損益|收益及費損|利益|損失)"
+                r"(?:淨額)?", _lab):
+            # 其他利益及損失淨額 is a signed non-operating
+            # detail line (its components live in the notes),
+            # not a total of the sibling 利息收入/費用 rows
+            # above it -- the zh twin of "Other gains and
+            # losses, net" below. Treating it as a total
+            # false-alarms and resets the segment so 稅前淨利
+            # loses 營業利益.
+            return False
         if re.fullmatch(
                 r"停業單位(?:損益|淨利|淨損)?(?:淨額)?", _lab):
             # A discontinued-operations component composes
@@ -17649,7 +17683,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 _lab = label_of(r)
                 if _lab and re.search(
                         r"淨利|淨收入|損益|net\s+(?:income|profit)|"
-                        r"綜合損益|earnings",
+                        r"綜合損益|comprehensive|earnings",
                         normalize_label(_lab.value),
                         re.IGNORECASE):
                     total_rows.discard(r)
