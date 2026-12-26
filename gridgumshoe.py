@@ -1833,9 +1833,13 @@ def _metric_kind(text):
             r"\S(?:占比|佔比|比例)\s*$", t):
         return "composition"  # parts sum to ~100, else bounded
     if re.search(
-            r"std\s*dev|standard\s+deviation|標準差|标准差|"
+            r"stdev|std\s*dev|standard\s+deviation|標準差|标准差|"
             r"variance|變異數|变异数", t):
-        return "suppress"  # pooled spread can exceed groups
+        # Label-led statistic row: spread. Header column of
+        # group StdDevs: pooled, suppressed.
+        return "spread" if re.match(
+            r"\s*(?:stdev|std|standard|標準差|标准差|"
+            r"variance|變異數|变异数)", t) else "suppress"
     if re.match(r"(?:total\s+)?gross\s+margin\s*$", t):
         return "suppress"  # bare margin amount: domain check
     if re.match(r"(?:gross\s+margin(?:\s*(?:%|rate|pct))?|毛利率)",
@@ -1844,6 +1848,11 @@ def _metric_kind(text):
         # check (revenue-COGS)/revenue owns it, not bounded
         # over the revenue/COGS amounts above.
         return "suppress"
+    if re.fullmatch(
+            r"(?:mode|眾數|众数)", t.strip()):
+        return "bounded"
+    if re.search(r"^\s*(?:iqr|range)\b|全距|四分位距", t):
+        return "spread"
     if re.search(r"unique|distinct|deduplicat|dedup|不重複|不重复|去重", t):
         return "unique"
     # Bounded ratio/average vocabulary. A Total over such a
@@ -3134,6 +3143,13 @@ def is_total_label(text) -> bool:
     label = re.sub(r"\s*[-–—]\s*(?=[A-Za-z%])", " ", label)
     if TOTAL_LABEL.match(label):
         return True
+    if re.fullmatch(
+            r"(?i)(?:mode|眾數|众数|stdev|std\s*dev|"
+            r"standard\s+deviation|標準差|标准差|variance|"
+            r"變異數|变异数|p\d{1,3}|q[123]|iqr|range|"
+            r"全距)",
+            label.strip()):
+        return True  # statistic summary row
     if re.match(r"(?i)(?:total|average|overall)\s+\S|總\S",
                 label) and _metric_kind(label):
         return True  # Total defect rate / Total OEE / 總不良率
@@ -4086,6 +4102,7 @@ _EXCEL_FUNCTIONS = {
     "DPRODUCT", "DSTDEV", "DSTDEVP", "DVAR", "DVARP", "DGET",
     "GETPIVOTDATA", "SHEET", "SHEETS",
     "MODE", "MODE.SNGL", "MODE.MULT", "VAR", "VAR.S", "VAR.P",
+    "STDEVP", "VARP", "STDEVA",
     "VARA", "VARPA", "STDEVPA", "QUARTILE", "QUARTILE.INC",
     "QUARTILE.EXC", "RANK", "RANK.EQ", "RANK.AVG",
     "PERCENTRANK", "PERCENTRANK.INC", "PERCENTRANK.EXC",
@@ -9349,8 +9366,10 @@ class _Evaluator:
             if result is None:
                 raise _KnownError("average of no numbers")
             return result
-        if fn in ("MEDIAN", "MODE", "MODE.SNGL", "STDEV",
-                  "STDEV.S", "STDEV.P", "VAR", "VAR.S", "VAR.P",
+        if fn in ("MEDIAN", "MODE", "MODE.SNGL", "MODE.MULT",
+                  "STDEV", "STDEVP", "STDEVA", "STDEVPA",
+                  "STDEV.S", "STDEV.P", "VAR", "VARP", "VARA",
+                  "VARPA", "VAR.S", "VAR.P", "AVERAGEA",
                   "LARGE", "SMALL", "PERCENTILE",
                   "PERCENTILE.INC", "PERCENTILE.EXC",
                   "QUARTILE", "QUARTILE.INC", "QUARTILE.EXC"):
@@ -9367,14 +9386,54 @@ class _Evaluator:
                 if not args:
                     raise _KnownError(f"{fn} with no arguments")
                 k = None
-                numbers = self.aggregate_numbers(
-                    args, materialize=True)
+                if fn in ("AVERAGEA", "STDEVA", "STDEVPA",
+                          "VARA", "VARPA"):
+                    # A variants: text counts 0, TRUE 1,
+                    # FALSE 0 in ranges; blanks skipped.
+                    numbers = []
+                    for _arg in args:
+                        _v = self.eval(_arg)
+                        if isinstance(_v, _Range):
+                            for _c in self.range_cells(
+                                    _v.bounds,
+                                    sheet=_v.sheet):
+                                if _c.is_error:
+                                    raise _KnownError(
+                                        f"{fn} error input")
+                                if isinstance(
+                                        _c.value, bool):
+                                    numbers.append(
+                                        1.0 if _c.value
+                                        else 0.0)
+                                elif _c.number is not None \
+                                        and not _c.is_text:
+                                    numbers.append(_c.number)
+                                elif isinstance(
+                                        _c.value, str):
+                                    numbers.append(0.0)
+                        elif isinstance(_v, bool):
+                            numbers.append(
+                                1.0 if _v else 0.0)
+                        elif isinstance(_v, (int, float)):
+                            numbers.append(float(_v))
+                        elif isinstance(_v, str):
+                            numbers.append(0.0)
+                else:
+                    numbers = self.aggregate_numbers(
+                        args, materialize=True)
             if isinstance(numbers, _PrefixNumbers):
                 numbers = list(numbers._parts[1]) if hasattr(
                     numbers, "_parts") else []
-            _name = {"MODE.SNGL": "MODE", "STDEV.S": "STDEV",
+            _name = {"MODE.SNGL": "MODE", "MODE.MULT": "MODE",
+                     "STDEV.S": "STDEV", "STDEVA": "STDEV",
+                     "STDEVPA": "STDEVP",
                      "STDEV.P": "STDEVP", "VAR.S": "VAR",
+                     "VARA": "VAR", "VARPA": "VARP",
                      "VAR.P": "VARP"}.get(fn, fn)
+            if fn == "AVERAGEA":
+                if not numbers:
+                    raise _KnownError("AVERAGEA of no values")
+                return sum(numbers) / len(numbers)
             result = _statistic(_name, list(numbers), k)
             if result is None:
                 raise _KnownError(

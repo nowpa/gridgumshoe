@@ -9655,6 +9655,31 @@ class FreezeRound20261226CubeLtc(unittest.TestCase):
             "Resident No,金額\n001,100\n002,200\n"
             "總計,300\n"))
 
+class FreezeRound20261226Stats(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def test_stat_variants_and_labels(self):
+        rows = ('<row r="1"><c r="A1"><v>10</v></c></row>'
+                '<row r="2"><c r="A2"><v>20</v></c></row>'
+                '<row r="3"><c r="A3" t="inlineStr"><is>'
+                '<t>x</t></is></c></row>')
+        # AVERAGEA counts text as 0: (10+20+0)/3 = 10.
+        self.assertEqual(set(), self.errors(
+            self.formula(rows, "AVERAGEA(A1:A3)", 10)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "AVERAGEA(A1:A3)", 999)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "STDEVP(A1:A2)", 999)))
+        for lab in ("Mode", "STDEV", "P90", "IQR", "Range"):
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"Item,Value\nA,10\nB,20\nC,30\n"
+                    f"{lab},999\n")}, lab)
+
 
 if __name__ == "__main__":
     unittest.main()
