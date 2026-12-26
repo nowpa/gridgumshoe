@@ -5373,3 +5373,24 @@ class FreezeProbe30_20261226(unittest.TestCase):
                  "A (000s),B (000s),Total (000s)\n100,200,999\n")]:
             self.assertEqual(self.run_csv(good), [], good)
             self.assertTrue(self.run_csv(bad), bad)
+
+
+class FreezeProbe31_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_scale_count_sales(self):
+        for good, bad in [
+                ("Item,Temperature sensor count\nA,10\nB,20\n"
+                 "Total,30\n",
+                 "Item,Temperature sensor count\nA,10\nB,20\n"
+                 "Total,999\n"),
+                ("Item,Amount\nCoupon book sales,100\n"
+                 "Other,200\nTotal,300\n",
+                 "Item,Amount\nCoupon book sales,100\n"
+                 "Other,200\nTotal,999\n"),
+                ("Item,Amount (millions)\nA,2\nB,3\n"
+                 "Total (000s),5000\n",
+                 "Item,Amount (millions)\nA,2\nB,3\n"
+                 "Total (000s),999\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
