@@ -54,7 +54,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   tolerance, unit-cost components), retail, hotel and
   insurance KPI shapes reconcile in English and Chinese.
   Hidden-column intervals no longer expand per column.
-  363 tests.
+  365 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary

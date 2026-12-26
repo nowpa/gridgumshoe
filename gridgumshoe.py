@@ -74,6 +74,8 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
+    r"|^(?:權重合計|權重總計|總權重|holdings?\s+total|weight\s+total)"
+    r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:(?:outstanding|remaining|total)\s+balance|(?:total|amount)\s+outstanding|net\s+amount\s+due|payable\s+amount|amount\s+to\s+pay|total\s+due|overall\s+score|outstanding|amount\s+total|line\s+total|share\s+total|(?:quantity|units|count|weight|hours)\s+total|extended\s+price|balance\s+payable|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
     r"(?:\s+(?:amount|sum|value|cost|price|due|payable|"
@@ -605,7 +607,8 @@ _CLOSING_NOUN_ZH = (
     r"訂閱數|訂閱|結存|結餘|應收帳款|應付帳款|存貨|存货|"
     r"在製品|在制品|預付費用|预付费用|應付費用|应付费用|應付稅款|应付税款|禮券負債|禮品卡負債|淨利|利潤|利润|"
     r"員工人數|員工|訂閱者|商譽|遞延收入|淨資產|營業收入|銷售額|會員數|会员数|訂單數|订单数|"
-    r"訂單|订单|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數)")
+    r"訂單|订单|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數|"
+    r"貸款餘額|放款餘額|存款餘額|貸款|放款)")
 _CLOSING_LABEL = re.compile(
     r"^(?:(?:closing|ending)\s+(?:balance|equity|"
     r"shareholders'?\s+equity|inventory|stock|cash|bank|"
@@ -614,7 +617,7 @@ _CLOSING_LABEL = re.compile(
     r"liabilities|capital|allowance|provision|"
     r"retained\s+earnings|fixed\s+assets?|"
     r"accumulated\s+depreciation|points?|backlog|wip|"
-    r"mrr|arr|orders?|quantity|qty|amount|seats?|licensed\s+seats?|trials?|trial\s+accounts?|cash\s+balance|bank\s+balance|usd|eur|gbp|jpy|twd|cny|hkd)|"
+    r"mrr|arr|orders?|quantity|qty|amount|seats?|licensed\s+seats?|trials?|trial\s+accounts?|cash\s+balance|bank\s+balance|(?:deposits?|loans?)\s+balance|usd|eur|gbp|jpy|twd|cny|hkd)|"
     r"(?:month|quarter|year|period)[-\s]end(?:\s+(?:cash\s+balance|bank\s+balance|balance|cash|bank|headcount|users?|inventory|employees?|subscribers?|members?|customers?|orders?|revenue|sales|profit|staff|mrr|arr))?|end[-\s]of[-\s](?:the\s+)?period(?:\s+(?:balance|cash|bank))?|balance\s+at\s+(?:the\s+)?(?:period\s+)?end(?:\s+of\s+(?:the\s+)?period)?|"
     r"(?:期末|月末|季末|年末)" + _CLOSING_NOUN_ZH +
     r"(?:總額|總計|合計)?|"
@@ -627,7 +630,7 @@ _CLOSING_LABEL = re.compile(
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
 _OPENING_LABEL = re.compile(
-    r"^(?:opening(?:\s+(?:cash\s+balance|bank\s+balance|balance|equity|inventory|stock|cash|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|tax\s+payable|accrued\s+(?:expenses?|liabilities)|gift\s+cards?\s+liabilit(?:y|ies)|prepaid\s+expenses?|"
+    r"^(?:opening(?:\s+(?:cash\s+balance|bank\s+balance|(?:deposits?|loans?)\s+balance|balance|equity|inventory|stock|cash|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|tax\s+payable|accrued\s+(?:expenses?|liabilities)|gift\s+cards?\s+liabilit(?:y|ies)|prepaid\s+expenses?|"
     r"bank|provision|retained\s+earnings|subscribers?|"
     r"headcount|users?|customers?|points?|debt|loan|"
     r"receivables?|payables?|assets?|liabilities|capital|"
@@ -656,6 +659,7 @@ _OPENING_LABEL = re.compile(
     r"應收帳款|應付帳款|存貨|存货|在製品|在制品|"
     r"預付費用|预付费用|應付費用|應付稅款|遞延收入|禮券負債|禮品卡負債|會員人數|員工人數|員工|訂閱者|用戶數|客戶數|"
     r"訂閱數|淨利|利潤|利润|會員數|会员数|訂單數|订单数|"
+    r"貸款餘額|放款餘額|存款餘額|貸款|放款|"
     r"訂單|订单|股東權益|股东权益|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數)?)"
     r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
     r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$",
@@ -684,7 +688,8 @@ _ANCHOR_FAMILIES = (
     ("equity", r"權益|权益|equity|retained|保留盈餘|股本|"
                r"capital"),
     ("revenue", r"營收|营收|revenue|sales|收入"),
-    ("cash", r"現金|现金|存款|cash|bank"),
+    ("cash", r"現金|现金|存款|cash|bank|deposits?"),
+    ("loans", r"貸款|放款|loans?"),
     ("balance", r"餘額|余额|結存|結餘|balance"),
     ("asset", r"固定資產|固定资产|累計折舊|累计折旧|accumulated\s+(?:depreciation|amortization)|備抵|"
               r"allowance|provision|資產|资产|assets?"),
@@ -925,6 +930,23 @@ def _direction_override(total_text, row_text):
         if re.search(r"net|revenue|sales|income|profit|closing|"
                      r"ending|期末|營收|淨", total):
             return True
+        return None
+    if re.search(r"decrease\s+in\s+(?:deposits?|loans?)|"
+                 r"(?:存款|貸款|放款)減少", row):
+        return True  # a decrease drains the closing balance
+    if re.search(r"increase\s+in\s+(?:deposits?|loans?)|"
+                 r"(?:存款|貸款|放款)增加", row):
+        return False
+    if re.search(r"(?:貸款|放款)收回|loan\s+(?:collections?|"
+                 r"repayments?\s+received)|loans?\s+repaid\s+"
+                 r"by\s+borrowers?", row):
+        if re.search(r"loan|貸款|放款", total):
+            return True  # borrowers repaying shrink loans
+        return None
+    if re.search(r"loans?\s+disbursed|disbursements?|"
+                 r"新增(?:貸款|放款)|放款新增", row):
+        if re.search(r"loan|貸款|放款", total):
+            return False  # disbursement grows the loan book
         return None
     if re.search(r"collections?\s+received|收款入帳", row) \
             and not re.search(r"receivables?|應收", total):
@@ -1475,6 +1497,10 @@ def _metric_kind(text):
         return "var"  # diversified VaR: 0..sum
     if re.search(r"volatility|波動度|波动度|波動率", t):
         return "spread"
+    if re.search(r"drawdown|最大回撤|回撤", t):
+        return "drawdown"
+    if re.search(r"夏普|sharpe", t):
+        return "bounded"
     if re.search(r"reliability|可靠度|可靠率", t):
         return "product"  # series reliability multiplies
     if re.search(r"(?<![a-z])db(?![a-z])|分貝|分贝", t):
@@ -1628,6 +1654,13 @@ def _metric_kind(text):
             r"(?<![a-z])(?:yoy|mom|qoq|delta|growth|irr|xirr|cagr)(?![a-z%])|"
             r"yoy\s*%|mom\s*%|growth\s*%|成長|增長", t):
         return "change"
+    if re.search(r"(?<![a-z])return(?![a-z])|報酬|年化", t) \
+            and not re.search(
+                r"報酬金額|報酬貢獻|return\s+(?:amount|"
+                r"contribution)|contribution", t):
+        # Period returns compound; a summed total is the
+        # cheat. 報酬金額/貢獻 are amounts and sum.
+        return "change"
     if _rate and not re.search(_bounded, t) and re.fullmatch(
             r"(?:total\s+)?(?:rate|利率|稅率|税率|interest\s+rate|"
             r"tax\s+rate)", t.strip(), re.IGNORECASE):
@@ -1731,6 +1764,19 @@ def _metric_verdict(kind, value, parts):
         pp = _math.prod([x / 100.0 for x in parts]) * 100.0
         return (abs(value - pp) <= 0.011,
                 f"the product {_fmt(pp)} (percent points)")
+    if kind == "drawdown":
+        # Diversified drawdown: magnitude up to the sum of
+        # part magnitudes, but the plain sum itself (every
+        # part at its worst together) is the cheat shape.
+        total_mag = sum(abs(x) for x in parts)
+        mag = abs(value)
+        ok = mag <= total_mag + 0.0011 and not (
+            len(parts) > 1 and abs(mag - total_mag) <= 0.0011
+            and mag > max(abs(x) for x in parts) + 0.0011)
+        return (ok,
+                f"a drawdown magnitude up to "
+                f"{_fmt(total_mag)} but not the plain sum "
+                f"of the parts")
     if kind == "var":
         return (0 <= value <= sum(parts) + 0.11,
                 f"between 0 and the sum {_fmt(sum(parts))} "
@@ -3548,6 +3594,9 @@ _REEVALUATED_FUNCTIONS = {
     "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "PROPER",
     "TRIM", "SUBSTITUTE", "REPLACE", "CONCATENATE",
     "CONCAT", "TEXTJOIN", "FIND", "SEARCH", "HOUR",
+    "XMATCH", "LOOKUP", "XOR", "MROUND", "CEILING",
+    "FLOOR", "CEILING.MATH", "FLOOR.MATH",
+    "CEILING.PRECISE", "FLOOR.PRECISE", "ISO.CEILING",
     "MINUTE", "SECOND", "WEEKNUM", "YEARFRAC",
     "NOW", "TODAY", "RAND", "RANDBETWEEN", "RANDARRAY",
     "WEBSERVICE", "HYPERLINK", "CELL", "INFO",
@@ -8552,8 +8601,128 @@ class _Evaluator:
                   "PROPER", "TRIM", "SUBSTITUTE", "REPLACE",
                   "CONCATENATE", "CONCAT", "TEXTJOIN",
                   "FIND", "SEARCH", "HOUR", "MINUTE",
-                  "SECOND", "WEEKNUM", "YEARFRAC"):
+                  "SECOND", "WEEKNUM", "YEARFRAC",
+                  "MROUND", "CEILING", "FLOOR",
+                  "CEILING.MATH", "FLOOR.MATH",
+                  "CEILING.PRECISE", "FLOOR.PRECISE",
+                  "ISO.CEILING"):
             return self.scalar_function(fn, args)
+        if fn in ("XMATCH", "LOOKUP"):
+            lookup = self.scalar(self.eval(args[0]))
+            table = self.eval(args[1])
+            if not isinstance(table, _Range):
+                raise _Unknown(f"{fn} range")
+            grid = self.range_grid(table.bounds,
+                                   sheet=table.sheet)
+            if fn == "LOOKUP" and len(args) == 2:
+                # Array form: search first row/column,
+                # return last row/column (wider than tall
+                # searches the first row).
+                if len(grid[0]) > len(grid):
+                    keys = list(grid[0])
+                    values = list(grid[-1])
+                else:
+                    keys = [row[0] for row in grid]
+                    values = [row[-1] for row in grid]
+                if lookup is None:
+                    lookup = 0.0
+                _keys = [self.cell_scalar(c) for c in keys]
+                if not _keys_monotonic(_keys):
+                    raise _Unknown(
+                        "LOOKUP on unsorted keys")
+                chosen = None
+                for i, key in enumerate(_keys):
+                    if _compare("<=", key, lookup):
+                        chosen = i
+                    else:
+                        break
+                if chosen is None:
+                    raise _KnownError("LOOKUP not found",
+                                      kind="na")
+                return self.cell_scalar(values[chosen])
+            if len(grid) > 1 and len(grid[0]) > 1:
+                raise _KnownError(f"{fn} 2-D lookup array",
+                                  kind="na")
+            cells = [row[0] for row in grid] \
+                if len(grid[0]) == 1 else list(grid[0])
+            if fn == "LOOKUP":
+                if len(args) != 3:
+                    raise _Unknown("LOOKUP arity")
+                result = self.eval(args[2])
+                if not isinstance(result, _Range):
+                    raise _Unknown("LOOKUP result range")
+                rgrid = self.range_grid(result.bounds,
+                                        sheet=result.sheet)
+                values = [row[0] for row in rgrid] \
+                    if len(rgrid[0]) == 1 else list(rgrid[0])
+                if lookup is None:
+                    lookup = 0.0
+                _keys = [self.cell_scalar(c) for c in cells]
+                if not _keys_monotonic(_keys):
+                    raise _Unknown("LOOKUP on unsorted keys")
+                chosen = None
+                for i, key in enumerate(_keys):
+                    if _compare("<=", key, lookup):
+                        chosen = i
+                    else:
+                        break
+                if chosen is None or chosen >= len(values):
+                    raise _KnownError("LOOKUP not found",
+                                      kind="na")
+                return self.cell_scalar(values[chosen])
+            # XMATCH(lookup, array, [match_mode], [search_mode])
+            match_mode = int(self.number(self.eval(args[2]))) \
+                if len(args) >= 3 else 0
+            search_mode = int(self.number(self.eval(args[3]))) \
+                if len(args) >= 4 else 1
+            pairs = list(enumerate(cells, start=1))
+            if search_mode == -1:
+                pairs.reverse()
+            elif search_mode in (2, -2):
+                _keys = [self.cell_scalar(c) for c in cells]
+                if not _keys_monotonic(
+                        _keys, descending=search_mode == -2):
+                    raise _Unknown(
+                        "binary XMATCH on unsorted keys")
+            elif search_mode != 1:
+                raise _Unknown("XMATCH search_mode")
+            if match_mode in (0, 2):
+                for i, cell in pairs:
+                    if match_mode == 0:
+                        criteria = lookup.replace(
+                            "~", "~~").replace(
+                            "*", "~*").replace("?", "~?") \
+                            if isinstance(lookup, str) \
+                            else lookup
+                        matched = _exact_match(cell, criteria)
+                    else:
+                        matched = isinstance(lookup, str) and \
+                            cell is not None and isinstance(
+                                cell.value, str) and \
+                            _wildcard_match(lookup, cell.value)
+                    if matched:
+                        return float(i)
+                raise _KnownError("XMATCH not found", kind="na")
+            if match_mode in (-1, 1):
+                probe = 0.0 if lookup is None else lookup
+                best = None
+                for i, cell in pairs:
+                    key = self.cell_scalar(cell)
+                    if match_mode == -1 and _compare(
+                            "<=", key, probe):
+                        if best is None or _compare(
+                                ">=", key, best[1]):
+                            best = (i, key)
+                    if match_mode == 1 and _compare(
+                            ">=", key, probe):
+                        if best is None or _compare(
+                                "<=", key, best[1]):
+                            best = (i, key)
+                if best is None:
+                    raise _KnownError("XMATCH not found",
+                                      kind="na")
+                return float(best[0])
+            raise _Unknown("XMATCH match_mode")
         if fn == "XLOOKUP":
             if len(args) < 3:
                 raise _Unknown("XLOOKUP arity")
@@ -8883,6 +9052,12 @@ class _Evaluator:
                   "PROPER": (1, 1), "TRIM": (1, 1),
                   "SUBSTITUTE": (3, 4), "REPLACE": (4, 4),
                   "FIND": (2, 3), "SEARCH": (2, 3),
+                  "MROUND": (2, 2), "CEILING": (2, 3),
+                  "FLOOR": (2, 3), "CEILING.MATH": (1, 3),
+                  "FLOOR.MATH": (1, 3),
+                  "CEILING.PRECISE": (1, 2),
+                  "FLOOR.PRECISE": (1, 2),
+                  "ISO.CEILING": (1, 2),
                   "HOUR": (1, 1), "MINUTE": (1, 1),
                   "SECOND": (1, 1), "WEEKNUM": (1, 2),
                   "YEARFRAC": (2, 3)}
@@ -9527,6 +9702,47 @@ class _Evaluator:
             if ord(text[0]) > 127:
                 raise _Unknown("CODE locale charset")
             return float(ord(text[0]))
+        if fn in ("MROUND", "CEILING", "FLOOR",
+                  "CEILING.MATH", "FLOOR.MATH",
+                  "CEILING.PRECISE", "FLOOR.PRECISE",
+                  "ISO.CEILING"):
+            x = self.number(self.eval(args[0]))
+            sig = self.number(self.eval(args[1])) \
+                if len(args) > 1 else 1.0
+            if sig == 0:
+                if fn == "MROUND":
+                    return 0.0
+                raise _KnownError(f"{fn} significance zero")
+            legacy = fn in ("CEILING", "FLOOR", "MROUND")
+            if legacy and x != 0 and (x < 0) != (sig < 0):
+                raise _KnownError(
+                    f"{fn} sign mismatch")
+            step = abs(sig)
+            quotient = float(f"{x / step:.15g}")
+            if fn == "MROUND":
+                # Half away from zero.
+                rounded = math.floor(abs(quotient) + 0.5)
+                if quotient < 0:
+                    rounded = -rounded
+            elif fn.startswith("CEILING") or \
+                    fn == "ISO.CEILING":
+                mode = self.number(self.eval(args[2])) \
+                    if len(args) > 2 else 0
+                if x < 0 and mode:
+                    rounded = math.floor(quotient)
+                else:
+                    rounded = math.ceil(quotient)
+            else:
+                mode = self.number(self.eval(args[2])) \
+                    if len(args) > 2 else 0
+                if x < 0 and mode:
+                    rounded = math.ceil(quotient)
+                else:
+                    rounded = math.floor(quotient)
+            result = rounded * step
+            if not math.isfinite(result):
+                raise _KnownError(f"{fn} overflow")
+            return float(f"{result:.15g}")
         numbers = [self.number(self.eval(a)) for a in args]
         if fn == "ABS":
             return abs(numbers[0])
@@ -9559,10 +9775,11 @@ class _Evaluator:
         places = int(numbers[1]) if len(numbers) > 1 else 0
         from decimal import Decimal, ROUND_HALF_UP, \
             ROUND_UP, ROUND_DOWN, localcontext
-        if fn == "TRUNC":
-            # Same 15-digit snap as INT: TRUNC(4.35/0.05)
-            # is 87.
-            numbers[0] = float(f"{numbers[0]:.15g}")
+        # Same 15-digit snap as INT for the whole family:
+        # ROUNDDOWN(4.35/0.05,0) is 87 and
+        # ROUNDUP(0.07/0.01,0) is 7, while a genuine
+        # 86.9999999999 stays below 87.
+        numbers[0] = float(f"{numbers[0]:.15g}")
         if places > 60:
             # Beyond float precision the value is unchanged;
             # Decimal's default 28-digit context would raise

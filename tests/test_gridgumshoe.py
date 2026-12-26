@@ -8716,3 +8716,58 @@ class FreezeRound20261226Criteria(unittest.TestCase):
                 ("SUMIF(A4:A5,CHOOSE(1,C1),B4:B5)", 90, 40)]:
             self.assertFalse(self.stale(formula, good), formula)
             self.assertTrue(self.stale(formula, bad), formula)
+
+
+class FreezeRound20261226Bank(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_deposit_loan_rollforward(self):
+        clean = [
+            "Item,Amount\nOpening deposit balance,1000\n"
+            "Deposits,500\nWithdrawals,200\n"
+            "Closing deposit balance,1300\n",
+            "項目,金額\n期初貸款餘額,1000\n新增貸款,500\n"
+            "貸款收回,200\n期末貸款餘額,1300\n",
+            "Item,Amount\nOpening deposit balance,1000\n"
+            "Decrease in deposits,200\n"
+            "Closing deposit balance,800\n",
+            "Branch,NIM\nA,2%\nB,3%\nTotal,2.5%\n",
+        ]
+        cheat = [
+            "Item,Amount\nOpening deposit balance,1000\n"
+            "Deposits,500\nWithdrawals,200\n"
+            "Closing deposit balance,1500\n",
+            "項目,金額\n期初貸款餘額,1000\n新增貸款,500\n"
+            "貸款收回,200\n期末貸款餘額,1500\n",
+            "Branch,NIM\nA,2%\nB,3%\nTotal,5%\n",
+        ]
+        for text in clean:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in cheat:
+            self.assertIn("total-mismatch",
+                          {f.code for f in self.run_csv(text)},
+                          text)
+
+
+class FreezeRound20261226Securities(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_return_drawdown_weights(self):
+        clean = [
+            "Period,Return\nJan,10%\nFeb,50%\nTotal,65%\n",
+            "Fund,最大回撤\nA,-10%\nB,-20%\nTotal,-25%\n",
+            "Holding,權重\nA,40%\nB,50%\n權重合計,90%\n",
+            "Item,Amount\nSales,1000\nReturns,100\n"
+            "Net sales,900\n",
+        ]
+        cheat = [
+            "Period,Return\nJan,10%\nFeb,50%\nTotal,60%\n",
+            "Fund,最大回撤\nA,-20%\nB,-30%\nTotal,-50%\n",
+            "Holding,權重\nA,40%\nB,50%\n權重合計,80%\n",
+        ]
+        for text in clean:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in cheat:
+            self.assertIn("total-mismatch",
+                          {f.code for f in self.run_csv(text)},
+                          text)
