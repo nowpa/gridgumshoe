@@ -45,8 +45,18 @@ the billing-blocked private CI decision (nowpa).
   consistent with the other Python projects. Post-v0.1.0.
 - [ ] OpenSSF Scorecard: workflow added 2026-12-26
   (SHA-pinned ossf/scorecard-action, publish_results,
-  SARIF upload; same pins as sibling repos). Badge only
-  after the first published score is verified.
+  SARIF upload; same pins as sibling repos). First runs
+  startup_failed: the repo selected-actions allowlist
+  lacked ossf/scorecard-action@* (added 2026-12-26,
+  github_owned_allowed preserved). Badge only after the
+  first published score is verified.
+- [x] Freeze probe 2026-12-26 night: round 1 found 3 P1
+  (COGS closing/opening, summary cash rollforward, bare
+  working capital) and round 3 found 1 P1 (summary
+  income-statement bottom lines); all fixed with
+  regression tests (477 tests). Two consecutive clean
+  rounds (no new P0/P1) after the last fix; ratio/EPS
+  division composition recorded as P2 above.
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
       cannot pin), then verify via GraphQL; do not push
