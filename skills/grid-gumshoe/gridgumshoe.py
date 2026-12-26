@@ -249,9 +249,9 @@ TOTAL_LABEL = re.compile(
     # 應付金額說明 is prose, not a total row.
     r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
-    r"應付總金額|應付|營收總計|訂單總額|應收總額|實付金額|淨額|"
+    r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
     r"銷售總額|收入總計|支出總計|總數量|总数量|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
-    r"淨營收|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額)"
+    r"淨營收|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
 
@@ -259,7 +259,7 @@ TOTAL_LABEL = re.compile(
     r"free\s+cash\s+flow|net\s+new(?:\s+(?:users?|customers?|"
     r"subscribers?|arr|mrr))?|total\s+(?:mrr|arr)|"
     r"total\s+headcount|"
-    r"gross(?:\s+(?:sales|revenue|pay|profit|income))?|total\s+deductions?|contract\s+total|revised\s+contract\s+amount|estimate\s+at\s+completion|eac|unbilled\s+amount|total\s+toward\s+degree|remaining\s+benefit|total\s+freight|chargeable\s+weight|due|net|"
+    r"gross(?:\s+(?:sales|revenue|pay|profit|income))?|total\s+deductions?|contract\s+total|revised\s+contract\s+amount|estimate\s+at\s+completion|eac|unbilled\s+amount|total\s+toward\s+degree|remaining\s+benefit|total\s+freight|chargeable\s+weight|due|net|surplus|net\s+surplus|change\s+in\s+net\s+assets|excess|deficit|"
     r"operating\s+(?:income|profit)|pretax\s+(?:income|profit)|本期淨利|稅後淨利|total\s+expenses?|總費用|費用總計|费用总计|"
     r"ebitda|ebit|net\s+earnings|(?:profit|earnings)\s+before\s+tax|"
     r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益|"
@@ -605,11 +605,11 @@ _CLOSING_NOUN_ZH = (
     r"訂閱數|訂閱|結存|結餘|應收帳款|應付帳款|存貨|存货|"
     r"在製品|在制品|預付費用|预付费用|應付費用|应付费用|應付稅款|应付税款|禮券負債|禮品卡負債|淨利|利潤|利润|"
     r"員工人數|員工|訂閱者|商譽|遞延收入|淨資產|營業收入|銷售額|會員數|会员数|訂單數|订单数|"
-    r"訂單|订单|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用)")
+    r"訂單|订单|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數)")
 _CLOSING_LABEL = re.compile(
     r"^(?:(?:closing|ending)\s+(?:balance|equity|"
     r"shareholders'?\s+equity|inventory|stock|cash|bank|"
-    r"headcount|users?|customers?|members?|subscribers?|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|tax\s+payable|accrued\s+(?:expenses?|liabilities)|gift\s+cards?\s+liabilit(?:y|ies)|prepaid\s+expenses?|"
+    r"headcount|users?|customers?|members?|subscribers?|employees?|staff|revenue|sales|profit|prepaid|subscriptions?|accounts?|funds?|reserves?|deposits?|loans?|bonds?|shares?|units?|tickets?|cases?|patients?|students?|enrollment|contracts?|projects?|tasks?|items?|products?|materials?|equipment|claims?|policies|premiums?|principal|liability|asset|goodwill|deferred\s+revenue|lease\s+liability|working\s+capital|tax\s+payable|accrued\s+(?:expenses?|liabilities)|gift\s+cards?\s+liabilit(?:y|ies)|prepaid\s+expenses?|"
     r"debt|loan|receivables?|payables?|assets?|"
     r"liabilities|capital|allowance|provision|"
     r"retained\s+earnings|fixed\s+assets?|"
@@ -632,7 +632,7 @@ _OPENING_LABEL = re.compile(
     r"headcount|users?|customers?|points?|debt|loan|"
     r"receivables?|payables?|assets?|liabilities|capital|"
     r"allowance|wip|backlog|mrr|arr|members?|accumulated\s+(?:depreciation|amortization)|"
-    r"fixed\s+assets?|orders?|quantity|qty|amount|seats?|licensed\s+seats?|trials?|trial\s+accounts?))?|balance\s+at\s+(?:the\s+)?beginning|"
+    r"fixed\s+assets?|orders?|quantity|qty|amount|seats?|licensed\s+seats?|trials?|trial\s+accounts?|enrollment|students?))?|balance\s+at\s+(?:the\s+)?beginning|"
     r"beginning(?:\s+(?:balance|equity|inventory|stock|cash|"
     r"headcount|users?|customers?|members?|subscribers?|"
     r"retained\s+earnings|of\s+(?:period|year|month)))?|"
@@ -656,7 +656,7 @@ _OPENING_LABEL = re.compile(
     r"應收帳款|應付帳款|存貨|存货|在製品|在制品|"
     r"預付費用|预付费用|應付費用|應付稅款|遞延收入|禮券負債|禮品卡負債|會員人數|員工人數|員工|訂閱者|用戶數|客戶數|"
     r"訂閱數|淨利|利潤|利润|會員數|会员数|訂單數|订单数|"
-    r"訂單|订单|股東權益|股东权益|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用)?)"
+    r"訂單|订单|股東權益|股东权益|數量|数量|金額|金额|MRR|ARR|月經常性收入|訂閱收入|席次|授權席次|試用帳號|試用|學生人數|在學人數)?)"
     r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
     r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$",
     re.IGNORECASE)
@@ -763,6 +763,8 @@ _BS_SECTIONS = {
     "noncurrent liabilities", "shareholders' equity",
     "shareholder equity", "資產", "負債", "權益", "流動資產",
     "非流動資產", "流動負債", "非流動負債", "股東權益",
+    "revenue", "expenses", "income", "donations",
+    "收入", "支出",
 }
 
 
@@ -1025,6 +1027,19 @@ def _direction_override(total_text, row_text):
             r"取消訂單|平台費|佣金|抽成|廣告費|廣告支出|投放",
             row):
         return True  # GMV - refunds/cancelled/fees/ads
+    if re.search(r"stock|inventory|庫存|存貨", total) \
+            and re.search(r"^sales\b|銷售", row):
+        return True  # stock sold leaves closing inventory
+    if re.search(r"payable|應付|自付|out[-\s]of[-\s]pocket|"
+                 r"due|應繳", total) and re.search(
+            r"subsidy|grant|waivers?|scholarships?|"
+            r"financial\s+aid|補助|補貼|減免|獎學金|助學金|"
+            r"獎助", row):
+        return True  # equipment - subsidy = payable
+    if re.search(r"surplus|deficit|excess|結餘|餘絀|"
+                 r"^balance$", total) and re.search(
+            r"expenses?|spent|支出|已支出", row):
+        return True  # revenue - expenses = surplus/balance
     if re.search(r"remaining|unbilled|未請款|剩餘|剩余", total) \
             and re.search(
                 r"billed\s+to\s+date|累計已請款|已請款", row):
@@ -1314,8 +1329,9 @@ def _expense_deducts(total_text, row_text) -> bool:
             # repayments, patient discharges. In a plain
             # expense list these words still add.
             r"leavers?|churn|contraction|converted|conversions?|"
+            r"dropouts?|graduations?|withdrawals?|"
             r"removed|redeem(?:ed|ptions?)?|"
-            r"distributions?|graduates?|scrap|losses|attrition|"
+            r"distributions?|graduates?|scrap|loss(?:es)?|attrition|"
             r"departures?|exits?|repayments?|dividends?|"
             r"transfers?\s+out|discharges?|deaths?|"
             r"cancellations?|cancelled|canceled|downgrades?|"
@@ -1326,7 +1342,7 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"warranty\s+claims?|principal\s+repayments?|"
             r"離職|退會|兌換|核銷|贖回|償還|股利|轉出|出院|"
             r"畢業|損失|退出|註銷|領用|耗用|減少|流失|退訂|"
-            r"降級|縮減|調出|到期|轉付費|減損|沖銷|報廢|取消|完成|"
+            r"降級|縮減|調出|到期|轉付費|損耗|銷售量|銷售|退學|休學|輟學|畢業|減損|沖銷|報廢|取消|完成|"
             r"(?<![a-z])(?:left|done|completed|resignations?|"
             r"terminations?|resolved|closed|retirements?|"
             r"retired|shipped|paid\s+out|payouts?|"
@@ -1382,6 +1398,9 @@ def _metric_kind(text):
                  r"^(?:total\s+)?eac$", t.strip()):
         return None  # EAC is a sum: incurred + to-complete
     if re.search(r"class\s+size|班級人數", t):
+        return "bounded"
+    if re.search(r"生均|每生|師均|班均|校均|每師|每班|"
+                 r"per\s+(?:student|pupil)", t):
         return "bounded"
     if re.search(r"每(?!月|年|日|天|週|季).{0,4}"
                  r"(?:租金|管理費|費用|價格|單價|收入|成本)",
@@ -1591,6 +1610,9 @@ def _metric_kind(text):
         return "cumulative"
     if re.search(r"median|中位數|中位数", t):
         return "median"
+    if re.search(r"off[-\s]?peak|on[-\s]?peak|"
+                 r"peak\s+(?:k\s*wh|energy|charge|hours?|usage)", t):
+        return None  # time-of-use energy sums, not a peak
     if re.search(r"(?<![a-z])(?:peak|maximum|max)(?![a-z])|峰值|最高|最大值", t):
         return "peak"
     return None
@@ -3448,10 +3470,22 @@ def _formula_rot_parts(formula, defined_names, tables=(),
     scrub = _scrub_strings(formula or "")
     refs = set()
     local = False
-    _bound = set()
+    # LET/LAMBDA scope: bound names are legal only inside
+    # their own span; arity and binding shapes are checked
+    # (LET odd >=3 with identifier bindings, LAMBDA >=1).
+    _spans = []  # (start, end, bound-name set)
+    _depth = _peak = 0
+    for _ch in scrub:
+        if _ch == "(":
+            _depth += 1
+            _peak = max(_peak, _depth)
+        elif _ch == ")":
+            _depth = max(0, _depth - 1)
+    if _peak > 64:
+        local = True
     for _lm in re.finditer(
-            r"\b(?:_xlfn\.)?(LET|LAMBDA)\s*\(", scrub,
-            re.IGNORECASE):
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?(LET|LAMBDA)\s*\(",
+            scrub, re.IGNORECASE):
         _depth, _end = 0, None
         for _i in range(_lm.end() - 1, len(scrub)):
             if scrub[_i] == "(":
@@ -3462,15 +3496,31 @@ def _formula_rot_parts(formula, defined_names, tables=(),
                     _end = _i
                     break
         if _end is None:
+            local = True
             continue
         _args = _split_args(scrub[_lm.end():_end])
-        _names = (_args[0::2][:-1] if len(_args) >= 3 else []) \
-            if _lm.group(1).upper() == "LET" else _args[:-1]
+        _is_let = _lm.group(1).upper() == "LET"
+        if _is_let:
+            if len(_args) < 3 or len(_args) % 2 == 0:
+                local = True
+            _names = _args[0::2][:-1]
+        else:
+            if len(_args) < 1:
+                local = True
+            _names = _args[:-1]
+        _bound = set()
         for _nm in _names:
-            _nm = _nm.strip().removeprefix("_xlpm.")
+            _nm = _nm.strip().strip("[]").removeprefix(
+                "_xlpm.")
             if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
                 _bound.add(_nm.casefold())
                 _bound.add("_xlpm." + _nm.casefold())
+            else:
+                local = True  # LET(5,5,5) binds a number
+        _spans.append((_lm.start(), _end, _bound))
+    def _in_scope(word, pos):
+        return any(a <= pos <= b and word in names
+                   for a, b, names in _spans)
     if qualified:
         def _qual(_m):
             _sh = (_m.group(1) or _m.group(2)).replace(
@@ -3483,28 +3533,69 @@ def _formula_rot_parts(formula, defined_names, tables=(),
             r"([A-Za-z_][A-Za-z0-9_.]*)", _qual, scrub)
     if re.search(r"\[[^\]]+\]\s*'?[^'!]*'?!", scrub):
         local = True
-    for fn in re.findall(
+    for _fm in re.finditer(
             r"\b([A-Za-z_][A-Za-z0-9_.]*)\s*\(", scrub):
-        name = fn.upper().removeprefix("_XLFN.")
+        fn = _fm.group(1)
+        name = fn.upper().removeprefix("_XLFN.").removeprefix(
+            "_XLWS.")
         if fn.casefold() in defined_names:
             refs.add(fn.casefold())
+            _target = defined_names.get(fn.casefold(), "")
+            _lam = re.match(
+                r"\s*(?:_xlfn\.)?(?:_xlws\.)?LAMBDA\s*\(",
+                _target or "", re.IGNORECASE)
+            if _lam:
+                _d, _e = 0, None
+                for _i in range(_fm.end() - 1, len(scrub)):
+                    if scrub[_i] == "(":
+                        _d += 1
+                    elif scrub[_i] == ")":
+                        _d -= 1
+                        if _d == 0:
+                            _e = _i
+                            break
+                _d2, _e2 = 0, None
+                for _i in range(_lam.end() - 1,
+                                len(_target)):
+                    if _target[_i] == "(":
+                        _d2 += 1
+                    elif _target[_i] == ")":
+                        _d2 -= 1
+                        if _d2 == 0:
+                            _e2 = _i
+                            break
+                if _e is not None and _e2 is not None:
+                    _call = _split_args(
+                        scrub[_fm.end():_e])
+                    _params = _split_args(
+                        _target[_lam.end():_e2])[:-1]
+                    _required = sum(
+                        1 for _p in _params
+                        if not _p.strip().startswith("["))
+                    if not _required <= len(_call) \
+                            <= len(_params):
+                        local = True
         elif name not in _EXCEL_FUNCTIONS:
             local = True
     scan = re.sub(
-        r"(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!", " ", scrub)
-    scan = re.sub(r"\b[A-Za-z_][A-Za-z0-9_.]*\s*\(", "(", scan)
-    # Scientific notation is a number, not a name: 1E5 / 1.5E-3
-    # must not leave an undefined E5/E behind.
+        r"(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!",
+        lambda m: " " * len(m.group(0)), scrub)
+    scan = re.sub(r"\b[A-Za-z_][A-Za-z0-9_.]*\s*\(",
+                  lambda m: " " * len(m.group(0)), scan)
     scan = re.sub(r"\b\d+(?:\.\d*)?[eE][+-]?\d+\b|"
-                  r"\B\.\d+[eE][+-]?\d+\b", " ", scan)
-    scan = _REF_TOKEN.sub(" ", scan)
-    scan = re.sub(r"[A-Za-z_][A-Za-z0-9_.]*\[[^\]]*\]", " ", scan)
-    for word in re.findall(
-            r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*",
-            scan):
+                  r"\B\.\d+[eE][+-]?\d+\b",
+                  lambda m: " " * len(m.group(0)), scan)
+    scan = _REF_TOKEN.sub(
+        lambda m: " " * len(m.group(0)), scan)
+    scan = re.sub(r"[A-Za-z_][A-Za-z0-9_.]*\[[^\]]*\]",
+                  lambda m: " " * len(m.group(0)), scan)
+    for _wm in re.finditer(
+            r"[A-Za-z_\u4e00-\u9fff]"
+            r"[A-Za-z0-9_.\u4e00-\u9fff]*", scan):
+        word = _wm.group(0)
         if word.upper() in ("TRUE", "FALSE"):
             continue
-        if word.casefold() in _bound:
+        if _in_scope(word.casefold(), _wm.start()):
             continue
         if word.casefold() in defined_names:
             refs.add(word.casefold())
@@ -6029,6 +6120,8 @@ _STRUCTURAL_ARGS = {
     "QUARTILE": {1}, "QUARTILE.INC": {1}, "QUARTILE.EXC": {1},
     "WEEKNUM": {1}, "REPLACE": {1, 2}, "SUBSTITUTE": {3},
     "BASE": {1, 2}, "LOG": {1},
+    "SEQUENCE": {0, 1, 2, 3}, "RANDARRAY": {0, 1, 2, 3, 4},
+    "SORT": {1, 2}, "SORTBY": set(), "UNIQUE": {1, 2},
 }
 _FUNC_CALL = re.compile(r"\b([A-Z][A-Z0-9.]*)\s*\(", re.IGNORECASE)
 _SHEET_QUALIFIER = re.compile(r"(?:'(?:[^']|'')+'|[^\s!]+)!")
@@ -6106,6 +6199,11 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
     scrubbed = re.sub(r"\$?\d+\s*:\s*\$?\d+", " ", scrubbed)
     scrubbed = re.sub(r"\$?[A-Za-z]{1,3}\s*:\s*\$?[A-Za-z]{1,3}",
                       " ", scrubbed)
+    # Structured-reference column names and array
+    # constants are structure: Table1[2024 Amount],
+    # INDEX({10,20;30,40},2,1).
+    scrubbed = re.sub(r"\[[^\]]*\]", " ", scrubbed)
+    scrubbed = re.sub(r"\{[^}]*\}", " ", scrubbed)
     scrubbed = _blank_structural(scrubbed)
     # LET(name, value, ..., body): the binding value is a
     # named, auditable definition, not a magic number buried
@@ -9896,6 +9994,7 @@ def _semantic_expected(pairs, total_text):
             r"market\s+cap|市值|reorder|訂購點|再訂購點|due|應付|"
             r"resistance|電阻|电阻|energy|耗電|用電量|電量|"
             r"power|功率|area|面積|面积|kcal|calories|大卡|"
+            r"總產量|production|"
             r"熱量|卡路里|千卡", t):
         return None
     if not any(re.search(
@@ -9908,6 +10007,8 @@ def _semantic_expected(pairs, total_text):
             r"勝場|和局|平局|實際重量|材積|單價|數量|股價|"
             r"流通股|每日需求|前置時間|電阻|功率|電壓|電流|"
             r"^price$|^qty$|discount|coupon|折扣|每份|"
+            r"energy\s+usage|用電量|demand|需量|"
+            r"面積|單產|每公頃|"
             r"長度|寬度|蛋白|碳水|脂肪", label or "",
             re.IGNORECASE) for label, *_ in pairs):
         return None  # no domain component: do not scan 22 ways
@@ -9966,10 +10067,24 @@ def _semantic_expected(pairs, total_text):
             if re.search(r"discount|coupon|折扣|優惠|折扣券",
                          label or "", re.IGNORECASE):
                 expected -= _amt
-            elif re.search(r"tax|shipping|稅|運費|fee|手續費",
+            elif re.search(r"tax|shipping|稅|運費|fee|手續費|"
+                           r"charge|電費|需量|demand",
                            label or "", re.IGNORECASE):
                 expected += _amt
         return {expected}
+    usage = find(r"energy\s+usage|用電量|用电量")
+    rate = find(r"^rate$|流動單價|單價|单价")
+    demand = find(r"demand|需量")
+    if usage and rate and re.search(
+            r"total|due|應繳|应付|金額", t):
+        return {usage[0] * rate[0]
+                + (demand[0] if demand else 0)}
+    area = find(r"^area$|面積|公頃|hectares?")
+    yield_ = find(r"單產|每公頃產量|單位面積產量|"
+                  r"production\s+per\s+hectare|yield")
+    if area and yield_ and re.search(
+            r"總產量|total\s+production|產量|production", t):
+        return {area[0] * yield_[0]}
     share_price = find(r"share\s+price|stock\s+price|股價")
     shares = find(r"shares?\s+outstanding|流通股|股數|股份數")
     if share_price and shares and re.search(
@@ -10347,6 +10462,21 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 f"hyperlink / web service): ={formula[:80]}")
         scrubbed = _blank_iferror(_scrub_strings(
             _normalize_double_qualified(formula)))
+        if sheet.all_text and re.search(
+                r"\(\s*\$?[A-Za-z]{1,3}\$?\d+"
+                r"(?::\$?[A-Za-z]{1,3}\$?\d+)?\s*,|"
+                r"\$?[A-Za-z]{1,3}\$?\d+"
+                r"(?::\$?[A-Za-z]{1,3}\$?\d+)?\s+"
+                r"\$?[A-Za-z]{1,3}\$?\d+|"
+                r"(?:^|[(,])\s*@\$?[A-Za-z]{1,3}\$?\d+",
+                _scrub_strings(formula)):
+            # Union (B2,B2), intersection B2:B3 C2:C3 and
+            # implicit intersection @B2:B3 have no cached
+            # value in CSV: disclose, never silent-clean.
+            add("warning", "unresolved-reference", cell.ref,
+                "CSV formula uses union/intersection/@ "
+                "operators that were not re-evaluated; "
+                f"its value was not verified: ={formula[:80]}")
         if sum(scrubbed.count(_op) for _op in "+-*/^&") > 900:
             # A1+A1+... x1000: evaluation/double-count walks
             # hit recursion limits; disclose this cell instead
@@ -11853,9 +11983,24 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     _explained = {f.cell for f in findings
                   if f.code in ("volatile-function",
                                 "external-link")}
-    return [f for f in findings
-            if not (f.code == "unresolved-reference"
-                    and f.cell in _explained)]
+    findings = [f for f in findings
+                if not (f.code == "unresolved-reference"
+                        and f.cell in _explained)]
+    # Spill/array followers repeat one cause per cell:
+    # collapse identical unresolved/unread warnings to
+    # the first, however many cells the array spans.
+    _seen_warn = set()
+    _collapsed = []
+    for _f in findings:
+        if _f.code in ("unresolved-reference",
+                       "unread-content"):
+            _key = (_f.code, re.sub(
+                r"[A-Z]{1,3}\d+|\d+", "#", _f.message))
+            if _key in _seen_warn:
+                continue
+            _seen_warn.add(_key)
+        _collapsed.append(_f)
+    return _collapsed
 
 
 def _tol(a: float, b: float, n: int = 1) -> bool:
@@ -13815,7 +13960,21 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     break
                 below_candidates = [c for c in usable
                                     if len(c) >= 2]
-                if not above_no_year and below_candidates:
+                if not above_no_year and below_candidates \
+                        and not any(
+                            _tr > r and label_of(_tr) and
+                            re.search(
+                                r"surplus|deficit|結餘|餘絀|"
+                                r"total\s+(?:revenue|expenses|"
+                                r"income|donations)",
+                                normalize_label(
+                                    label_of(_tr).value),
+                                re.IGNORECASE)
+                            for _tr in _sorted_total_rows):
+                    # Top-placed total over components below;
+                    # a later total row (Total expenses,
+                    # Surplus) means this is a section total,
+                    # not the invoice-on-top shape.
                     verdict = (len(below_candidates[0]),
                                sum(below_candidates[0]), "below")
                     break
@@ -14036,7 +14195,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                o_text):
                     movement[o_col] = 1
             data = [o for o in by_col.get(col, ())
-                    if o.row > row and o.number is not None]
+                    if o.row > row and o.number is not None
+                    and o.row not in total_rows]
             if not movement or len(data) < 2:
                 continue
             _balance_cols.add((col, row))
@@ -16452,7 +16612,8 @@ def main(argv: list[str] | None = None) -> int:
                "python3 gridgumshoe.py budget.csv "
                "--format json; "
                "python3 gridgumshoe.py budget.xlsx "
-               "--fail-on error. "
+               "--fail-on error. Use -- before a file "
+               "name starting with a dash. "
                "The input file is never modified and no "
                "network is used.")
     parser.add_argument(

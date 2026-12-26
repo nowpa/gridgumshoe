@@ -8307,6 +8307,98 @@ class FreezeRound20261226LookupBlank(unittest.TestCase):
             "A2,10,12000,1200,1500\n"
             "總計,40,42000,2200,1750\n"))
 
+    def test_energy_peak_and_csv_operators(self):
+        self.assertEqual([], self.run_csv(
+            "Site,Peak kWh,Off-peak,Total\nA,300,200,500\n"
+            "B,100,400,500\nTotal,400,600,1000\n"))
+        self.assertTrue(self.run_csv(
+            "Site,Peak kWh,Off-peak,Total\nA,300,200,999\n"
+            "B,100,400,500\nTotal,400,600,1000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nQuantity,500\nUnit price,3\n"
+            "Demand charge,1000\nTotal,2500\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nQuantity,500\nUnit price,3\n"
+            "Demand charge,1000\nTotal,9999\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nEnergy usage,500\nRate,3\n"
+            "Demand,1000\nTotal due,2500\n"))
+        out = self.run_csv(
+            'Item,Amount\nA,10\nB,20\n'
+            'Total,"=SUM((B2,B2))"\n')
+        self.assertTrue(any(
+            f.code == "unresolved-reference" for f in out))
+
+    def test_nonprofit_and_let_scope(self):
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nDonations,800000\nGrants,200000\n"
+            "Total revenue,1000000\nProgram,120000\n"
+            "Admin,30000\nTotal expenses,150000\n"))
+        self.assertTrue(self.run_csv(
+            "Item,Amount\nDonations,800000\nGrants,200000\n"
+            "Total revenue,1000000\nProgram,120000\n"
+            "Admin,30000\nTotal expenses,800000\n"))
+        self.assertEqual([], self.run_csv(
+            "Fund,Donations,Spent,Balance\n"
+            "Education,500000,300000,200000\n"
+            "Health,400000,100000,300000\n"
+            "Total,900000,400000,500000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n收入總計,1000000\n支出總計,150000\n"
+            "結餘,999999\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nTotal revenue,1000000\n"
+            "Total expenses,150000\nSurplus,850000\n"))
+        dn = {"f": "LAMBDA(x,x)"}
+        self.assertTrue(cs._formula_rot("LET(x,1,x)+x", dn))
+        self.assertFalse(cs._formula_rot("LET(x,1,x)", dn))
+        self.assertTrue(cs._formula_rot("LET()", dn))
+        self.assertTrue(cs._formula_rot("F(1,2)", dn))
+        self.assertFalse(cs._formula_rot("F(1)", dn))
+        self.assertFalse(cs._formula_rot(
+            "_xlfn._xlws.FILTER(A1:A2,B1:B2)", dn))
+
+    def test_agriculture_shapes(self):
+        self.assertEqual([], self.run_csv(
+            "項目,面積,單產,總產量\n稻,10,4000,40000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,面積,單產,總產量\n稻,10,4000,4010\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,金額\n設備,1000\n補助,200\n應付,800\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n設備,1000\n補助,200\n應付,1200\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nSales,1000\nSubsidy,200\n"
+            "Total income,1200\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,數量\n期初庫存,500\n收穫,1000\n損耗,100\n"
+            "銷售,800\n期末庫存,600\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Qty\nOpening stock,500\nHarvest,1000\n"
+            "Loss,100\nSales,800\nClosing stock,600\n"))
+
+    def test_education_shapes(self):
+        self.assertEqual([], self.run_csv(
+            "學校,生均經費\nA,10000\nB,20000\n總計,15000\n"))
+        self.assertTrue(self.run_csv(
+            "學校,生均經費\nA,10000\nB,20000\n總計,30000\n"))
+        self.assertEqual([], self.run_csv(
+            "Item,Amount\nTuition,100000\nWaivers,10000\n"
+            "Amount due,90000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,金額\n學費,100000\n學費減免,10000\n"
+            "應繳,110000\n"))
+        self.assertEqual([], self.run_csv(
+            "項目,人數\n期初學生人數,1000\n新生,200\n"
+            "退學,50\n畢業,150\n期末學生人數,1000\n"))
+        self.assertTrue(self.run_csv(
+            "項目,人數\n期初學生人數,1000\n新生,200\n"
+            "退學,50\n畢業,150\n期末學生人數,1100\n"))
+        self.assertEqual([], cs._magic_numbers(
+            "SEQUENCE(200)"))
+        self.assertEqual([], cs._magic_numbers(
+            "INDEX({10,20;30,40},2,1)"))
+
     def test_text_value_datedif_holidays(self):
         rows = ('<row r="1"><c r="A1"><v>0.5</v></c></row>')
         self.assertEqual(self.formula(

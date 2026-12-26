@@ -216,7 +216,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (349 tests at the current freeze-round
+  rounds since (353 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
@@ -510,6 +510,7 @@ result, zip allowlist and gitleaks version/command here.
 Run in order; verify each with the GET shown. `R=nowpa/gridgumshoe`.
 
 ```bash
+set -euo pipefail
 R=nowpa/gridgumshoe
 # FREEZE is the full SHA recorded in the ledger at
 # content freeze, pasted here by hand -- never derived
@@ -518,7 +519,8 @@ FREEZE=<paste-full-freeze-sha-from-ledger>
 # 1. Make public, then PVR first
 gh api -X PATCH repos/$R -f visibility=public
 gh api -X PUT repos/$R/private-vulnerability-reporting
-gh api repos/$R/private-vulnerability-reporting
+gh api repos/$R/private-vulnerability-reporting \
+  --jq -e '.enabled == true'
 # Unauthenticated clone + dead-link check right after PVR:
 git clone --depth 1 https://github.com/$R.git /tmp/gg-pub
 # 2. Branch protection (9 required checks, strict)
@@ -537,10 +539,17 @@ gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
  "required_conversation_resolution":true,
  "allow_force_pushes":false,"allow_deletions":false}
 JSON
-gh api repos/$R/branches/main/protection
+gh api repos/$R/branches/main/protection --jq -e '
+  (.required_status_checks.contexts | length) == 9 and
+  .required_pull_request_reviews
+    .required_approving_review_count == 0 and
+  .enforce_admins.enabled == false'
 # 3. Tag ruleset (no creation rule). POST is not
 #    idempotent: skip it if the ruleset already exists.
-gh api repos/$R/rulesets --jq '.[].name'
+if gh api repos/$R/rulesets --jq '.[].name' \
+     | grep -qx 'protect release tags'; then
+  echo 'ruleset exists, skipping POST'
+else
 gh api -X POST repos/$R/rulesets --input - <<'JSON'
 {"name":"protect release tags","target":"tag",
  "enforcement":"active","bypass_actors":[],
@@ -549,47 +558,82 @@ gh api -X POST repos/$R/rulesets --input - <<'JSON'
  "rules":[{"type":"deletion"},{"type":"update"},
   {"type":"non_fast_forward"}]}
 JSON
-gh api repos/$R/rulesets
+fi
+gh api repos/$R/rulesets --jq -e '
+  any(.[]; .name == "protect release tags" and
+      .target == "tag" and .enforcement == "active")'
 # 4. Secret scanning + push protection
 gh api -X PATCH repos/$R --input - <<'JSON'
 {"security_and_analysis":{
  "secret_scanning":{"status":"enabled"},
  "secret_scanning_push_protection":{"status":"enabled"}}}
 JSON
-gh api repos/$R --jq .security_and_analysis
+gh api repos/$R --jq -e '
+  .security_and_analysis.secret_scanning.status
+    == "enabled" and
+  .security_and_analysis
+    .secret_scanning_push_protection.status
+    == "enabled"'
+gh api repos/$R/vulnerability-alerts -i | head -1 \
+  | grep -q '204'
+gh api repos/$R/actions/permissions --jq -e '
+  .default_workflow_permissions == "read"'
+gh api repos/$R/actions/permissions/fork-pr-contributor-approval \
+  --jq -e '.approval_policy == "first_time_contributors"'
 # 5. CodeQL default setup; poll first run up to 30 min,
 #    timeout or high/critical alert blocks tagging
 gh api -X PATCH repos/$R/code-scanning/default-setup \
   -f state=configured -f query_suite=default \
   -F 'languages[]=python' -F 'languages[]=actions'
-gh api repos/$R/code-scanning/default-setup
+gh api repos/$R/code-scanning/default-setup \
+  --jq -e '.state == "configured"'
 # Poll the first CodeQL run (up to 30 min, budgeted in
 # the 20:00 target); timeout or an open high/critical
 # alert blocks tagging.
+found=0
 for i in $(seq 1 60); do
-  gh api "repos/$R/code-scanning/analyses?per_page=1" \
-    --jq '.[0].commit_sha' | grep -q "$FREEZE" && break
+  # Both languages (python + actions) must analyse FREEZE.
+  n=$(gh api "repos/$R/code-scanning/analyses?per_page=100" \
+    --jq "[.[] | select(.commit_sha==\"$FREEZE\")] | length")
+  if [ "$n" -ge 2 ]; then found=1; break; fi
   sleep 30
 done
-gh api "repos/$R/code-scanning/alerts?state=open" \
-  --jq '[.[] | select(.rule.severity=="high" or
-        .rule.severity=="critical")] | length' \
+test "$found" = 1   # timeout blocks tagging, never passes
+gh api "repos/$R/code-scanning/alerts?state=open&per_page=100" \
+  --jq '[.[] | select(
+    .rule.security_severity_level=="high" or
+    .rule.security_severity_level=="critical")] | length' \
   | grep -qx 0
 # 6. Immutable releases verify
-gh api repos/$R/immutable-releases
+gh api repos/$R/immutable-releases --jq -e '.enabled == true'
 # 7. Tag exactly the freeze commit (assert before push)
 test "$(git rev-parse HEAD)" = "$FREEZE"
 test -z "$(git status --porcelain)"
 git fetch origin main
 test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
-# Exact-commit CI must be 11/11 before tagging:
-gh run list --repo $R --commit "$FREEZE" \
-  --json conclusion --jq '.[0].conclusion' | grep -qx success
-gh run view --repo $R \
-  "$(gh run list --repo $R --commit "$FREEZE" \
-     --json databaseId --jq '.[0].databaseId')" \
-  --json jobs --jq '[.jobs[] |
-    select(.conclusion=="success")] | length' | grep -qx 11
+# Exact-commit CI must be 11/11 before tagging. Lock the
+# workflow/branch so a post-public CodeQL run cannot race
+# into [0]; capture the run id once and assert its shape.
+RUN_ID=$(gh run list --repo $R --workflow CI --branch main \
+  --commit "$FREEZE" --json databaseId,event,headSha \
+  --jq -e ".[0] | select(.event==\"push\" and
+    .headSha==\"$FREEZE\") | .databaseId")
+gh run view --repo $R "$RUN_ID" --json conclusion,jobs \
+  --jq -e '.conclusion == "success" and
+    ([.jobs[] | select(.conclusion=="success")] | length)
+      == 11 and
+    ([.jobs[].name] | sort) == ([
+      "action-no-setup (macos-latest)",
+      "action-no-setup (windows-latest)",
+      "test (macos-latest, 3.12)",
+      "test (macos-latest, 3.13)",
+      "test (macos-latest, 3.9)",
+      "test (ubuntu-24.04, 3.12)",
+      "test (ubuntu-24.04, 3.13)",
+      "test (ubuntu-24.04, 3.9)",
+      "test (windows-latest, 3.12)",
+      "test (windows-latest, 3.13)",
+      "test (windows-latest, 3.9)"] | sort)'
 git tag -a v0.1.0 "$FREEZE" -m "GridGumshoe v0.1.0"
 test "$(git rev-parse v0.1.0^{commit})" = "$FREEZE"
 git push origin v0.1.0

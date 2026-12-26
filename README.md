@@ -134,7 +134,8 @@ to **stderr**, so parse stdout only — merging the streams
 text (not JSON) and exit `0`, as usual.
 
 JSON contract (schema_version 1): `file` is the input path as
-given, or `null` on any bad-argument error;
+given (normalised, so `./messy.csv` reports as
+`messy.csv`), or `null` on any bad-argument error;
 `error` is `null` on a completed check and a message string on
 exit `2`. Each finding has `severity` (`error` or `warning`),
 `code` (one of the 20 check codes in the table below; note
@@ -160,23 +161,23 @@ PyPI; do not `pip install gridgumshoe` from an unrelated source.
 | Check | Severity | Meaning |
 |---|---|---|
 | `total-mismatch` | error (warning when a row total matches a qty × price product but leaves a discount/tax column unexplained) | A row/column labelled Total (or 總計／合計／小計） doesn't equal the sum of the numbers it claims to total |
-| `stale-or-wrong-total` | error | A re-evaluable formula (`SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX`/`PRODUCT`/`SUMPRODUCT`, the `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family, `IF`/`IFERROR`, `VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`, `SUBTOTAL`, or plain arithmetic such as `=A1-B1`/`=A1*B1`/`=A1`) disagrees with the value stored in the file (edited without recalculation) |
-| `double-counted-subtotal` | warning | A `SUM` range includes a labelled subtotal/total row and the rows it already totals, counting them twice |
+| `stale-or-wrong-total` | error | A re-evaluable formula — including aggregates (`SUM`/`AVERAGE`/`COUNT`/`MIN`/`MAX`/`PRODUCT`/`SUMPRODUCT`), the `SUMIF`/`COUNTIF`/`AVERAGEIF` and `*IFS` family, `IF`/`IFERROR`/`IFNA`, lookups (`VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`/`CHOOSE`), `SUBTOTAL`/`AGGREGATE`, scalar `ROUND`/`ABS`/`TEXT`/`DATE`/`LEN` and friends, or plain arithmetic such as `=A1-B1`/`=A1*B1`/`=A1` — disagrees with the value stored in the file (edited without recalculation) |
+| `double-counted-subtotal` | warning | An aggregate range (including `PRODUCT`/`SUMIF`/`SUBTOTAL`, and unlabelled overlapping ranges) includes a subtotal/total row and the rows it already totals, counting them twice |
 | `volatile-function` | warning | `NOW`/`TODAY`/`RAND` and friends: the stored value changes on every recalculation and is not a record |
 | `unread-content` | warning | The workbook contains parts whose contents were not checked, including pivot caches/tables, VBA macros, dormant external links, drawings, charts, comments, embedded objects and external connections |
-| `missing-value` | warning | A `-`/`N/A`/`TBD`-style marker inside a numeric column, silently excluded from totals |
+| `missing-value` | warning | A `-`/`N/A`/`TBD`-style marker inside a numeric column (at least two numbers in the column; ID-like columns exempt), silently excluded from totals |
 | `ragged-row` | warning | A CSV row with a different field count than the rest; amounts may sit in the wrong column |
 | `formula-error` | error | Cell contains `#DIV/0!`, `#VALUE!`, `#REF!`, … |
 | `broken-reference` | error (warning for a HYPERLINK or an unused defined name pointing at a missing sheet) | Formula contains `#REF!`, or a HYPERLINK target sheet does not exist |
 | `circular-reference` | error | Formula refers to its own cell, directly or through a range |
 | `division-by-zero` | error | Formula divides by a literal `0` (including `0.0` and `(0)`) |
 | `hardcoded-in-formula` | warning | Magic numbers inside a formula (`=B2*0.9+50`) instead of auditable cells |
-| `hidden-in-aggregate` | warning | An aggregate range (or an autoFilter with criteria but no hidden rows, or a labelled total matching only visible rows) includes hidden rows/columns — hidden values still count |
+| `hidden-in-aggregate` | warning | An aggregate range (or an autoFilter with criteria but no hidden rows, or a labelled total matching only visible rows) includes hidden rows/columns or merged-cell non-anchor values — hidden values still count |
 | `hidden-sheet` | warning | A hidden/very-hidden worksheet still holds cells that can feed totals |
 | `external-link` | warning | Formula reads another workbook (`[Book2.xlsx]Sheet1!A1`), including `WEBSERVICE` and external `HYPERLINK` targets (any scheme — `https:`, `file:`, `mailto:`, UNC — not internal `#A1` anchors) |
-| `number-as-text` | warning | A number stored as text (`"1,200"`), which `SUM` silently skips |
-| `hidden-by-format` | warning | A number whose `;;;` number format hides it from view while it still feeds totals |
-| `mixed-currency` | warning | A total mixes currencies, so conversion cannot be verified |
+| `number-as-text` | warning | A number stored as text (`"1,200"` in xlsx), which `SUM` silently skips; in CSV only leading-zero values warn, since Excel imports the rest as numbers |
+| `hidden-by-format` | warning | A number hidden from view by its format (`;;;`, white/font-coloured text) while it still feeds totals |
+| `mixed-currency` | warning | A sum mixes currencies (any `SUM` or total), so conversion cannot be verified |
 | `unresolved-reference` | warning | A defined name / table / spill / `INDIRECT` / `OFFSET` / array-formula reference that could not be resolved, so its stored value was not verified (never silently clean) |
 | `formula-injection` | warning | A CSV cell a spreadsheet may execute on open: DDE/`HYPERLINK`/`WEBSERVICE` formulas, legacy `+`/`@` spellings, or text starting with `=`/`+`/`-`/`@`/`|` formula shapes |
 
@@ -411,9 +412,12 @@ Honest list, not fine print:
   this or another sheet, defined names including sheet-local
   ones, and Excel table columns). A Total row whose own
   formula sums too short a range is checked against the
-  numbers above it. Functions outside that set are checked
-  for errors and magic numbers but not recomputed, so a
-  stale cached value there can still check clean;
+  numbers above it. Functions outside the re-evaluated
+  set (which also covers scalar `ROUND`/`ABS`/`TEXT`/
+  `DATE`/`LEN`/`AGGREGATE`/`CHOOSE`/`IFNA` and similar)
+  are checked for errors and magic numbers but not
+  recomputed, so a stale cached value there can still
+  check clean;
   `INDIRECT`/`OFFSET`,
   array formulas and data tables that cannot be resolved earn
   an `unresolved-reference` warning instead of a silent pass.
@@ -519,7 +523,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 349 tests (repo only;
+python3 -m unittest discover -s tests   # 353 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 
