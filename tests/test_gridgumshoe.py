@@ -5159,3 +5159,50 @@ class FreezeProbe21_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe22_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_sensitivity_volatility_capacity(self):
+        for good, bad in [
+                ("Item,Sensitivity\nA,10\nB,20\nTotal,15\n",
+                 "Item,Sensitivity\nA,10\nB,20\nTotal,30\n"),
+                ("Item,Volatility\nA,10\nB,20\nTotal,5\n",
+                 "Item,Volatility\nA,10\nB,20\nTotal,30\n"),
+                ("Item,Capacity factor\nA,10\nB,20\nTotal,15\n",
+                 "Item,Capacity factor\nA,10\nB,20\nTotal,30\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+    def test_demo_exact_output(self):
+        import json as _json
+        import subprocess as _sp
+        import sys as _sys
+        root = Path(__file__).resolve().parent.parent
+        messy = _sp.run(
+            [_sys.executable, "gridgumshoe.py",
+             "examples/messy.csv"], cwd=root,
+            capture_output=True, text=True)
+        readme = (root / "README.md").read_text(
+            encoding="utf-8")
+        block = readme.split("```text\n", 1)[1].split(
+            "\n```", 1)[0]
+        self.assertEqual(messy.returncode, 1)
+        self.assertEqual(messy.stdout.strip(), block.strip())
+        clean = _sp.run(
+            [_sys.executable, "gridgumshoe.py",
+             "examples/clean.csv"], cwd=root,
+            capture_output=True, text=True)
+        self.assertEqual(clean.returncode, 0)
+        self.assertIn(
+            "No problems found. ✅ (20 checks across "
+            "1 sheet(s), 15 cell(s))", clean.stdout)
+        js = _sp.run(
+            [_sys.executable, "gridgumshoe.py",
+             "examples/messy.csv", "--format", "json"],
+            cwd=root, capture_output=True, text=True)
+        summary = _json.loads(js.stdout)["summary"]
+        self.assertEqual(summary, {"sheets": 1, "cells": 21,
+                                   "errors": 3, "warnings": 1})

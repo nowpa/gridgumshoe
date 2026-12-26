@@ -46,11 +46,17 @@ jobs:
                f"repos/{repo}/actions/runs?head_sha={sha}"
                "&event=push&per_page=20"], text=True)
           runs = [r for r in json.loads(out)["workflow_runs"]
-                  if r["name"] == "CI"
-                  and r["status"] == "completed"
-                  and r["conclusion"] == "success"]
+                  if r["name"] == "CI"]
           if not runs:
-              sys.exit(f"no successful CI run for exact {sha}")
+              sys.exit(f"no CI run for exact {sha}")
+          # Latest push run wins: an older success does not
+          # excuse a newer cancelled/failed rerun.
+          runs.sort(key=lambda r: r["id"], reverse=True)
+          if runs[0]["status"] != "completed" or \
+                  runs[0]["conclusion"] != "success":
+              sys.exit(f"latest CI run for exact {sha} is "
+                       f"{runs[0]['status']}/"
+                       f"{runs[0]['conclusion']}")
           jobs_out = subprocess.check_output(
               ["gh", "api",
                f"repos/{repo}/actions/runs/{runs[0]['id']}/jobs"

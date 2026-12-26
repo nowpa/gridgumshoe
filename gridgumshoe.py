@@ -1073,6 +1073,8 @@ def _metric_kind(text):
         return None  # power is not a rate despite 率
     if re.search(r"(?<![a-z])var(?![a-z])|風險值|风险值", t):
         return "var"  # diversified VaR: 0..sum
+    if re.search(r"volatility|波動度|波动度|波動率", t):
+        return "spread"
     if re.search(r"reliability|可靠度|可靠率", t):
         return "product"  # series reliability multiplies
     if re.search(r"(?<![a-z])db(?![a-z])|分貝|分贝", t):
@@ -1143,7 +1145,8 @@ def _metric_kind(text):
         r"efficiency|效率|density|concentration|密度|濃度|浓度|"
         r"engagement|參與度|参与度|probability|可能性|機率|机率|"
         r"life\s+expectancy|預期壽命|预期寿命|"
-        r"payback\s+period|回收期")
+        r"payback\s+period|回收期|sensitivity|specificity|"
+        r"敏感度|特異度|特异度|capacity\s+factor|容量因數|容量因素")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
@@ -1221,6 +1224,10 @@ def _metric_verdict(kind, value, parts):
                 f"{_fmt(hi)} (logarithmic sum)")
     if kind == "suppress":
         return (True, "not a sum of its parts")
+    if kind == "spread":
+        return (0 <= value <= max(parts) + 0.11,
+                f"between 0 and {_fmt(max(parts))} "
+                f"(diversified spread)")
     if kind == "product":
         import math as _math
         expected = _math.prod(parts)
