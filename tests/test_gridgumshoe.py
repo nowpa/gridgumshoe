@@ -10415,3 +10415,116 @@ class FreezeRound20261226Contract(unittest.TestCase):
         self.assertEqual([], self.run_csv(
             "X,Count\nA,100\nB,200\n全店總計說明,999\n"))
 
+class FreezeRound20261226Scope(unittest.TestCase):
+    def run_book(self, sheets, defined=()):
+        # sheets: [(name, {ref: (formula, value)}, extra)]
+        # defined: [(name, localSheetId-or-None, target)]
+        from xml.sax.saxutils import escape, quoteattr
+        ct = ('<Types xmlns="http://schemas.openxmlformats'
+              '.org/package/2006/content-types"><Default '
+              'Extension="rels" ContentType="application/'
+              'vnd.openxmlformats-package.relationships'
+              '+xml"/><Default Extension="xml" '
+              'ContentType="application/xml"/><Override '
+              'PartName="/xl/workbook.xml" ContentType='
+              '"application/vnd.openxmlformats-officedocument'
+              '.spreadsheetml.sheet.main+xml"/></Types>')
+        rels = ('<Relationships xmlns="http://schemas.'
+                'openxmlformats.org/package/2006/'
+                'relationships"><Relationship Id="rId1" '
+                'Type="http://schemas.openxmlformats.org/'
+                'officeDocument/2006/relationships/'
+                'officeDocument" Target="xl/workbook.xml"/>'
+                '</Relationships>')
+        def sheet_xml(cells, extra):
+            rows = {}
+            for ref, (f, v) in cells.items():
+                r = int("".join(ch for ch in ref
+                                if ch.isdigit()))
+                c = (f'<c r="{ref}">'
+                     + (f'<f>{escape(f)}</f>' if f else '')
+                     + (f'<v>{v}</v>' if v is not None
+                        else '') + '</c>')
+                rows.setdefault(r, []).append(c)
+            body = "".join(
+                f'<row r="{r}">' + "".join(cs_) + '</row>'
+                for r, cs_ in sorted(rows.items()))
+            return (f'<worksheet><sheetData>{body}'
+                    f'</sheetData>{extra}</worksheet>')
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "t.xlsx"
+            with zipfile.ZipFile(path, "w") as z:
+                z.writestr("[Content_Types].xml", ct)
+                z.writestr("_rels/.rels", rels)
+                sh = "".join(
+                    f'<sheet name={quoteattr(n)} '
+                    f'sheetId="{i + 1}" r:id="rId{i + 1}"/>'
+                    for i, (n, _, _) in enumerate(sheets))
+                dn = ""
+                if defined:
+                    dn = ('<definedNames>' + "".join(
+                        f'<definedName name={quoteattr(n)}'
+                        + (f' localSheetId="{loc}"'
+                           if loc is not None else '')
+                        + f'>{escape(t)}</definedName>'
+                        for n, loc, t in defined)
+                        + '</definedNames>')
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    f'relationships"><sheets>{sh}</sheets>'
+                    f'{dn}</workbook>')
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/'
+                    'relationships">' + "".join(
+                        f'<Relationship Id="rId{i + 1}" '
+                        f'Target="worksheets/sheet{i + 1}'
+                        '.xml"/>'
+                        for i in range(len(sheets)))
+                    + '</Relationships>')
+                for i, (n, cells, extra) in enumerate(sheets):
+                    z.writestr(
+                        f"xl/worksheets/sheet{i + 1}.xml",
+                        sheet_xml(cells, extra))
+            return cs.check(cs.load(path))
+
+    def test_scope_aware_unused_and_qualified(self):
+        # Same-name locals: good used on Other must not
+        # suppress broken unused on Data.
+        f = self.run_book(
+            [("Data", {"A1": (None, 1)}, ""),
+             ("Other", {"A1": (None, 1),
+                        "B1": ("Broken", 10)}, "")],
+            [("Broken", 0, "#REF!"), ("Broken", 1, "10")])
+        self.assertTrue(any(
+            x.sheet == "Data" and "broken" in x.message
+            for x in f), f)
+        # CF qualified broken target is unread; good is not.
+        cf = ('<conditionalFormatting sqref="B1">'
+              '<cfRule type="expression" priority="1">'
+              '<formula>Data!Broken&gt;0</formula>'
+              '</cfRule></conditionalFormatting>')
+        f = self.run_book(
+            [("Data", {"A1": (None, 1)}, ""),
+             ("Other", {"A1": (None, 1),
+                        "B1": (None, 5)}, cf)],
+            [("Broken", 0, "#REF!")])
+        self.assertIn("unread-content",
+                      {x.code for x in f})
+        cf_good = cf.replace("Broken", "Rate")
+        f = self.run_book(
+            [("Data", {"A1": (None, 1)}, ""),
+             ("Other", {"A1": (None, 1),
+                        "B1": (None, 5)}, cf_good)],
+            [("Rate", 0, "10")])
+        self.assertEqual([], f)
+        # Alias to a qualified local is legal, once.
+        f = self.run_book(
+            [("Data", {"A1": (None, 1)}, ""),
+             ("Other", {"A1": (None, 1)}, "")],
+            [("Rate", 0, "10"), ("Alias", None, "Data!Rate")])
+        self.assertEqual([], f)
+

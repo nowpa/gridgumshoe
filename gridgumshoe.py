@@ -3368,6 +3368,8 @@ class Sheet:
     workbook_sheets: set = field(default_factory=set)
     all_sheets: dict = field(default_factory=dict)
     qualified_names: dict = field(default_factory=dict)
+    qualified_targets: dict = field(default_factory=dict)
+    global_names: dict = field(default_factory=dict)
     cf_dv_formulas: list = field(default_factory=list)
     date1904: bool = False  # workbookPr date1904: serials +1462
 
@@ -4940,7 +4942,8 @@ def _blank_structured(text, tables, context_entry=None):
 
 
 def _formula_rot_parts(formula, defined_names, tables=(),
-                       qualified=None, context_entry=None):
+                       qualified=None, context_entry=None,
+                       qualified_targets=None, _seen=frozenset()):
     """(local_rot, referenced defined names) for one formula:
     unknown function, undefined name, #REF! or external
     [Book] reference in the formula text itself, plus the
@@ -5067,12 +5070,40 @@ def _formula_rot_parts(formula, defined_names, tables=(),
         def _qual(_m):
             _sh = (_m.group(1) or _m.group(2)).replace(
                 "''", "'").casefold()
-            if _m.group(3).casefold() in qualified.get(_sh, ()):
+            _nm = _m.group(3).casefold()
+            if _nm in qualified.get(_sh, ()):
+                # Existence is not enough: the target itself
+                # may be broken/volatile/external rot.
+                _tgt = (qualified_targets or {}).get(
+                    _sh, {}).get(_nm)
+                if _tgt is not None and \
+                        (_sh, _nm) not in _seen:
+                    _l, _r = _formula_rot_parts(
+                        _tgt, defined_names, tables,
+                        qualified, context_entry,
+                        qualified_targets,
+                        _seen | {(_sh, _nm)})
+                    if _l or (not _seen and _r &
+                            _defined_name_rot(
+                                defined_names, tables,
+                                qualified,
+                                qualified_targets)):
+                        _qual.bad = True
+                    if _volatile_via_names(
+                            _tgt, defined_names,
+                            qualified_targets):
+                        _qual.bad = True
                 return " "
             return _m.group(0)
+        _qual.bad = False
         scrub = re.sub(
-            r"(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!"
-            r"([A-Za-z_][A-Za-z0-9_.]*)", _qual, scrub)
+            r"(?:'((?:[^']|'')+)'|"
+            r"([A-Za-z_\u4e00-\u9fff]"
+            r"[A-Za-z0-9_.\u4e00-\u9fff]*))!"
+            r"([A-Za-z_\u4e00-\u9fff]"
+            r"[A-Za-z0-9_.\u4e00-\u9fff]*)", _qual, scrub)
+        if _qual.bad:
+            local = True
     if re.search(r"\[[^\]]+\]\s*'?[^'!]*'?!", scrub):
         local = True
     for _fm in re.finditer(
@@ -5147,9 +5178,12 @@ def _formula_rot_parts(formula, defined_names, tables=(),
 
 
 _ROT_CACHE: dict = {}
+_ROT_IN_PROGRESS: set = set()
 
 
-def _defined_name_rot(defined_names, tables=()):
+def _defined_name_rot(defined_names, tables=(),
+                      qualified=None,
+                      qualified_targets=None):
     """Set of defined names that are workbook rot, computed
     once over the name graph (iterative DFS + memoisation):
     a sound chain of any length -- bare (Rate0=Rate1) or
@@ -5164,17 +5198,22 @@ def _defined_name_rot(defined_names, tables=()):
     strong reference so an id cannot be reused by a later
     workbook's dict while its entry lives."""
     cache_key = (id(defined_names), len(defined_names),
-                 id(tables), len(tables))
+                 id(tables), len(tables),
+                 id(qualified_targets))
     hit = _ROT_CACHE.get(cache_key)
     if hit is not None and hit[0] is defined_names:
         return hit[1]
+    if cache_key in _ROT_IN_PROGRESS:
+        return set()  # re-entrant via qualified target
+    _ROT_IN_PROGRESS.add(cache_key)
     local = {}
     refs = {}
     for i, (name, target) in enumerate(defined_names.items()):
         if i % 1024 == 0:
             _check_deadline()
         local[name], refs[name] = _formula_rot_parts(
-            target, defined_names, tables)
+            target, defined_names, tables, qualified,
+            qualified_targets=qualified_targets)
         if re.search(r"\b(?:_xlfn\.)?LAMBDA\s*\(",
                      target, re.IGNORECASE):
             refs[name] = {r for r in refs[name] if not re.search(
@@ -5208,6 +5247,7 @@ def _defined_name_rot(defined_names, tables=()):
                 colour[node] = 2
                 stack.pop()
                 path.pop()
+    _ROT_IN_PROGRESS.discard(cache_key)
     if len(_ROT_CACHE) >= 8:
         _ROT_CACHE.clear()
     _ROT_CACHE[cache_key] = (defined_names, rot)
@@ -5225,7 +5265,8 @@ _VOLATILE_EXTERNAL = re.compile(
     r"xltm|xlam))\]", re.IGNORECASE)
 
 
-def _volatile_via_names(formula, defined_names) -> bool:
+def _volatile_via_names(formula, defined_names,
+                        qualified_targets=None) -> bool:
     """Volatile/external call in a CF/DV formula or in any
     defined name it reads, transitively (Stamp=NOW())."""
     seen = set()
@@ -5243,23 +5284,43 @@ def _volatile_via_names(formula, defined_names) -> bool:
             if key in defined_names and key not in seen:
                 seen.add(key)
                 stack.append(defined_names[key])
+        if qualified_targets:
+            for _qm in re.finditer(
+                    r"(?:'((?:[^']|'')+)'|"
+                    r"([A-Za-z_\u4e00-\u9fff]"
+                    r"[A-Za-z0-9_.\u4e00-\u9fff]*))!"
+                    r"([A-Za-z_\u4e00-\u9fff]"
+                    r"[A-Za-z0-9_.\u4e00-\u9fff]*)",
+                    _scrub_strings(text)):
+                _sh = (_qm.group(1) or _qm.group(2)).replace(
+                    "''", "'").casefold()
+                _tgt = qualified_targets.get(_sh, {}).get(
+                    _qm.group(3).casefold())
+                if _tgt is not None and \
+                        (_sh, _qm.group(3).casefold()) \
+                        not in seen:
+                    seen.add((_sh,
+                              _qm.group(3).casefold()))
+                    stack.append(_tgt)
     return False
 
 
 def _formula_rot(formula, defined_names, tables=(),
-                 _depth=0, qualified=None, context_entry=None):
+                 _depth=0, qualified=None, context_entry=None,
+                 qualified_targets=None):
     """Unknown function, undefined/broken name, or external
     [Book] reference in a CF/DV/defined-name formula,
     following defined-name chains of any length."""
     local, refs = _formula_rot_parts(
         formula, defined_names, tables, qualified,
-        context_entry)
+        context_entry, qualified_targets)
     if local:
         return True
     if not refs:
         return False
-    return bool(refs & _defined_name_rot(defined_names,
-                                         tables))
+    return bool(refs & _defined_name_rot(
+        defined_names, tables, qualified,
+        qualified_targets))
 
 
 _CF_INDEX_CACHE = {}
@@ -6311,6 +6372,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             sheets_meta[i][0].casefold(): set(names_)
             for i, names_ in local_names.items()
             if i < len(sheets_meta)}
+        sheet.qualified_targets = {
+            sheets_meta[i][0].casefold(): dict(names_)
+            for i, names_ in local_names.items()
+            if i < len(sheets_meta)}
+        sheet.global_names = dict(global_names)
         sheet.full_calc_on_load = full_calc
         sheet.date1904 = date1904
         if sheet_index == 0:
@@ -6373,6 +6439,27 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                ).replace("''", "'").casefold() \
                             not in _wb_names_hl:
                         bad_hl = True
+                    elif qm:
+                        _rest = location.lstrip("#")[
+                            qm.end():].strip()
+                        _sh = (qm.group(1) or qm.group(2)
+                               ).replace("''", "'").casefold()
+                        if re.fullmatch(
+                                r"[A-Za-z_\u4e00-\u9fff]"
+                                r"[A-Za-z0-9_.\u4e00-\u9fff]*",
+                                _rest) and not _REF_TOKEN \
+                                .fullmatch(_rest):
+                            _idx = next(
+                                (i for i, _m in enumerate(
+                                    sheets_meta)
+                                 if _m[0].casefold() == _sh),
+                                None)
+                            if _rest.casefold() not in \
+                                    local_names.get(
+                                        _idx, {}) and \
+                                    _rest.casefold() not in \
+                                    global_names:
+                                bad_hl = True
             if bad_hl and "broken hyperlink" not in \
                     sheet.unread_parts:
                 sheet.unread_parts.append("broken hyperlink")
@@ -6685,9 +6772,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         if _formula_rot(
                                 _ft, sheet.defined_names,
                                 sheet.tables,
-                                qualified=sheet.qualified_names) or \
+                                qualified=sheet.qualified_names,
+                                qualified_targets=sheet.qualified_targets) or \
                                 _volatile_via_names(
-                                    _ft, sheet.defined_names) or \
+                                    _ft, sheet.defined_names,
+                                    sheet.qualified_targets) or \
                                 _unguarded_fault(_scrub) \
                                 or any(
                                 (q.group(1) or q.group(2)
@@ -6824,6 +6913,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             sheets_meta[i][0].casefold(): set(names_)
             for i, names_ in local_names.items()
             if i < len(sheets_meta)}
+        sheet.qualified_targets = {
+            sheets_meta[i][0].casefold(): dict(names_)
+            for i, names_ in local_names.items()
+            if i < len(sheets_meta)}
+        sheet.global_names = dict(global_names)
         _xml_values = {}
         _sheet_data = _find(root, "sheetData")
         _dv_next_row = 1
@@ -7145,9 +7239,11 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     bad = _formula_rot(
                         text, sheet.defined_names,
                         sheet.tables,
-                        qualified=sheet.qualified_names) \
+                        qualified=sheet.qualified_names,
+                                qualified_targets=sheet.qualified_targets) \
                         or _volatile_via_names(
-                        text, sheet.defined_names) \
+                        text, sheet.defined_names,
+                        sheet.qualified_targets) \
                         or _unguarded_fault(_scrub) \
                         or re.search(
                         r"\b(?:INDIRECT|OFFSET)\s*\(|"
@@ -13569,8 +13665,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             _seen_unresolved.add((code, cell_ref))
         findings.append(Finding(sev, code, sheet.name, cell_ref, msg))
 
-    _rot_set = _defined_name_rot(sheet.defined_names,
-                                 sheet.tables)
+    _rot_set = _defined_name_rot(
+        sheet.defined_names, sheet.tables,
+        sheet.qualified_names, sheet.qualified_targets)
     # Only names this sheet actually reads: an unused broken
     # name is reported once by the workbook-level pass, not
     # once per sheet plus once there (one cause, one report).
@@ -20147,17 +20244,65 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
     # through other names) is used; a name only another
     # unused name reads is still unused, and its rot is
     # judged on the whole chain (Foo=Bar+1, Bar=#REF!).
-    _all_names = {}
-    for sheet in sheets:
-        for _n, _t in sheet.defined_names.items():
-            _all_names.setdefault(_n, _t)
-    used_anywhere = set()
+    # Scope-aware usage: (sheet-or-None, name). A local name
+    # used on one sheet does not mark a same-named local on
+    # another sheet used; a qualified Data!Name use counts
+    # for Data's local; unqualified counts for the consumer
+    # sheet's local if present, else the global.
+    def _refs_in(text, consumer):
+        scrub = _scrub_strings(text or "")
+        out = set()
+        qualified_spans = []
+        for _qm in re.finditer(
+                r"(?:'((?:[^']|'')+)'|"
+                r"([A-Za-z_\u4e00-\u9fff]"
+                r"[A-Za-z0-9_.\u4e00-\u9fff]*))!"
+                r"([A-Za-z_\u4e00-\u9fff]"
+                r"[A-Za-z0-9_.\u4e00-\u9fff]*)", scrub):
+            _sh = (_qm.group(1) or _qm.group(2)).replace(
+                "''", "'").casefold()
+            out.add((_sh, _qm.group(3).casefold()))
+            qualified_spans.append(_qm.span())
+        for _wm in re.finditer(
+                r"[A-Za-z_\u4e00-\u9fff]"
+                r"[A-Za-z0-9_.\u4e00-\u9fff]*", scrub):
+            if any(a <= _wm.start() < b
+                   for a, b in qualified_spans):
+                continue
+            _w = _wm.group(0).casefold()
+            if consumer is not None and _w in \
+                    consumer.qualified_names.get(
+                        consumer.name.casefold(), ()):
+                out.add((consumer.name.casefold(), _w))
+            else:
+                out.add((None, _w))
+        return out
+
+    def _target_of(scope_name):
+        _scope, _name = scope_name
+        for _sh in sheets:
+            if _scope is None:
+                if _name in _sh.global_names:
+                    return _sh.global_names[_name]
+            elif _sh.name.casefold() == _scope:
+                return _sh.qualified_targets.get(
+                    _scope, {}).get(_name)
+        return None
+
+    def _consumer_of(scope):
+        if scope is None:
+            return None
+        for _sh in sheets:
+            if _sh.name.casefold() == scope:
+                return _sh
+        return None
+
+    used_scoped = set()
     for sheet in sheets:
         for cell in sheet.cells.values():
-            if cell.formula and len(cell.formula) <= MAX_FORMULA_CHARS:
-                used_anywhere |= {t.casefold() for t in re.findall(
-                    r"[A-Za-z_][A-Za-z0-9_.]*",
-                    _scrub_strings(cell.formula))}
+            if cell.formula and \
+                    len(cell.formula) <= MAX_FORMULA_CHARS:
+                used_scoped |= _refs_in(cell.formula, sheet)
         for _f in sheet.cf_dv_formulas:
             if len(_f) > MAX_FORMULA_CHARS and \
                     "over-long CF/DV formula" not in \
@@ -20165,141 +20310,146 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                 sheet.unread_parts.append(
                     "over-long CF/DV formula")
                 continue
-            used_anywhere |= {t.casefold() for t in re.findall(
-                r"[A-Za-z_][A-Za-z0-9_.]*",
-                _scrub_strings(_f))}
-    _frontier = [n for n in used_anywhere if n in _all_names]
+            used_scoped |= _refs_in(_f, sheet)
+    _frontier = [sn for sn in used_scoped
+                 if _target_of(sn) is not None]
     while _frontier:
         _cur = _frontier.pop()
-        for _w in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
-                             _scrub_strings(
-                                 _all_names.get(_cur, ""))):
-            if _w.casefold() in _all_names and \
-                    _w.casefold() not in used_anywhere:
-                used_anywhere.add(_w.casefold())
-                _frontier.append(_w.casefold())
-    # Report each unused rot chain once, at its root (a name
-    # no other unused name reads); a pure cycle has no root,
-    # so report its first member once.
-    # Per (sheet, name): a local name on one sheet must not
-    # shadow a same-named local name on another sheet.
+        for _sn in _refs_in(_target_of(_cur) or "",
+                            _consumer_of(_cur[0])):
+            if _sn not in used_scoped and \
+                    _target_of(_sn) is not None:
+                used_scoped.add(_sn)
+                _frontier.append(_sn)
+    _reported_global = set()
     for sheet in sheets:
-        _all_names = sheet.defined_names
-        _unused = {n for n in _all_names
-                   if n not in used_anywhere}
-        _read_by_unused = set()
-        for _n in _unused:
-            for _w in re.findall(r"[A-Za-z_][A-Za-z0-9_.]*",
-                                 _scrub_strings(_all_names[_n])):
-                if _w.casefold() in _unused \
-                        and _w.casefold() != _n:
-                    _read_by_unused.add(_w.casefold())
-        _roots = _unused - _read_by_unused
-        if _unused and not _roots:
-            _roots = {sorted(_unused)[0]}
-        for name in sorted(_roots):
-            _own = _all_names[name]
-            # Chain-expanded target text for classification.
-            _chain, _seen_chain, _stack = [], set(), [name]
-            while _stack:
-                _cur = _stack.pop()
-                if _cur in _seen_chain or _cur not in _all_names:
-                    continue
-                _seen_chain.add(_cur)
-                _chain.append(_all_names[_cur])
-                _stack.extend(
-                    w.casefold() for w in re.findall(
+        _local = sheet.qualified_targets.get(
+            sheet.name.casefold(), {})
+        _scopes = [(sheet.name.casefold(), _local),
+                   (None, sheet.global_names)]
+        for _scope, _scope_names in _scopes:
+            if _scope is None:
+                _scope_names = {
+                    _n: _t for _n, _t in _scope_names.items()
+                    if _n not in _reported_global}
+                _reported_global |= set(_scope_names)
+            _unused = {_n for _n in _scope_names
+                       if (_scope, _n) not in used_scoped}
+            _read_by_unused = set()
+            for _n in _unused:
+                for _sn in _refs_in(_scope_names[_n], sheet):
+                    if _sn[0] == _scope and \
+                            _sn[1] in _unused and \
+                            _sn[1] != _n:
+                        _read_by_unused.add(_sn[1])
+            _roots = _unused - _read_by_unused
+            if _unused and not _roots:
+                _roots = {sorted(_unused)[0]}
+            for name in sorted(_roots):
+                _own = _scope_names[name]
+                # Chain-expanded target text for classification.
+                _chain, _seen_chain, _stack = [], set(), [name]
+                while _stack:
+                    _cur = _stack.pop()
+                    if _cur in _seen_chain or _cur not in _scope_names:
+                        continue
+                    _seen_chain.add(_cur)
+                    _chain.append(_scope_names[_cur])
+                    _stack.extend(
+                        w.casefold() for w in re.findall(
+                            r"[A-Za-z_][A-Za-z0-9_.]*",
+                            _scrub_strings(_scope_names[_cur])))
+                target = " ; ".join(_chain)
+                _cyclic = any(
+                    w.casefold() in _seen_chain
+                    for _t in _chain
+                    for w in re.findall(
                         r"[A-Za-z_][A-Za-z0-9_.]*",
-                        _scrub_strings(_all_names[_cur])))
-            target = " ; ".join(_chain)
-            _cyclic = any(
-                w.casefold() in _seen_chain
-                for _t in _chain
-                for w in re.findall(
-                    r"[A-Za-z_][A-Za-z0-9_.]*",
-                    _scrub_strings(_t))
-                if w.casefold() in _all_names) and \
-                len(_seen_chain) >= 1 and any(
-                    name in {w.casefold() for w in re.findall(
-                        r"[A-Za-z_][A-Za-z0-9_.]*",
-                        _scrub_strings(_t))}
-                    for _t in _chain)
-            if "#REF!" in target.upper():
-                findings.append(Finding(
-                    "warning", "unresolved-reference", sheet.name,
-                    "(sheet)",
-                    f"defined name '{name}' points at a deleted "
-                    f"reference and is not used by any formula: "
-                    f"{target}"))
-            elif re.search(
-                    r"(?<![\w\]])\[[^\]]+\]\s*'?(?:[^'!]*!|"
-                    r"[A-Za-z_\u4e00-\u9fff])",
-                    _blank_optional_params(target),
-                    re.IGNORECASE) or re.search(
-                    r"\b(?:IMAGE|RTD|CALL|EVALUATE|WEBSERVICE|FIELDVALUE|"
-                    r"COPILOT|TRANSLATE|DETECTLANGUAGE|"
-                    r"STOCKHISTORY|"
-                    r"IMPORTXML|IMPORTDATA|IMPORTRANGE|"
-                    r"REGISTER\.ID)\s*\(|[A-Za-z][\w.]*\|[^!]*!|"
-                    r"\bHYPERLINK\s*\(\s*(?!\"#)",
-                    target, re.IGNORECASE) or \
-                    _entity_field_spans(
-                        _scrub_strings(target),
-                        sheet.defined_names):
-                findings.append(Finding(
-                    "warning", "external-link", sheet.name,
-                    "(sheet)",
-                    f"defined name '{name}' reads another "
-                    f"workbook or reaches outside it and is not "
-                    f"used by any formula: {target}"))
-            elif re.search(
-                    r"\b(?:NOW|TODAY|RAND|RANDBETWEEN|"
-                    r"RANDARRAY|CELL|INFO)\s*\(",
-                    target, re.IGNORECASE):
-                findings.append(Finding(
-                    "warning", "volatile-function", sheet.name,
-                    "(sheet)",
-                    f"defined name '{name}' hides a volatile "
-                    f"function and is not used by any formula: "
-                    f"{target}"))
-            elif re.search(
-                    r"\b(?:INDIRECT|OFFSET)\s*\(",
-                    target, re.IGNORECASE) or any(
-                    fn.upper().removeprefix("_XLFN.")
-                    not in _EXCEL_FUNCTIONS
-                    for fn in re.findall(
-                        r"\b([A-Za-z_][A-Za-z0-9_.]*)\s*\(",
-                        _scrub_strings(target))):
-                findings.append(Finding(
-                    "warning", "unresolved-reference",
-                    sheet.name, "(sheet)",
-                    f"defined name '{name}' uses INDIRECT/"
-                    f"OFFSET or an unknown function and is not "
-                    f"used by any formula: {target}"))
-            elif _formula_rot(
-                    _own, sheet.defined_names, sheet.tables):
-                findings.append(Finding(
-                    "warning", "unresolved-reference",
-                    sheet.name, "(sheet)",
-                    f"defined name '{name}' is circular or "
-                    f"reads a broken/undefined name and is not "
-                    f"used by any formula: {target}"))
-            else:
-                for qm in re.finditer(
-                        r"(?:'((?:[^']|'')+)'|"
-                        r"([A-Za-z_\u4e00-\u9fff]"
-                        r"[A-Za-z0-9_.\u4e00-\u9fff]*))!",
-                        _scrub_strings(target)):
-                    qname = (qm.group(1) or qm.group(2)).replace(
-                        "''", "'")
-                    if qname.casefold() not in sheet_names:
-                        findings.append(Finding(
-                            "warning", "broken-reference",
-                            sheet.name, "(sheet)",
-                            f"defined name '{name}' references "
-                            f"sheet '{qname}', which is not in "
-                            f"this workbook: {target}"))
-                        break
+                        _scrub_strings(_t))
+                    if w.casefold() in _scope_names) and \
+                    len(_seen_chain) >= 1 and any(
+                        name in {w.casefold() for w in re.findall(
+                            r"[A-Za-z_][A-Za-z0-9_.]*",
+                            _scrub_strings(_t))}
+                        for _t in _chain)
+                if "#REF!" in target.upper():
+                    findings.append(Finding(
+                        "warning", "unresolved-reference", sheet.name,
+                        "(sheet)",
+                        f"defined name '{name}' points at a deleted "
+                        f"reference and is not used by any formula: "
+                        f"{target}"))
+                elif re.search(
+                        r"(?<![\w\]])\[[^\]]+\]\s*'?(?:[^'!]*!|"
+                        r"[A-Za-z_\u4e00-\u9fff])",
+                        _blank_optional_params(target),
+                        re.IGNORECASE) or re.search(
+                        r"\b(?:IMAGE|RTD|CALL|EVALUATE|WEBSERVICE|FIELDVALUE|"
+                        r"COPILOT|TRANSLATE|DETECTLANGUAGE|"
+                        r"STOCKHISTORY|"
+                        r"IMPORTXML|IMPORTDATA|IMPORTRANGE|"
+                        r"REGISTER\.ID)\s*\(|[A-Za-z][\w.]*\|[^!]*!|"
+                        r"\bHYPERLINK\s*\(\s*(?!\"#)",
+                        target, re.IGNORECASE) or \
+                        _entity_field_spans(
+                            _scrub_strings(target),
+                            sheet.defined_names):
+                    findings.append(Finding(
+                        "warning", "external-link", sheet.name,
+                        "(sheet)",
+                        f"defined name '{name}' reads another "
+                        f"workbook or reaches outside it and is not "
+                        f"used by any formula: {target}"))
+                elif re.search(
+                        r"\b(?:NOW|TODAY|RAND|RANDBETWEEN|"
+                        r"RANDARRAY|CELL|INFO)\s*\(",
+                        target, re.IGNORECASE):
+                    findings.append(Finding(
+                        "warning", "volatile-function", sheet.name,
+                        "(sheet)",
+                        f"defined name '{name}' hides a volatile "
+                        f"function and is not used by any formula: "
+                        f"{target}"))
+                elif re.search(
+                        r"\b(?:INDIRECT|OFFSET)\s*\(",
+                        target, re.IGNORECASE) or any(
+                        fn.upper().removeprefix("_XLFN.")
+                        not in _EXCEL_FUNCTIONS
+                        for fn in re.findall(
+                            r"\b([A-Za-z_][A-Za-z0-9_.]*)\s*\(",
+                            _scrub_strings(target))):
+                    findings.append(Finding(
+                        "warning", "unresolved-reference",
+                        sheet.name, "(sheet)",
+                        f"defined name '{name}' uses INDIRECT/"
+                        f"OFFSET or an unknown function and is not "
+                        f"used by any formula: {target}"))
+                elif _formula_rot(
+                        _own, _scope_names, sheet.tables,
+                        qualified=sheet.qualified_names,
+                        qualified_targets=sheet.qualified_targets):
+                    findings.append(Finding(
+                        "warning", "unresolved-reference",
+                        sheet.name, "(sheet)",
+                        f"defined name '{name}' is circular or "
+                        f"reads a broken/undefined name and is not "
+                        f"used by any formula: {target}"))
+                else:
+                    for qm in re.finditer(
+                            r"(?:'((?:[^']|'')+)'|"
+                            r"([A-Za-z_\u4e00-\u9fff]"
+                            r"[A-Za-z0-9_.\u4e00-\u9fff]*))!",
+                            _scrub_strings(target)):
+                        qname = (qm.group(1) or qm.group(2)).replace(
+                            "''", "'")
+                        if qname.casefold() not in sheet_names:
+                            findings.append(Finding(
+                                "warning", "broken-reference",
+                                sheet.name, "(sheet)",
+                                f"defined name '{name}' references "
+                                f"sheet '{qname}', which is not in "
+                                f"this workbook: {target}"))
+                            break
     # Longer cycles: A1=B1, B1=A1 with consistent caches is
     # still circular -- Excel reports it, and the stored values
     # are whatever was typed first. Build the reference graph

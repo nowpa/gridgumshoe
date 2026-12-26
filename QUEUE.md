@@ -216,7 +216,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (419 tests at the current freeze-round
+  rounds since (420 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
@@ -318,9 +318,13 @@ result, zip allowlist and gitleaks version/command here.
       dependencies, github-actions) — verified against the
       remote with `gh label list` 2026-12-26 (18 labels);
       re-verify at publish time.
-- [x] Description set to the live value ("A detective for
-      your CSV/XLSX/XLSM spreadsheets: ...", verified
-      2026-12-26), topics set to the live 19 (agent-skill,
+- [x] Description set to the live value, recorded in
+      full against drift (214 chars, verified 2026-12-26):
+      "A detective for your CSV/XLSX/XLSM spreadsheets:
+      catches totals that don't add up, formula errors,
+      circular/broken references, magic numbers, and
+      hidden rows in SUMs. One Python file, zero
+      dependencies, no network.", topics set to the live 19 (agent-skill,
       agent-skills, ci, cli, csv, data-quality,
       data-validation, developer-tools, excel,
       github-actions, lint, linter, open-source, pre-commit,
@@ -554,6 +558,38 @@ result, zip allowlist and gitleaks version/command here.
       +90-day keep/retire decision, per
       docs/promotion-baseline.md.
 
+### Billing canary commands (17:00, deadline-gated)
+
+```bash
+set -euo pipefail
+R=nowpa/gridgumshoe
+# Deadline: canary must prove Billing by 17:00 Asia/Taipei
+# on the assigned date; after that, slip, do not rush.
+test "$(TZ=Asia/Taipei date +%H%M)" -le 1700
+CANARY="canary/billing-$(TZ=Asia/Taipei date +%F)"
+git checkout -b "$CANARY"
+git commit --allow-empty -m "Billing canary"
+git push -u origin "$CANARY"
+gh pr create --repo $R --head "$CANARY" --base main \
+  --title "Billing canary" --body "CI billing probe"
+sleep 30
+RUN_ID=$(gh run list --repo $R --branch "$CANARY" \
+  --json databaseId --jq -e '.[0].databaseId')
+for i in $(seq 1 20); do
+  test "$(TZ=Asia/Taipei date +%H%M)" -le 1700
+  if gh run view --repo $R "$RUN_ID" --json jobs \
+      --jq -e 'any(.jobs[]; (.steps | length) > 0 and
+        .startedAt != null)' >/dev/null; then
+    echo "canary PASS: jobs started"; break
+  fi
+  sleep 30
+done
+gh run view --repo $R "$RUN_ID" --json jobs --jq -e '
+  any(.jobs[]; (.steps | length) > 0)'
+gh pr close --repo $R "$CANARY" --delete-branch
+git checkout main
+```
+
 ### Executable publish commands (dry-run verified shape)
 
 Run in order; verify each with the GET shown. `R=nowpa/gridgumshoe`.
@@ -565,6 +601,13 @@ R=nowpa/gridgumshoe
 # content freeze, pasted here by hand -- never derived
 # from HEAD, or the tag assertion below is vacuous.
 FREEZE=''  # paste full freeze SHA from ledger
+ASSIGNED_DATE=''  # paste assigned publish date YYYY-MM-DD
+# Hard date gate: a slip past midnight must first bump
+# CHANGELOG + CITATION dates and re-freeze (see above);
+# this script never tags on a different date than assigned.
+test "$(TZ=Asia/Taipei date +%F)" = "$ASSIGNED_DATE"
+grep -qx "date-released: $ASSIGNED_DATE" CITATION.cff
+grep -q "^## v0.1.0 — $ASSIGNED_DATE" CHANGELOG.md
 # 0. Pre-public assertions: nothing below may run until
 # every one passes. The placeholder above fails the hex
 # check, so an unedited script can never go public.
@@ -616,9 +659,20 @@ gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
  "allow_force_pushes":false,"allow_deletions":false}
 JSON
 gh api repos/$R/branches/main/protection --jq -e '
-  (.required_status_checks.contexts | length) == 9 and
+  (.required_status_checks.contexts | sort) == ([
+    "test (macos-latest, 3.12)","test (macos-latest, 3.13)",
+    "test (macos-latest, 3.9)","test (ubuntu-24.04, 3.12)",
+    "test (ubuntu-24.04, 3.13)","test (ubuntu-24.04, 3.9)",
+    "test (windows-latest, 3.12)",
+    "test (windows-latest, 3.13)",
+    "test (windows-latest, 3.9)"] | sort) and
+  .required_status_checks.strict == true and
   .required_pull_request_reviews
     .required_approving_review_count == 0 and
+  .required_linear_history.enabled == true and
+  .required_conversation_resolution.enabled == true and
+  .allow_force_pushes.enabled == false and
+  .allow_deletions.enabled == false and
   .enforce_admins.enabled == false'
 # 3. Tag ruleset (no creation rule). POST is not
 #    idempotent: skip it if the ruleset already exists.
@@ -635,9 +689,15 @@ gh api -X POST repos/$R/rulesets --input - <<'JSON'
   {"type":"non_fast_forward"}]}
 JSON
 fi
-gh api repos/$R/rulesets --jq -e '
-  any(.[]; .name == "protect release tags" and
-      .target == "tag" and .enforcement == "active")'
+RULESET_ID=$(gh api repos/$R/rulesets --jq -e '
+  .[] | select(.name == "protect release tags") | .id')
+gh api "repos/$R/rulesets/$RULESET_ID" --jq -e '
+  .target == "tag" and .enforcement == "active" and
+  .bypass_actors == [] and
+  .conditions.ref_name.include == ["refs/tags/v*"] and
+  .conditions.ref_name.exclude == [] and
+  ([.rules[].type] | sort) ==
+    ["deletion","non_fast_forward","update"]'
 # 4. Secret scanning + push protection
 gh api -X PATCH repos/$R --input - <<'JSON'
 {"security_and_analysis":{
@@ -668,6 +728,8 @@ gh api repos/$R/code-scanning/default-setup \
 # alert blocks tagging.
 found=0
 for i in $(seq 1 60); do
+  # Deadline, not just duration: 19:15 Asia/Taipei.
+  test "$(TZ=Asia/Taipei date +%H%M)" -le 1915
   # Both languages (python + actions) must analyse FREEZE.
   n=$(gh api "repos/$R/code-scanning/analyses?per_page=100" \
     --jq "[.[] | select(.commit_sha==\"$FREEZE\")] | length")
@@ -682,7 +744,14 @@ gh api "repos/$R/code-scanning/alerts?state=open&per_page=100" \
   | grep -qx 0
 # 6. Immutable releases verify
 gh api repos/$R/immutable-releases --jq -e '.enabled == true'
-# 7. Tag exactly the freeze commit (assert before push)
+# 7. Tag exactly the freeze commit (assert before push).
+# Re-verify date/clock at tag time, not only at start:
+test "$(TZ=Asia/Taipei date +%F)" = "$ASSIGNED_DATE"
+test "$(TZ=Asia/Taipei date +%H%M)" -le 1935
+grep -qx "date-released: $ASSIGNED_DATE" CITATION.cff
+# Social preview is manual (no API): hard gate, set only
+# after upload + unauthenticated og:image check.
+test "${SOCIAL_PREVIEW_DONE:-}" = 1
 test "$(git rev-parse HEAD)" = "$FREEZE"
 test -z "$(git status --porcelain)"
 git fetch origin main
@@ -715,8 +784,12 @@ if git rev-parse v0.1.0 >/dev/null 2>&1; then
 else
   git tag -a v0.1.0 "$FREEZE" -m "GridGumshoe v0.1.0"
   test "$(git rev-parse v0.1.0^{commit})" = "$FREEZE"
-  git push origin v0.1.0
 fi
+# Push even if the tag already existed locally (a failed
+# push on a previous run must be completable by re-running):
+git push origin v0.1.0
+test "$(git ls-remote origin refs/tags/v0.1.0^{commit} |
+  cut -f1)" = "$FREEZE"
 # Undo: do NOT delete the draft first; fix the cause and
 # `gh run rerun <run-id>`. Deleting draft/tag is the last
 # resort and requires deleting the tag ruleset first.
@@ -725,6 +798,7 @@ fi
 #    stays clean for re-runs)
 REL=$(mktemp -d)
 for i in $(seq 1 40); do
+  test "$(TZ=Asia/Taipei date +%H%M)" -le 2000
   if gh release download v0.1.0 --repo $R \
        --pattern 'gridgumshoe-v0.1.0.zip*' \
        --dir "$REL" 2>/dev/null; then break; fi
@@ -734,8 +808,41 @@ test -f "$REL/gridgumshoe-v0.1.0.zip"
 (cd "$REL" && shasum -a 256 -c \
   gridgumshoe-v0.1.0.zip.sha256)
 gh attestation verify "$REL/gridgumshoe-v0.1.0.zip" --repo $R
+gh release view v0.1.0 --repo $R \
+  --json isDraft,isPrerelease,tagName --jq -e '
+  .isDraft == false and .isPrerelease == false and
+  .tagName == "v0.1.0"'
+# Unauthenticated release visibility:
+curl -fsSL -o /dev/null \
+  "https://github.com/$R/releases/tag/v0.1.0"
 test "$(unzip -Z1 "$REL/gridgumshoe-v0.1.0.zip" | \
-  grep -vc '/$')" = 19
+  grep -vc '/$')" = 20
+unzip -Z1 "$REL/gridgumshoe-v0.1.0.zip" | grep -v '/$' \
+  | sort > "$REL/namelist.txt"
+cat > "$REL/expected.txt" <<'EOF'
+.pre-commit-hooks.yaml
+ACCESSIBILITY.md
+CHANGELOG.md
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+LICENSE
+README.md
+README.zh-TW.md
+SECURITY.md
+SUPPORT.md
+action.yml
+examples/clean.csv
+examples/messy.csv
+gridgumshoe.py
+gridgumshoe_precommit.py
+security.txt
+skills/grid-gumshoe/LICENSE
+skills/grid-gumshoe/SKILL.md
+skills/grid-gumshoe/gridgumshoe.py
+CITATION.cff
+EOF
+sort "$REL/expected.txt" > "$REL/expected-sorted.txt"
+diff "$REL/expected-sorted.txt" "$REL/namelist.txt"
 # Manual steps not in this script (tick them in the
 # prose checklist above): social preview upload +
 # og:image check, Discussions/Wiki/Projects off,

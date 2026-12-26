@@ -1,11 +1,12 @@
 cff-version: 1.2.0
+type: software
 message: "If you use GridGumshoe, please cite it as below."
 title: "GridGumshoe"
-abstract: "A detective for your spreadsheets: catches totals that don't add up, formula errors, circular/broken references, magic numbers, and hidden rows in SUMs. One Python file, zero dependencies, no network."
+abstract: "A detective for your spreadsheets: catches totals that don't add up, formula errors, circular/broken references, magic numbers, and hidden rows in SUMs. The checker is one Python file, zero dependencies, no network."
 authors:
   - name: "nowpa"
 repository-code: "https://github.com/nowpa/gridgumshoe"
 version: 0.1.0
 date-released: 2026-12-26
-keywords: [spreadsheet, csv, xlsx, lint, data-quality, ci]
+keywords: [spreadsheet, csv, xlsx, xlsm, lint, data-quality, ci]
 license: MIT
