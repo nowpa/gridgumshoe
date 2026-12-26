@@ -195,7 +195,7 @@ R107, R112-R118, R127, Q13, Q20).
 Numbering matches the memory PDF 24-item queue exactly
 (2026-12-25 23:10).
 
-- Q01 GridGumshoe public wrap-up: applies — QUEUE.md publish-day checklist; published on its assigned date (2026-12-26); see QUEUE.md for the publish-day evidence.
+- Q01 GridGumshoe public wrap-up: applies — QUEUE.md publish-day checklist; assigned 2026-12-26; publish-day evidence pending in QUEUE.md.
 - Q02 five-project CITATION.cff: applies — CITATION.cff in this repo (date-released at freeze); other projects coordinator.
 - Q03 security.txt/accessibility statement: applies — security.txt + ACCESSIBILITY.md.
 - Q04 social preview original artwork: applies — docs/social-preview.png + alt text; upload at publish.

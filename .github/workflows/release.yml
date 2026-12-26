@@ -67,7 +67,7 @@ jobs:
                 if j["status"] == "completed"
                 and j["conclusion"] == "success"]
           # Identity, not just count: 9 green jobs of the
-          # wrong matrix are not the required 9.
+          # wrong matrix are not the required 11.
           expected = {
               f"test ({os_name}, {py})"
               for os_name in ("ubuntu-24.04", "windows-latest",

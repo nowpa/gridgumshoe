@@ -7082,3 +7082,118 @@ class FreezeRound20261226A4(unittest.TestCase):
             '<extLst><ext><evil/></ext></extLst>'))
         self.assertIn("unread-content",
                       {c for c, _ in codes(f)})
+
+
+class FreezeRound20261226B4(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_se_asia_tax_paired(self):
+        pairs = [
+            ("Item,Amount\na,1000\nPPh 23,20\nTotal,980\n",
+             "Item,Amount\na,1000\nPPh 23,20\nTotal,1020\n"),
+            ("Item,Amount\na,1000\nEWT,50\nTotal,950\n",
+             "Item,Amount\na,1000\nEWT,50\nTotal,1050\n"),
+            ("Item,Amount\nGross salary,5000\nPCB,300\n"
+             "Net pay,4700\n",
+             "Item,Amount\nGross salary,5000\nPCB,300\n"
+             "Net pay,5300\n"),
+            ("Item,Amount\na,100\nPPN,11%\nTotal,111\n",
+             "Item,Amount\na,100\nPPN,11%\nTotal,999\n"),
+            ("Item,Amount\na,100\nSST,8%\nTotal,108\n",
+             "Item,Amount\na,100\nSST,8%\nTotal,999\n"),
+            ("Item,Amount\na,100\nThuế GTGT,10%\n"
+             "Tổng cộng,110\n",
+             "Item,Amount\na,100\nThuế GTGT,10%\n"
+             "Tổng cộng,999\n"),
+            ("Item,Amount\na,100\nภาษีมูลค่าเพิ่ม,7%\n"
+             "รวม,107\n",
+             "Item,Amount\na,100\nภาษีมูลค่าเพิ่ม,7%\n"
+             "รวม,999\n"),
+            ("Item,Amount\na,100\n"
+             "Pajak Pertambahan Nilai,11\n"
+             "Total excl. tax,100\n",
+             "Item,Amount\na,100\n"
+             "Pajak Pertambahan Nilai,11\n"
+             "Total excl. tax,111\n"),
+            ("Item,Amount\nGross salary,5000\n"
+             "Cukai pendapatan,300\nNet pay,4700\n",
+             "Item,Amount\nGross salary,5000\n"
+             "Cukai pendapatan,300\nNet pay,5300\n"),
+            ("Item,Amount\na,100\nPPN,11\n"
+             "Total excl. PPN,100\n",
+             "Item,Amount\na,100\nPPN,11\n"
+             "Total excl. PPN,111\n"),
+        ]
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+    def test_precommit_json_error_contract(self):
+        import subprocess as _sp
+        for args in (["--format", "json", "--bogus", "a.csv"],
+                     ["--bogus", "--format", "json", "a.csv"],
+                     ["--format", "json", "--fail-on",
+                      "bogus", "a.csv"],
+                     ["--format", "json"],
+                     ["--format", "json",
+                      str(ROOT / "examples" / "clean.csv"),
+                      str(ROOT / "examples" / "messy.csv")]):
+            r = _sp.run(
+                [sys.executable,
+                 str(ROOT / "gridgumshoe_precommit.py"),
+                 *args], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, args)
+            data = json.loads(r.stdout)
+            self.assertEqual(data["schema_version"], 1)
+            self.assertIsNone(data["file"])
+            self.assertTrue(data["error"])
+        r = _sp.run(
+            [sys.executable,
+             str(ROOT / "gridgumshoe_precommit.py"),
+             "--format", "json",
+             str(ROOT / "examples" / "clean.csv")],
+            capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["findings"],
+                         [])
+
+
+class FreezeRound20261226A5(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def run_bytes(self, raw):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_bytes(raw)
+            return cs.check(cs.load(p))
+
+    def test_semicolon_decimal_comma_tie(self):
+        good = ("item;amount, EUR\na;10,50\nb;20,50\n"
+                "Total;31,00\n")
+        self.assertEqual(self.run_csv(good), [])
+        bad = good.replace("31,00", "999,00")
+        self.assertTrue(self.run_csv(bad))
+
+    def test_ansi_codepage_labels(self):
+        cases = [
+            ("cp1251", "товар;сумма\nа;10\nб;20\n"
+                       "Итого;999\n"),
+            ("cp874", "item;amount\na;10\nb;20\n"
+                      "รวม;999\n"),
+            ("cp1250", "towar;kwota\na;10\nb;20\n"
+                       "Razem;999\n"),
+        ]
+        for enc, text in cases:
+            f = self.run_bytes(text.encode(enc))
+            self.assertIn("total-mismatch",
+                          {c for c, _ in codes(f)}, enc)
+            good = text.replace("999", "30")
+            self.assertEqual(
+                self.run_bytes(good.encode(enc)), [], enc)
+
+    def test_backslash_escape_with_empty_field(self):
+        text = ('item,note,amount\na,"say \\"hi\\" ok",10\n'
+                'b,"",20\nTotal,,30\n')
+        self.assertEqual(self.run_csv(text), [])
+        bad = text.replace("Total,,30", "Total,,999")
+        self.assertTrue(self.run_csv(bad))

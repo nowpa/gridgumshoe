@@ -70,7 +70,7 @@ TOTAL_LABEL = re.compile(
     r"NTD|RMB|due))?"
     r"(?:\s+(?:ex-tax|ex tax))?"
     r"(?:\s+(?:incl\.?|inkl\.?|inc\.?|excl\.?|exkl\.?|ex|including|excluding)\s+"
-    r"(?:tax|vat|gst|pst|hst|qst|btw|tps|tvq|ust|mwst|tva|iva|kdv|shipping|discount|payment|returns|allowance|fees?)"
+    r"(?:tax|vat|gst|pst|hst|qst|btw|tps|tvq|ust|mwst|tva|iva|kdv|ppn|sst|gtgt|shipping|discount|payment|returns|allowance|fees?)"
     r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
@@ -328,7 +328,7 @@ _SUBTRACTIVE = re.compile(
     r"diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|alennus|"
     r"reducer|έκπτωσ|отстъпк|намален|знижк|popust|попуст|"
     r"descompte|deskontua|disgownt|lascaine|indirim(?!li)|iskonto(?!lu)|تخف[یي]ف|رعایت(?!ی)|తగ్గింపు|ರಿಯಾಯಿತಿ|കിഴിവ്|ਛੋਟ(?!ਾ)|છૂટ(?!ક)|सूट(?!केस)|punguzo|rangwame|ẹ̀dinwó|edinwo|mbelata|ቅናሽ|छुट(?!्टी)|လျှော့စျေး|បញ្ចុះតម្លៃ|වට්ටම|ສ່ວນຫຼຸດ|chegirma|чегирма|жеңілдік|jeñildik|jenildik|жеңилдик|чегирме|тахфиф|хөнгөлөлт|зніжка|ფასდაკლება|զեղչ|endirim|"
-    r"\bwht\b|\btds\b|\bvds\b|\bait\b|উৎসে\s+কর|अग्रिम\s+कर\s+कट्टी|රඳවා\s+ගැනීමේ\s+බද්ද|ពន្ធកាត់ទុក|ကြိုတင်ခွန်|\bepf\b|\bnssf\b|\bssf\b|rabais|ristourne|escompte|prijsvermindering|vermindering|skont|zbritje|afsláttur|ermässigung|vergünstigung|sniženje|umanjenje|снижење|умањење|rabat|рабат|zľav|zlava|nuolaid|atlaid|allahindl|soodust|"
+    r"\bwht\b|\btds\b|\bvds\b|\bait\b|উৎসে\s+কর|अग्रिम\s+कर\s+कट्टी|රඳවා\s+ගැනීමේ\s+බද්ද|ពន្ធកាត់ទុក|ကြိုတင်ခွန်|\bepf\b|\bnssf\b|\bssf\b|\bp\s*ph\s*(?:pasal\s*)?\d+\b|\bewt\b|\bcwt\b|\bfwt\b|cukai\s+pegangan|ภาษีหัก\s*ณ\s*ที่จ่าย|thuế\s+khấu\s+trừ|thuế\s+tncn|cukai\s+pendapatan|thuế\s+thu\s+nhập|ภาษีเงินได้|pajak\s+penghasilan|rabais|ristourne|escompte|prijsvermindering|vermindering|skont|zbritje|afsláttur|ermässigung|vergünstigung|sniženje|umanjenje|снижење|умањење|rabat|рабат|zľav|zlava|nuolaid|atlaid|allahindl|soodust|"
     r"erstattung|retour|gutschrift|"
     r"扣薪|勞退自提|自提|已執行|已使用|已支出|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|回扣|耗損|盤虧|"
@@ -358,17 +358,23 @@ _RATE_WORDS = re.compile(
     r"diskon|diskaun|potongan|diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|alennus|"
     r"reducer|έκπτωσ|отстъпк|намален|знижк|popust|попуст|"
     r"descompte|deskontua|disgownt|lascaine|indirim(?!li)|iskonto(?!lu)|تخف[یي]ف|رعایت(?!ی)|తగ్గింపు|ರಿಯಾಯಿತಿ|കിഴിവ്|ਛੋਟ(?!ਾ)|છૂટ(?!ક)|सूट(?!केस)|punguzo|rangwame|ẹ̀dinwó|edinwo|mbelata|ቅናሽ|छुट(?!्टी)|လျှော့စျေး|បញ្ចុះតម្លៃ|වට්ටම|ສ່ວນຫຼຸດ|chegirma|чегирма|жеңілдік|jeñildik|jenildik|жеңилдик|чегирме|тахфиф|хөнгөлөлт|зніжка|ფასდაკლება|զեղչ|endirim|"
-    r"\bwht\b|\btds\b|\bvds\b|\bait\b|উৎসে\s+কর|अग्रिम\s+कर\s+कट्टी|රඳවා\s+ගැනීමේ\s+බද්ද|ពន្ធកាត់ទុក|ကြိုတင်ခွန်|\bepf\b|\bnssf\b|\bssf\b|rabais|ristourne|escompte|prijsvermindering|vermindering|skont|zbritje|afsláttur|ermässigung|vergünstigung|sniženje|umanjenje|снижење|умањење|rabat|рабат|zľav|zlava|nuolaid|atlaid|allahindl|soodust|"
+    r"\bwht\b|\btds\b|\bvds\b|\bait\b|উৎসে\s+কর|अग्रिम\s+कर\s+कट्टी|රඳවා\s+ගැනීමේ\s+බද්ද|ពន្ធកាត់ទុក|ကြိုတင်ခွန်|\bepf\b|\bnssf\b|\bssf\b|\bp\s*ph\s*(?:pasal\s*)?\d+\b|\bewt\b|\bcwt\b|\bfwt\b|cukai\s+pegangan|ภาษีหัก\s*ณ\s*ที่จ่าย|thuế\s+khấu\s+trừ|thuế\s+tncn|cukai\s+pendapatan|thuế\s+thu\s+nhập|ภาษีเงินได้|pajak\s+penghasilan|rabais|ristourne|escompte|prijsvermindering|vermindering|skont|zbritje|afsláttur|ermässigung|vergünstigung|sniženje|umanjenje|снижење|умањење|rabat|рабат|zľav|zlava|nuolaid|atlaid|allahindl|soodust|"
     r"kdv|مال[یي]ات|ٹیکس|დღგ|աահ|ədv|пдв|"
     r"réduction|nachlass|tva|mwst|iva|btw|tps|tvq|ust|"
     r"\btcs\b|\b(?:c|s|i|ut)?gst\b|\bfed\b|\bsd\b|"
+    r"\bppn\b|\bsst\b|\bgtgt\b|ภาษีมูลค่าเพิ่ม|"
+    r"pajak\s+pertambahan\s+nilai|"
+    r"cukai\s+jualan|thuế\s+giá\s+trị\s+gia\s+tăng|"
     r"nhil|getfund|ভ্যাট|মূসক|আয়কর|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|\bsscl\b|\bapit\b|\btos\b|\bplt\b|"
     r"mehrwertsteuer", re.IGNORECASE)
 _TAX_LIKE = re.compile(
     r"tax|vat|gst|pst|hst|qst|tva|mwst|iva|btw|alv|moms|mva|"
     r"kdv|مال[یي]ات|ٹیکس|დღგ|աահ|ədv|пдв|tvsh|vsk|ддв|"
-    r"tps|tvq|ust|nhil|getfund|levy|sscl|apit|tos|plt|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|"
-    r"(?:c|s|i|ut)?gst|ভ্যাট|মূসক|আয়কর|稅|税",
+    r"tps|tvq|ust|nhil|getfund|levy|sscl|apit|tos|plt|ppn|sst|gtgt|ภาษีมูลค่าเพิ่ม|pajak\s+pertambahan\s+nilai|cukai\s+jualan|thuế\s+giá\s+trị\s+gia\s+tăng|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|"
+    r"(?:c|s|i|ut)?gst|ppn|sst|gtgt|ภาษีมูลค่าเพิ่ม|"
+    r"pajak\s+pertambahan\s+nilai|cukai\s+jualan|"
+    r"thuế\s+giá\s+trị\s+gia\s+tăng|"
+    r"ভ্যাট|মূসক|আয়কর|稅|税",
     re.IGNORECASE)
 # One subtotal vocabulary for segment logic in both
 # orientations: a subtotal word recognised by TOTAL_LABEL
@@ -432,7 +438,7 @@ def _is_tax_component(component_text) -> bool:
         return False
     return bool(re.search(
         r"稅額|稅金|稅款|營業稅|所得稅|消費稅|增值稅|"
-        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|kdv|tvsh|vsk|ддв|tps|tvq|ust|nhil|getfund|levy|sscl|apit|tos|plt|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|(?:c|s|i|ut)?gst|ভ্যাট|মূসক|আয়কর|টیکس)"
+        r"^(?:稅|税)$|(?<![a-z])(?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|kdv|tvsh|vsk|ддв|tps|tvq|ust|nhil|getfund|levy|sscl|apit|tos|plt|ppn|sst|gtgt|ภาษีมูลค่าเพิ่ม|pajak\s+pertambahan\s+nilai|cukai\s+jualan|thuế\s+giá\s+trị\s+gia\s+tăng|मूल्य\s+अभिवृद्धि\s+कर|අගය\s+එකතු\s+කළ\s+බද්ද|អាករលើតម្លៃបន្ថែម|ကုန်သွယ်လုပ်ငန်းခွန်|(?:c|s|i|ut)?gst|ভ্যাট|মূসক|আয়কর|টیکس)"
         r"(?![a-z])", component_text, re.IGNORECASE))
 
 
@@ -444,17 +450,18 @@ def _excluded_component(total_text, component_text):
         return bool(_is_tax_component(component_text))
     m = re.search(
         r"(?:excl\.?|exkl\.?|ekskl\.?|excluding|hors|sans|sin|ohne|exclusief|zonder|ilman|uten|uden)\s+"
-        r"((?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|shipping|discount|payment|returns|allowance|fees?)"
+        r"((?:tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|ppn|sst|gtgt|kdv|shipping|discount|payment|returns|allowance|fees?)"
         r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
         r"discount))*)",
         total_text, re.I)
     if m:
         words = re.findall(
-            r"tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|shipping|discount|payment|returns|allowance|fees?",
+            r"tax|vat|gst|pst|hst|qst|tva|mw\s*st|iva|btw|alv|moms|mva|ppn|sst|gtgt|kdv|shipping|discount|payment|returns|allowance|fees?",
             m.group(1).casefold())
         for word in (w.replace(" ", "") for w in words):
             if word in ("tax", "vat", "gst", "pst", "hst", "qst",
-                        "tva", "mwst", "iva", "btw", "alv", "moms", "mva"):
+                        "tva", "mwst", "iva", "btw", "alv", "moms", "mva",
+                        "ppn", "sst", "gtgt", "kdv"):
                 if _is_tax_component(component_text):
                     return True
             elif word in component_text.casefold():
@@ -541,7 +548,11 @@ _SALARY_DEDUCTION = re.compile(
     r"\btax\b|insurance|pension|401\s*\(k\)|403\s*\(b\)|"
     r"retirement|union dues|garnishment|medicare|"
     r"social security|\bfica\b|社保|公積金|公积金|"
-    r"退休金|勞保費|健保費", re.IGNORECASE)
+    r"退休金|勞保費|健保費|\bpcb\b|cukai\s+pegangan|"
+    r"cukai\s+pendapatan|thuế\s+thu\s+nhập|ภาษีเงินได้|"
+    r"\bp\s*ph\s*(?:pasal\s*)?\d+\b|\bewt\b|\bcwt\b|"
+    r"\bfwt\b|ภาษีหัก\s*ณ\s*ที่จ่าย|thuế\s+khấu\s+trừ|"
+    r"thuế\s+tncn", re.IGNORECASE)
 _SALARY_CONTEXT = re.compile(
     r"net\s+pay|(?:gross|base|basic)\s+(?:salary|pay)|"
     r"實領|應發薪資|應發工資|基本薪資|底薪", re.IGNORECASE)
@@ -2624,7 +2635,11 @@ def _decode_csv(raw: bytes) -> str:
         text = text[:200_000]  # sample; scoring is per-character
         labels = sum(text.count(w) for w in (
             "總計", "合計", "小計", "总计", "合计", "小计",
-            "합계", "총계", "소계", "Total", "total"))
+            "합계", "총계", "소계", "Total", "total",
+            "Итого", "Всего", "Сумма", "Σύνολο", "รวม",
+            "סך הכל", "المجموع", "Razem", "razem", "Toplam",
+            "Összesen", "Celkem", "Spolu", "Ukupno",
+            "Общо", "Разом", "Suma", "Summa"))
         cjk = sum(1 for ch in text if "\u2e80" <= ch <= "\ud7ff"
                   or "\uf900" <= ch <= "\ufaff")
         kana_hangul = sum(1 for ch in text
@@ -2633,12 +2648,26 @@ def _decode_csv(raw: bytes) -> str:
         bad = sum(1 for ch in text if ch in "�\ufffd"
                   or unicodedata.category(ch) in ("Co", "Cn"))
         mojibake = sum(text.count(w) for w in ("Ã", "Â", "â€", "æ", "ç"))
-        return labels * 100 + cjk + kana_hangul * 2 - bad * 50 \
-            - mojibake * 5
+        script = sum(1 for ch in text if
+                     "\u0400" <= ch <= "\u04ff"
+                     or "\u0370" <= ch <= "\u03ff"
+                     or "\u0590" <= ch <= "\u05ff"
+                     or "\u0600" <= ch <= "\u06ff"
+                     or "\u0e00" <= ch <= "\u0e7f")
+        currency = sum(text.count(w)
+                       for w in ("€", "£", "¥"))
+        # Script characters alone are weak evidence (a
+        # cp1252 euro sign decodes as Cyrillic under
+        # cp1251); they count only with a label match.
+        return labels * 100 + cjk + kana_hangul * 2 \
+            + (script if labels else 0) + currency * 5 \
+            - bad * 50 - mojibake * 5
 
     best = None
     for encoding in ("cp950", "gb18030", "shift_jis", "euc_kr",
-                     "cp1252"):
+                     "cp1252", "cp1250", "cp1251", "cp1253",
+                     "cp1254", "cp1255", "cp1256", "cp1257",
+                     "cp1258", "cp874", "cp866"):
         try:
             text = raw.decode(encoding)
         except (UnicodeDecodeError, LookupError):
@@ -2678,7 +2707,25 @@ def _csv_delimiter(text: str) -> str:
         hits = multi.count(mode)
         if hits < max(1, len(multi) // 2):
             continue
-        key = (hits, mode, -priority)
+        # Content evidence breaks width ties: a European
+        # semicolon file with decimal commas ties the comma
+        # parse on shape, but only the semicolon parse
+        # yields a Total label field and decimal-comma
+        # numbers.
+        evidence = 0
+        for row in rows:
+            for field in row:
+                f = field.strip()
+                if is_total_label(f):
+                    evidence += 10
+                if re.fullmatch(
+                        r"-?\d{1,3}(?:\.\d{3})*,\d{1,2}",
+                        f) or re.fullmatch(r"-?\d+,\d{1,2}",
+                                           f):
+                    evidence += 3
+                elif parse_number(f) is not None:
+                    evidence += 1
+        key = (hits, mode, evidence, -priority)
         if best_key is None or key > best_key:
             best, best_key = delim, key
     return best
@@ -2732,12 +2779,26 @@ def load_csv(path: Path) -> list[Sheet]:
             limit //= 10
     # StringIO, not splitlines: a quoted field may contain
     # newlines or Unicode line separators that must survive.
-    reader_kwargs = {}
-    if '\\"' in text and '""' not in text:
-        reader_kwargs["escapechar"] = "\\"
-    rows = csv.reader(io.StringIO(text, newline=""),
-                      delimiter=delimiter, strict=True,
-                      **reader_kwargs)  # unclosed quotes are corrupt
+    def _parse_rows(escape):
+        kwargs = {"escapechar": "\\"} if escape else {}
+        return list(csv.reader(
+            io.StringIO(text, newline=""),
+            delimiter=delimiter, strict=True, **kwargs))
+    # Backslash-escaped quotes and empty fields ("") coexist
+    # in real exports; a substring heuristic cannot tell
+    # which dialect parses. Try the escape dialect first
+    # when \" appears, fall back to plain, and vice versa.
+    _dialects = [True, False] if '\\"' in text else [False]
+    rows = None
+    _parse_error = None
+    for _escape in _dialects:
+        try:
+            rows = _parse_rows(_escape)
+            break
+        except csv.Error as exc:
+            _parse_error = exc
+    if rows is None:
+        raise _parse_error
     widths = []
     _total_fields = 0
     for r, row in enumerate(rows, start=1):
@@ -4378,7 +4439,12 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             for ext in _children(ext_lst, "ext"):
                 _kinds = {_local(e.tag) for e in ext.iter()}
                 _known = {"ext", "sparklineGroups",
-                          "sparklineGroup", "sparkline", "f",
+                          "sparklineGroup", "sparklines",
+                          "sparkline", "f",
+                          "colorSeries", "colorNegative",
+                          "colorMarkers", "colorFirst",
+                          "colorLast", "colorHigh",
+                          "colorLow",
                           "sqref", "conditionalFormatting",
                           "cfRule", "formula", "dataValidation",
                           "dataValidations", "formula1",

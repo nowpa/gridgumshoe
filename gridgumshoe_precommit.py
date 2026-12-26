@@ -19,6 +19,7 @@ JSON guard and emit concatenated JSON error objects.
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -42,8 +43,51 @@ def _canonical_option(name: str) -> str | None:
     return matches[0] if len(matches) == 1 else None
 
 
+def _prescan_format(args):
+    """Last --format value before --, canonicalised the
+    same way the main loop does, so a wrapper argument
+    error still honours the JSON stdout contract even
+    when --bogus precedes --format json."""
+    fmt = None
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        if arg == "--":
+            break
+        name, eq, inline = arg.partition("=")
+        canonical = _canonical_option(name) \
+            if name.startswith("--") else None
+        if canonical is not None:
+            if eq:
+                value, i = inline, i + 1
+            elif i + 1 < len(args):
+                value, i = args[i + 1], i + 2
+            else:
+                break
+            if canonical == "--format":
+                fmt = value.casefold()
+        else:
+            i += 1
+    return fmt
+
+
+def _error(fmt, message):
+    print(f"gridgumshoe: {message}", file=sys.stderr)
+    if fmt == "json":
+        print(json.dumps({
+            "schema_version": 1,
+            "file": None,
+            "error": message,
+            "findings": [],
+            "summary": {"sheets": 0, "cells": 0,
+                        "errors": 0, "warnings": 0},
+        }, indent=2))
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    _fmt = _prescan_format(args)
     options: list[str] = []
     files: list[str] = []
     fmt = None
@@ -62,40 +106,38 @@ def main(argv: list[str] | None = None) -> int:
             elif i + 1 < len(args):
                 value, i = args[i + 1], i + 2
             else:
-                print(f"gridgumshoe: {canonical} needs a value",
-                      file=sys.stderr)
-                return 2
+                return _error(
+                    _fmt, f"{canonical} needs a value")
             value = value.casefold()
             allowed = ("markdown", "json") \
                 if canonical == "--format" else \
                 ("error", "warning", "never")
             if value not in allowed:
-                print(f"gridgumshoe: invalid {canonical} value "
-                      f"{value!r} (choose from "
-                      f"{', '.join(allowed)})", file=sys.stderr)
-                return 2
+                return _error(
+                    _fmt,
+                    f"invalid {canonical} value {value!r} "
+                    f"(choose from {', '.join(allowed)})")
             if canonical == "--format":
                 fmt = value
             options.extend([canonical, value])
         elif arg.startswith("-") and arg != "-" and not (
                 arg.casefold().endswith(
                     (".csv", ".xlsx", ".xlsm"))):
-            print(f"gridgumshoe: unknown option {arg!r} "
-                  "(supported: --fail-on, --format, --)",
-                  file=sys.stderr)
-            return 2
+            return _error(
+                _fmt,
+                f"unknown option {arg!r} (supported: "
+                "--fail-on, --format, --)")
         else:
             files.append(arg)
             i += 1
     if not files:
-        print("gridgumshoe: no files to check", file=sys.stderr)
-        return 2
+        return _error(_fmt, "no files to check")
     if fmt == "json" and len(files) > 1:
-        print("gridgumshoe: --format json takes one file at "
-              "a time (per-file JSON objects do not "
-              "concatenate into one document); run the "
-              "checker per file", file=sys.stderr)
-        return 2
+        return _error(
+            _fmt,
+            "--format json takes one file at a time "
+            "(per-file JSON objects do not concatenate "
+            "into one document); run the checker per file")
     worst = 0
     for name in files:
         try:

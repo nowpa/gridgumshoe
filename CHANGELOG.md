@@ -67,7 +67,7 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   百分點/pp convert, km/h/mph and °C/°F suffixes are
   checked (temperature affinely), --help documents exit
   codes and examples, the release workflow asserts the
-  exact 9 CI job names and verifies an already-published
+  exact 11 CI job names and verifies an already-published
   release (asset set, title, sha256, attestation) instead
   of re-attesting a rebuild, and needs-info is a real
   label. Conduct reports are locked, recorded and

@@ -101,7 +101,7 @@ git archive --format=zip --prefix=gridgumshoe-0.1.0/ HEAD --output=/tmp/gg.zip &
 # skills/grid-gumshoe/gridgumshoe.py
 git ls-files -s gridgumshoe_precommit.py  # must be 100755
 gh label list --repo nowpa/gridgumshoe --limit 50  # 18 labels
-gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git rev-parse HEAD)  # exact SHA, CI 9/9
+gh run list --repo nowpa/gridgumshoe --workflow CI --branch main --commit $(git rev-parse HEAD)  # exact SHA, CI 11/11
 ```
 
 Dry-run ledger (each entry covers only its named commit
@@ -125,7 +125,7 @@ result, zip allowlist and gitleaks version/command here.
   stars, formulint 0 stars; PyPI/npm gridgumshoe and
   grid-gumshoe 404; GitHub search only nowpa/gridgumshoe).
   This ledger entry itself is a docs-only commit on top;
-  the tagged commit must have its own exact CI 9/9.
+  the tagged commit must have its own exact CI 11/11.
 - 2026-12-26 (Asia/Taipei), commit b9a2f67: CI run
   https://github.com/nowpa/gridgumshoe/actions/runs/51853066656
   on exact commit b9a2f67af768bedb2f56ff23c4a07ebef6f2bff8:
@@ -208,8 +208,9 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (261 tests at the round-38 commit) have no
-  exact-commit evidence. CI runs through d7a7af8
+  rounds since (301 tests at the current freeze-round
+  commit) have local evidence only, no exact-commit CI
+  evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
   account billing / spending-limit annotation, not a test
   failure; last green exact CI is 118d72a run 51881046761
@@ -276,7 +277,7 @@ result, zip allowlist and gitleaks version/command here.
       self-test (files regex, executable bit, .xlsx) ran
       on the freeze commit. Order: Dependabot merges →
       freeze edits → push freeze commit → exact-commit CI
-      9/9 while private → fresh-clone + gitleaks + zip
+      11/11 while private → fresh-clone + gitleaks + zip
       allowlist on that commit → only then go public.
 - [ ] Push the freeze commit; CI green 11/11 (9 test
       matrix + 2 action-no-setup; branch protection
