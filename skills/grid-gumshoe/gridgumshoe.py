@@ -7941,10 +7941,17 @@ def _label_scale(text):
     if re.search(r"thousands\s+separator|千元券|萬元戶|万元户|"
                  r"not\s+in\s+(?:thousands|millions|billions)|"
                  r"non-?(?:thousands|millions)|"
-                 r"(?:千元|萬元|百萬元|億元)(?:以下|以上|未滿|超過)",
+                 r"(?:千元|萬元|百萬元|億元)(?:以下|以上|未滿|超過)|"
+                 r"(?:千元|百元|萬元|億元)(?:鈔|券|戶|獎|店)|"
+                 r"(?:千元|百元|萬元|億元).{0,3}(?:張數|戶數)|"
+                 r"\b(?:millions|thousands)\s+"
+                 r"(?:club|members?|fans?|followers?)\b",
                  t):
         return 1.0
     for pattern, scale in (
+            (r"千兆|千萬億|千万亿", 1e15),
+            (r"百兆|百萬億|百万亿", 1e14),
+            (r"十兆|十萬億|十万亿", 1e13),
             (r"萬億|万亿|兆元|億萬元|亿万元", 1e12),
             (r"千億|千亿", 1e11),
             (r"百億|百亿", 1e10),
@@ -7959,7 +7966,9 @@ def _label_scale(text):
             (r"千元|仟元|in\s+thousands|(?<!\d)000s|\$000\b|"
             r"\(thousands(?:\s+of\s+dollars)?\)|"
             r"\b(?:usd|dollars)\s+thousands\b|"
-            r"\bthousands\s+of\s+dollars\b", 1e3)):
+            r"\bthousands\s+of\s+dollars\b|"
+            r"\(\s*(?:in\s+)?['’]?000'?s?\s*\)|"
+            r"\(\s*(?:nt\$|hk\$|us\$|\$)\s*thousands\s*\)", 1e3)):
         if re.search(pattern, t):
             return scale
     return 1.0
