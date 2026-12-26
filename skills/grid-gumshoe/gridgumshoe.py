@@ -9743,8 +9743,15 @@ class _Evaluator:
             else:
                 _used = (1, 0, 1, 0)
             _src.__dict__["_used_bounds"] = _used
-        r_hi = min(r_hi, max(_used[1], r_lo))
-        c_hi = min(c_hi, max(_used[3], c_lo))
+        # Only whole-column/row refs clamp; an explicit
+        # finite range keeps its shape even when its tail
+        # is blank past the used range (INDEX(B3:B4,2) is
+        # the blank B4, COUNTIF(B3:B4,"=") counts it,
+        # TEXTJOIN over A1:A2 keeps the trailing blank).
+        if r_hi - r_lo + 1 >= 1048576:
+            r_hi = min(r_hi, max(_used[1], r_lo))
+        if c_hi - c_lo + 1 >= 16384:
+            c_hi = min(c_hi, max(_used[3], c_lo))
         if (r_hi - r_lo + 1) * (c_hi - c_lo + 1) > 1_000_000:
             raise _Unknown("range too large to re-evaluate")
         return [[_src.cells.get((r, c))
@@ -11485,23 +11492,22 @@ class _Evaluator:
             table = self.eval(args[0])
             if not isinstance(table, _Range):
                 raise _Unknown("INDEX range")
-            grid = self.range_grid(table.bounds, sheet=table.sheet)
             r_lo, r_hi, c_lo, c_hi = table.bounds
+            _nrows, _ncols = r_hi - r_lo + 1, c_hi - c_lo + 1
             def _index_arg(arg):
                 if arg[0] == "empty":
                     return 0
                 return int(self.number(self.eval(arg)))
             row_no = _index_arg(args[1])
             if len(args) == 2:
-                if len(grid) == 1 or len(grid[0]) == 1:
+                if _nrows == 1 or _ncols == 1:
                     # 1-D range: the single index walks it.
                     pos = row_no
                     if pos == 0:
                         return _Range(table.bounds, sheet=table.sheet)
-                    if not 1 <= pos <= max(len(grid),
-                                           len(grid[0])):
+                    if not 1 <= pos <= max(_nrows, _ncols):
                         raise _KnownError("INDEX out of range")
-                    if len(grid) == 1:
+                    if _nrows == 1:
                         return _Range(
                             (r_lo, r_lo, c_lo + pos - 1,
                              c_lo + pos - 1), sheet=table.sheet)
@@ -11515,7 +11521,7 @@ class _Evaluator:
             else:
                 col_no = _index_arg(args[2])
             if row_no < 0 or col_no < 0 or \
-                    row_no > len(grid) or col_no > len(grid[0]):
+                    row_no > _nrows or col_no > _ncols:
                 raise _KnownError("INDEX out of range")
             if row_no == 0 and col_no == 0:
                 return _Range(table.bounds, sheet=table.sheet)
@@ -12328,6 +12334,8 @@ class _Evaluator:
                 raise _KnownError("ATANH domain")
             if fn in ("LN", "LOG10") and x <= 0:
                 raise _KnownError(f"{fn} domain")
+            if fn == "LN":
+                return math.log(x)
             if fn == "EXP":
                 if x > 709.782712893384:
                     raise _KnownError("EXP overflow")
@@ -12363,6 +12371,8 @@ class _Evaluator:
             if fn == "DEGREES":
                 return math.degrees(x)
             return getattr(math, fn.lower())(x)
+        except AttributeError:
+            raise _Unknown(f"{fn} not implemented")
         except OverflowError:
             raise _KnownError(f"{fn} overflow")
         except ValueError:

@@ -71,8 +71,34 @@ the billing-blocked private CI decision (nowpa).
   to be a total; pretax label variants; continuing-
   operations bottom line en+zh incl. discontinued
   composition; 487 tests). All 9 P1 from the 21:22
-  probe are fixed; v0.1.1 still needs 2 consecutive
-  clean probe rounds on the fixed HEAD and exact-commit
+  probe are fixed.
+- [ ] Freeze probe 2026-12-26 22:52 found 1 P0 + 8 P1
+  (freeze reset). A-line P0+P1 fixed same night
+  (LN crash; explicit-range blank tail clamped;
+  489 tests). Remaining for next mainline writers,
+  each needs a regression test: A3 downstream formulas
+  evaluate from cached (not recomputed) upstream
+  values, so a wrong-kind cached error / wrong cached
+  number chain-false-alarms correct downstream caches;
+  B1 ", net of ..." detail rows still cut the segment
+  (Loans receivable, net of allowance) and are unchecked
+  with gross/contra above; B2 Pre-tax/Pre tax/before
+  taxation/所得稅前淨利/除稅前溢利 false-alarm and
+  after-tax bottom lines (Profit after tax, Net income
+  after tax, Profit for the period, 所得稅後淨利/
+  除稅後溢利) unchecked; B3 Income (loss)/Profit from
+  continuing operations, Continuing operations net of
+  tax, 持續經營業務淨利, Comprehensive income net of
+  tax / attributable-to-shareholders unchecked, and
+  停業單位損益淨額 false-alarms; C1 wide sheet with
+  >65,536 distinct text cells collapses (lru_cache
+  eviction; 4000x60 breaks the 55s budget without
+  exit 2, missing deadline checkpoints); C2 many
+  labelled Totals are quadratic (4,000 Totals 44s);
+  C3 invisible format chars U+061C/U+180E/tag chars/
+  U+E0100-E01EF not stripped in normalize_label
+  (false clean). v0.1.1 needs these fixed plus
+  2 consecutive clean probe rounds and exact-commit
   CI green; publish queue 2026-12-27 one only.
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
@@ -314,7 +340,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (487 tests at the current freeze-round
+  rounds since (489 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

@@ -11,6 +11,13 @@
 
 ### Fixed
 
+- `LN(positive)` no longer crashes the whole check
+  (exit 2, `math` has no `ln`); it recomputes like
+  `LOG10`. An explicit range whose blank tail sits past
+  the used range keeps its shape: `INDEX(B3:B4,2)` reads
+  the blank as 0, `COUNTIF(B3:B4,"=")` counts it,
+  `SUMIF`/`SUMPRODUCT`/`TEXTJOIN` keep the trailing
+  blank instead of false-alarming stale.
 - Income-statement bottom lines: pretax variants
   (`Income before income tax expense`, `Income before
   provision for income taxes`, `Income (loss) before
@@ -155,7 +162,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-487 tests.
+489 tests.
 
 ## v0.1.0 — 2026-12-26
 

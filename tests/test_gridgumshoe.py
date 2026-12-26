@@ -11918,3 +11918,59 @@ class ProbeRound20261226Night2122B(unittest.TestCase):
             "營業收入,1000\n營業費用,400\n"
             "繼續營業單位本期淨利,600\n停業單位損益,-100\n"
             "本期淨利,999\n")
+
+
+class ProbeRound20261226Night2252A(unittest.TestCase):
+    """22:52 probe A-line: LN(positive) crashed the whole
+    check (math has no ln); explicit ranges whose blank
+    tail sits past the used range were clamped short."""
+
+    def formula(self, formula, cached, rows=""):
+        sheet = ('<worksheet><sheetData>' + rows +
+                 f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                 f'<v>{cached}</v></c></row>'
+                 '</sheetData></worksheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet)
+            return cs.check(cs.load(p))
+
+    def stale(self, formula, cached, rows=""):
+        return any(f.code == "stale-or-wrong-total"
+                   for f in self.formula(formula, cached, rows))
+
+    def test_ln_positive(self):
+        rows = '<row r="1"><c r="A1"><v>10</v></c></row>'
+        self.assertFalse(self.stale(
+            "LN(A1)", 2.302585092994046, rows))
+        self.assertTrue(self.stale("LN(A1)", 999, rows))
+
+    def test_explicit_range_blank_tail_not_clamped(self):
+        rows = ('<row r="1"><c r="A1"><v>1</v></c></row>'
+                '<row r="2"><c r="A2"><v>2</v></c></row>'
+                '<row r="3"><c r="B3"><v>5</v></c></row>')
+        # B4 is blank past the used range: INDEX reads it
+        # as 0, COUNTIF "=" counts it, SUMIF/SUMPRODUCT
+        # keep the 2-row shape.
+        self.assertFalse(self.stale("INDEX(B3:B4,2)", 0, rows))
+        self.assertFalse(self.stale("INDEX(B:B,4)", 0, rows))
+        self.assertFalse(self.stale(
+            'COUNTIF(B3:B4,"=")', 1, rows))
+        self.assertFalse(self.stale(
+            "SUMIF(A1:A2,1,B3:B4)", 5, rows))
+        self.assertFalse(self.stale(
+            "SUMPRODUCT(A1:A2,B3:B4)", 5, rows))
+        text = ('<row r="1"><c r="A1" t="inlineStr"><is>'
+                '<t>a</t></is></c></row>')
+        sheet = ('<worksheet><sheetData>' + text +
+                 '<row r="9"><c r="Z9" t="str">'
+                 '<f>TEXTJOIN("-",FALSE,A1:A2)</f>'
+                 '<v>a-</v></c></row>'
+                 '</sheetData></worksheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet)
+            findings = cs.check(cs.load(p))
+        self.assertFalse(any(
+            f.code == "stale-or-wrong-total"
+            for f in findings))
