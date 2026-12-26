@@ -1380,6 +1380,12 @@ def _expense_deducts(total_text, row_text) -> bool:
     return False
 
 
+_COST_COMPONENT = re.compile(
+    r"material|labor|labour|overhead|direct\s+cost|"
+    r"材料|原料|人工|工資|費用|製造費用|加工費|"
+    r"直接成本|間接成本", re.IGNORECASE)
+
+
 @lru_cache(maxsize=65536)
 def _metric_kind(text):
     """Non-sum KPI semantics from a label/header/row label:
@@ -1403,7 +1409,8 @@ def _metric_kind(text):
     if re.search(r"油耗(?:公升|量|總量)|fuel\s+(?:used|"
                  r"quantity)", t):
         return None  # fuel quantity sums
-    if re.search(r"\balos\b|平均住院|每(?!月|年|日|天|週|季)"
+    if re.search(r"\balos\b|平均住院|"
+                 r"每(?!月|年|日|天|週|季|小時|分鐘|秒)"
                  r".{0,4}(?:門診量|診次|床|量)|"
                  r"[a-z]+/[a-z]+", t):
         return "bounded"
@@ -1419,7 +1426,8 @@ def _metric_kind(text):
                  t):
         return "bounded"  # per-ping/per-unit rate column
     if re.search(r"(?:average|avg|平均)\s*(?:inventory|"
-                 r"balance|庫存|存貨|餘額|余额)", t):
+                 r"balance|庫存|存貨|餘額|余额)", t) and not \
+            re.search(r"days|天數|天数", t):
         return None  # stock level sums across items
     if re.search(r"流失(?:客戶|客户|人|用戶|用户)", t) \
             and "率" not in t:
@@ -1451,7 +1459,10 @@ def _metric_kind(text):
             r"\((?:people|customers|count|units|points|"
             r"kg|sqm|minutes|hours|\$)\)", t) and not re.search(
             r"%|率|average|avg|平均|rate|response\s+time|"
-            r"bmi|class\s+size|班級", t):
+            r"bmi|class\s+size|班級|mtbf|mttr|oee|mean|"
+            r"unit\s+(?:cost|price)|單位成本|單價|"
+            r"房價|坪效|severity|每(?:筆|單|客|件|戶|車|店|坪|房|晚)|"
+            r"[件單筆客車店戶]均|ticket", t):
         return None  # additive count/amount, not a rate
     if re.search(r"vo2\s*max|peak\s+flow|"
                  r"cumulative\s+layout\s+shift", t):
@@ -1475,9 +1486,14 @@ def _metric_kind(text):
             r"std\s*dev|standard\s+deviation|標準差|标准差|"
             r"variance|變異數|变异数", t):
         return "suppress"  # pooled spread can exceed groups
-    if re.match(r"(?:total\s+)?gross\s+margin(?:\s|$|%)", t) or \
-            re.match(r"毛利率(?:\s|$)", t):
-        return "suppress"  # margin amount/percent check owns it
+    if re.match(r"(?:total\s+)?gross\s+margin\s*$", t):
+        return "suppress"  # bare margin amount: domain check
+    if re.match(r"(?:gross\s+margin(?:\s*(?:%|rate|pct))?|毛利率)",
+                t.strip()) and re.search(r"amount|金額|金额", t):
+        # Row label in an Amount column: the domain margin
+        # check (revenue-COGS)/revenue owns it, not bounded
+        # over the revenue/COGS amounts above.
+        return "suppress"
     if re.search(r"unique|distinct|deduplicat|dedup|不重複|不重复|去重", t):
         return "unique"
     # Bounded ratio/average vocabulary. A Total over such a
@@ -1592,7 +1608,17 @@ def _metric_kind(text):
         r"(?<![a-z])mach(?![a-z])|馬赫數|reynolds|雷諾數|handicap|差點|最大攝氧量|"
         r"perplexity|困惑度|交併比|domain\s+authority|網域權重|"
         r"page\s+authority|ad\s+rank|廣告排名|trust\s+flow|citation\s+flow|"
-        r"扶養比|性別比|存貸比|壓縮比|股價營收比|成本收入比|勝算比|風險比")
+        r"扶養比|性別比|存貸比|壓縮比|股價營收比|成本收入比|勝算比|風險比|"
+        r"坪效|每坪|每筆|每客|ticket\s+size|"
+        r"房價(?!收入)|每晚|每房|每間房|每可用房|"
+        r"(?<![a-z])adr(?![a-z])|"
+        r"cancellation|no[-\s]?show|(?:取消|入住)(?:%|率)|"
+        r"cancel\s*%|"
+        r"[件單筆客車店戶]均|每(?:件|戶|車|單|筆|客|店)|"
+        r"claim\s+severity|淨息差|息差|逾放比|"
+        r"(?<![a-z])(?:npl|nim|cir)(?![a-z])|"
+        r"周轉天數|周转天数|inventory\s+turns|"
+        r"average\s+inventory\s+days|平均庫存天數")
     _rate = (re.search(r"[a-z]{1,64}[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
@@ -1731,6 +1757,10 @@ def _metric_verdict(kind, value, parts):
                 f"the largest part {_fmt(max(parts))}")
     tol = min(0.01 + 0.005 * max(len(parts), 1), 0.11) + \
         1e-9 * max(abs(value), abs(min(parts)), abs(max(parts)))
+    if max(abs(x) for x in parts) <= 1:
+        # Fraction scale (1% + 3%): cent tolerance would
+        # bless the summed cheat 4%; scale it down.
+        tol /= 100.0
     if min(parts) - tol <= value <= max(parts) + tol:
         return (True,
                 f"between {_fmt(min(parts))} and "
@@ -2733,12 +2763,55 @@ class Cell:
         return self._number[0]
 
 
+class _IntervalSet:
+    """Membership set stored as merged intervals: 6000
+    <col min=1 max=16384> elements must not expand to
+    98M set adds (a 2KB xlsx blowing the time budget)."""
+
+    def __init__(self):
+        self._segs = []  # sorted disjoint [lo, hi]
+
+    def add_range(self, lo, hi):
+        if lo > hi:
+            return
+        segs = self._segs
+        out = []
+        placed = False
+        for a, b in segs:
+            if b < lo - 1:
+                out.append((a, b))
+            elif hi < a - 1:
+                if not placed:
+                    out.append((lo, hi))
+                    placed = True
+                out.append((a, b))
+            else:
+                lo = min(lo, a)
+                hi = max(hi, b)
+        if not placed:
+            out.append((lo, hi))
+        self._segs = out
+
+    def add(self, n):
+        self.add_range(n, n)
+
+    def __contains__(self, n):
+        import bisect
+        i = bisect.bisect_right(
+            self._segs, (n, float("inf"))) - 1
+        return i >= 0 and self._segs[i][0] <= n <= \
+            self._segs[i][1]
+
+    def __bool__(self):
+        return bool(self._segs)
+
+
 @dataclass
 class Sheet:
     name: str
     cells: dict[tuple[int, int], Cell] = field(default_factory=dict)
     hidden_rows: set[int] = field(default_factory=set)
-    hidden_cols: set[int] = field(default_factory=set)
+    hidden_cols: object = field(default_factory=_IntervalSet)
     all_text: bool = False  # CSV: every cell is text by construction
     decimal_comma: bool = False
     hidden: bool = False  # worksheet state hidden/veryHidden
@@ -3443,6 +3516,41 @@ _EXCEL_FUNCTIONS = {
     "CEILING.PRECISE", "FLOOR.PRECISE", "ISO.CEILING",
     "RTD", "CALL", "EVALUATE", "AGGREGATE", "CHOOSE",
     "LARGE", "SMALL", "ADDRESS", "TRUE", "FALSE",
+}
+
+
+# Functions the evaluator actually re-evaluates; the
+# no-cache disclosure and README family list share this
+# one set so they cannot drift apart.
+_REEVALUATED_FUNCTIONS = {
+    "SUM", "AVERAGE", "COUNT", "COUNTA", "MIN", "MAX",
+    "PRODUCT", "SUMPRODUCT", "SUMIF", "SUMIFS",
+    "COUNTIF", "COUNTIFS", "AVERAGEIF", "AVERAGEIFS",
+    "MINIFS", "MAXIFS", "IF", "IFERROR", "IFNA",
+    "CHOOSE", "IFS", "SWITCH", "LET", "LAMBDA",
+    "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH",
+    "SUBTOTAL", "AGGREGATE", "AND", "OR", "NOT", "XOR",
+    "ROUND", "ROUNDUP", "ROUNDDOWN", "TRUNC", "ABS",
+    "INT", "SQRT", "SIGN", "POWER", "MOD", "LEN",
+    "VALUE", "DATE", "TIME", "YEAR", "MONTH", "DAY",
+    "WEEKDAY", "EDATE", "EOMONTH", "NETWORKDAYS",
+    "DATEDIF", "WORKDAY", "CHAR", "CODE", "TEXT", "NA",
+    "ISERROR", "ISERR", "ISNA", "ISBLANK", "ISNUMBER",
+    "ISTEXT", "ISLOGICAL", "ISREF", "TYPE", "ERROR.TYPE",
+    "N", "TRUE", "FALSE",
+    "PMT", "PV", "FV", "NPER", "IPMT", "PPMT", "NPV",
+    "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2",
+    "SINH", "COSH", "TANH", "ASINH", "ACOSH", "ATANH",
+    "PI", "RADIANS", "DEGREES", "LOG", "LN", "LOG10",
+    "EXP", "FACT", "FACTDOUBLE", "COMBIN", "COMBINA",
+    "PERMUT", "PERMUTATIONA", "GCD", "LCM", "EVEN",
+    "ODD", "SQRTPI", "INDIRECT", "OFFSET",
+    "LEFT", "RIGHT", "MID", "UPPER", "LOWER", "PROPER",
+    "TRIM", "SUBSTITUTE", "REPLACE", "CONCATENATE",
+    "CONCAT", "TEXTJOIN", "FIND", "SEARCH", "HOUR",
+    "MINUTE", "SECOND", "WEEKNUM", "YEARFRAC",
+    "NOW", "TODAY", "RAND", "RANDBETWEEN", "RANDARRAY",
+    "WEBSERVICE", "HYPERLINK", "CELL", "INFO",
 }
 
 
@@ -4884,7 +4992,8 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         not in sheet.unread_parts:
                     sheet.unread_parts.append(
                         "worksheet extension (extLst)")
-        _col_styles: dict[int, int] = {}
+        _col_style_segs: list = []
+        _col_style_cache: dict = {}
         _row_styles: dict[int, int] = {}
         for _elem in root.iter():
             _tag = _local(_elem.tag)
@@ -4975,8 +5084,8 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 if (col.get("style") or "").isdigit():
                     _lo = max(1, int(col.get("min", 1)))
                     _hi = min(16384, int(col.get("max", 1)))
-                    for _n in range(_lo, _hi + 1):
-                        _col_styles[_n] = int(col.get("style"))
+                    _col_style_segs.append(
+                        (_lo, _hi, int(col.get("style"))))
                 width = col.get("width")
                 zero_width = False
                 if width is not None:
@@ -4988,8 +5097,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 if col.get("hidden") in ("1", "true") or zero_width:
                     lo = max(1, int(col.get("min", 1)))
                     hi = min(16384, int(col.get("max", 1)))
-                    for n in range(lo, hi + 1):
-                        sheet.hidden_cols.add(n)
+                    sheet.hidden_cols.add_range(lo, hi)
         for elem in root.iter():
             if _local(elem.tag) in ("autoFilter", "sortState"):
                 _af_ref = elem.get("ref")
@@ -5912,8 +6020,17 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         "dangling cell style index")
                 if style_idx is None:
                     # cell > row (customFormat) > column style
-                    style_idx = _row_styles.get(
-                        row, _col_styles.get(col))
+                    style_idx = _row_styles.get(row)
+                    if style_idx is None:
+                        if col not in _col_style_cache:
+                            _found = None
+                            for _lo, _hi, _st in reversed(
+                                    _col_style_segs):
+                                if _lo <= col <= _hi:
+                                    _found = _st
+                                    break
+                            _col_style_cache[col] = _found
+                        style_idx = _col_style_cache[col]
                 f_type = formula_elem.get("t") \
                     if formula_elem is not None else None
                 if f_type in ("array", "dataTable") and formula_elem.get("ref"):
@@ -6556,7 +6673,8 @@ def _blank_iferror(formula: str) -> str:
     chars = list(result)
     for match in re.finditer(
             r"\b(?:ISERROR|ISERR|ISNA|ISNUMBER|ISTEXT|"
-            r"ISBLANK|ISLOGICAL)\s*\(", result, re.IGNORECASE):
+            r"ISBLANK|ISLOGICAL|ISREF|ERROR\.TYPE|TYPE)"
+            r"\s*\(", result, re.IGNORECASE):
         depth = 0
         for i in range(match.end() - 1, len(result)):
             if result[i] in "([{":
@@ -6607,7 +6725,7 @@ class _KnownError(Exception):
 _TOKEN_RE = re.compile(r"""
     (?P<space>\s+)
   | (?P<string>"(?:[^"]|"")*")
-  | (?P<error>\#(?:N/A|REF!|VALUE!|DIV/0!|NUM!|NAME\?|NULL!))
+  | (?P<error>(?i:\#(?:N/A|REF!|VALUE!|DIV/0!|NUM!|NAME\?|NULL!)))
   | (?P<table>[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*\[(?:[^\[\]]|\[[^\]]*\])*\])
   | (?P<qualified>(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!
       \$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)
@@ -6907,6 +7025,43 @@ class _Evaluator:
             else set()
 
     # -- cell access -------------------------------------------------
+    def resolved_value(self, cell, sheet=None):
+        """Re-evaluate an uncached formula cell (CSV formulas
+        never carry a cache; openpyxl-written xlsx neither).
+        Memoised per sheet; cycles disclose as _Unknown."""
+        src = sheet or self.sheet
+        if src is not self.sheet:
+            raise _Unknown("uncached formula input")
+        key = (cell.row, cell.col)
+        cache = src.__dict__.setdefault("_cell_value_cache", {})
+        if key in cache:
+            kind, val = cache[key]
+            if kind == "error":
+                raise _KnownError(val[0], kind=val[1])
+            return val
+        rkey = ("cell",) + key
+        if rkey in self.resolving or len(self.resolving) > 10000 \
+                or len(cell.formula or "") > MAX_FORMULA_CHARS:
+            raise _Unknown("uncached formula input")
+        self.resolving.add(rkey)
+        try:
+            sub = _Evaluator(src, self.ordered, self.by_col,
+                             self.by_row, self.depth + 1,
+                             row=cell.row, env=dict(self.env),
+                             resolving=self.resolving)
+            result = sub.eval(_parse_formula(cell.formula))
+            if isinstance(result, _Range):
+                result = sub.scalar(result)
+                if result is None:
+                    result = 0.0  # =B9 over a blank cell is 0
+            cache[key] = ("value", result)
+            return result
+        except _KnownError as exc:
+            cache[key] = ("error", (str(exc), exc.kind))
+            raise
+        finally:
+            self.resolving.discard(rkey)
+
     def cell_scalar(self, cell):
         if cell is None:
             return 0.0
@@ -6917,7 +7072,7 @@ class _Evaluator:
                 and cell.value.strip().upper() == "#N/A"
                 else "error")
         if cell.formula and cell.value is None:
-            raise _Unknown("uncached formula input")
+            return self.resolved_value(cell)
         if isinstance(cell.value, bool):
             return cell.value
         if cell.is_text and isinstance(cell.value, str):
@@ -6927,6 +7082,22 @@ class _Evaluator:
         if isinstance(cell.value, str):
             return cell.value
         return 0.0
+
+    def cell_number(self, cell, sheet=None):
+        """Numeric value of a cell for aggregates, resolving
+        uncached formulas; None for text/bool/blank."""
+        if cell is None:
+            return None
+        if cell.formula and cell.value is None:
+            value = self.resolved_value(cell, sheet=sheet)
+            return float(value) if isinstance(
+                value, (int, float)) and not isinstance(
+                value, bool) else None
+        if cell.number is not None and (not cell.is_text
+                                        or self.sheet.all_text) \
+                and not isinstance(cell.value, bool):
+            return cell.number
+        return None
 
     def range_cells(self, bounds, sheet=None):
         r_lo, r_hi, c_lo, c_hi = bounds
@@ -6978,8 +7149,21 @@ class _Evaluator:
                     if skip_hidden and _c.row in \
                             self.sheet.hidden_rows:
                         continue
-                    if _c.is_error or (
-                            _c.formula and _c.value is None):
+                    _num = _c.number
+                    _is_err = _c.is_error
+                    if _c.formula and _c.value is None:
+                        try:
+                            _rv = self.resolved_value(_c)
+                            _num = _rv if isinstance(
+                                _rv, (int, float)) and not \
+                                isinstance(_rv, bool) else None
+                        except _KnownError:
+                            _is_err = True
+                        except _Unknown:
+                            _num = None
+                            if not ignore_errors:
+                                _err += 1  # forces fallback
+                    if _is_err:
                         if ignore_errors:
                             continue
                         _err += 1
@@ -6989,15 +7173,15 @@ class _Evaluator:
                         _mins.append(_lo); _maxs.append(_hi)
                         _errs.append(_err)
                         continue
-                    if _c.number is not None and (
+                    if _num is not None and (
                             not _c.is_text
                             or self.sheet.all_text) and not \
                             isinstance(_c.value, bool):
-                        _total += _c.number; _count += 1
-                        _lo = _c.number if _lo is None else \
-                            min(_lo, _c.number)
-                        _hi = _c.number if _hi is None else \
-                            max(_hi, _c.number)
+                        _total += _num; _count += 1
+                        _lo = _num if _lo is None else \
+                            min(_lo, _num)
+                        _hi = _num if _hi is None else \
+                            max(_hi, _num)
                     _rows.append(_c.row); _sums.append(_total)
                     _counts.append(_count)
                     _mins.append(_lo); _maxs.append(_hi)
@@ -7076,12 +7260,9 @@ class _Evaluator:
                     kind="na" if isinstance(cell.value, str)
                     and cell.value.strip().upper() == "#N/A"
                     else "error")
-            if cell.formula and cell.value is None:
-                raise _Unknown("uncached formula input")
-            if cell.number is not None and (not cell.is_text
-                                            or self.sheet.all_text) \
-                    and not isinstance(cell.value, bool):
-                numbers.append(cell.number)
+            _num = self.cell_number(cell, sheet=sheet)
+            if _num is not None:
+                numbers.append(_num)
         return numbers
 
     def range_grid(self, bounds, sheet=None):
@@ -7599,8 +7780,9 @@ class _Evaluator:
             if not isinstance(crit_range, _Range):
                 raise _Unknown("criteria range")
             criteria = self.scalar(self.eval(rest[i + 1]))
-            if criteria is None and rest[i + 1][0] in (
-                    "ref", "name", "empty", "table"):
+            if criteria is None:
+                # Blank criteria (direct ref, INDEX/CHOOSE/
+                # LET returning a blank reference) means 0.
                 criteria = 0.0
             pairs.append((crit_range.bounds, criteria,
                           crit_range.sheet))
@@ -7625,6 +7807,13 @@ class _Evaluator:
         if _vb is not None and (
                 _vb[1] - _vb[0], _vb[3] - _vb[2]) not in _shapes:
             raise _KnownError("value range differs in size")
+        _area0 = (pairs[0][0][1] - pairs[0][0][0] + 1) * \
+            (pairs[0][0][3] - pairs[0][0][2] + 1)
+        if len(pairs) * _area0 > 4_000_000 and \
+                _area0 <= 1_000_000:
+            # Dense grids per pair would materialise
+            # pairs x area cells; disclose instead.
+            raise _Unknown("criteria pairs x area over cap")
         if any((b[1] - b[0] + 1) * (b[3] - b[2] + 1) > 1_000_000
                for b, _, _s in pairs):
             offsets = set()
@@ -7665,14 +7854,8 @@ class _Evaluator:
                                 kind="na" if str(cell.value)
                                 .strip().upper() == "#N/A"
                                 else "error")
-                        if cell is not None and cell.formula \
-                                and cell.value is None:
-                            raise _Unknown("uncached formula input")
-                        out.append(cell.number if cell is not None
-                                   and cell.number is not None
-                                   and (not cell.is_text
-                                        or self.sheet.all_text)
-                                   else None)
+                        out.append(self.cell_number(
+                            cell, sheet=_vs))
             return out
         grids = [self.range_grid(bounds, sheet=_ps)
                  for bounds, _, _ps in pairs]
@@ -7707,15 +7890,8 @@ class _Evaluator:
                                 kind="na" if str(cell.value)
                                 .strip().upper() == "#N/A"
                                 else "error")
-                        if cell is not None and cell.formula \
-                                and cell.value is None:
-                            raise _Unknown("uncached formula input")
-                        if cell is not None and cell.number is not None \
-                                and (not cell.is_text
-                                     or self.sheet.all_text):
-                            out.append(cell.number)
-                        else:
-                            out.append(None)
+                        out.append(self.cell_number(
+                            cell, sheet=_vs))
         return out
 
     def call(self, fn, args):
@@ -7801,6 +7977,59 @@ class _Evaluator:
                 and not isinstance(value, bool),
                 "ISTEXT": isinstance(value, str),
                 "ISLOGICAL": isinstance(value, bool)}[fn]
+        if fn in ("TYPE", "ERROR.TYPE", "ISREF", "N"):
+            if len(args) != 1:
+                raise _KnownError(f"{fn} arity")
+            if fn == "ISREF":
+                # Only a reference node (or INDEX/OFFSET/
+                # INDIRECT result) is a reference; a value
+                # expression, even an erroring one, is not.
+                try:
+                    return isinstance(self.eval(args[0]), _Range)
+                except _KnownError:
+                    return False
+            try:
+                raw = self.eval(args[0])
+                value = self.scalar(raw)
+            except _KnownError as exc:
+                if fn == "TYPE":
+                    return 16.0
+                if fn == "ERROR.TYPE":
+                    codes = {"#NULL!": 1, "#DIV/0!": 2,
+                             "#VALUE!": 3, "#REF!": 4,
+                             "#NAME?": 5, "#NUM!": 6,
+                             "#N/A": 7, "#GETTING_DATA": 8}
+                    msg = str(exc).upper()
+                    for token, code in codes.items():
+                        if token in msg:
+                            return float(code)
+                    if exc.kind == "na":
+                        return 7.0
+                    if exc.kind == "ref":
+                        return 4.0
+                    if "division by zero" in str(exc):
+                        return 2.0
+                    raise _Unknown("error kind not modelled")
+                raise  # N(error) propagates
+            if fn == "ERROR.TYPE":
+                raise _KnownError("#N/A", kind="na")
+            if fn == "TYPE":
+                if isinstance(raw, _Range) and (
+                        raw.bounds[0] != raw.bounds[1]
+                        or raw.bounds[2] != raw.bounds[3]):
+                    return 64.0
+                if isinstance(value, bool):
+                    return 4.0
+                if isinstance(value, str):
+                    return 2.0
+                return 1.0  # number or blank
+            # N: number itself, TRUE 1, FALSE/text/blank 0,
+            # dates are numbers already.
+            if isinstance(value, bool):
+                return 1.0 if value else 0.0
+            if isinstance(value, (int, float)):
+                return float(value)
+            return 0.0
         if fn == "IF":
             if len(args) not in (2, 3):
                 raise _Unknown("IF arity")
@@ -7824,7 +8053,10 @@ class _Evaluator:
             index = int(self.number(self.eval(args[0])))
             if not 1 <= index < len(args):
                 raise _KnownError("CHOOSE index out of range")
-            return self.scalar(self.eval(args[index]))
+            # CHOOSE returns the reference itself: a blank
+            # chosen cell stays blank (ISBLANK/COUNT see it),
+            # and a chosen range feeds aggregates.
+            return self.eval(args[index])
         if fn == "IFS":
             if len(args) < 2 or len(args) % 2:
                 raise _KnownError("IFS arity")
@@ -7916,16 +8148,10 @@ class _Evaluator:
                                     kind="na" if str(cell.value)
                                     .strip().upper() == "#N/A"
                                     else "error")
-                            if cell is not None and cell.formula \
-                                    and cell.value is None:
-                                raise _Unknown(
-                                    "uncached formula input")
+                            _num = self.cell_number(
+                                cell, sheet=value.sheet)
                             values.append(
-                                cell.number if cell is not None
-                                and cell.number is not None
-                                and (not cell.is_text
-                                     or self.sheet.all_text)
-                                else 0.0)
+                                _num if _num is not None else 0.0)
                         grid.append(values)
                     grids.append(grid)
                 else:
@@ -7965,8 +8191,7 @@ class _Evaluator:
             if not isinstance(crit, _Range):
                 raise _Unknown("SUMIF range")
             criteria = self.scalar(self.eval(args[1]))
-            if criteria is None and args[1][0] in (
-                    "ref", "name", "empty", "table"):
+            if criteria is None:
                 criteria = 0.0  # blank criteria means 0
             value_bounds = (crit.bounds, crit.sheet)
             if len(args) == 3:
@@ -8089,9 +8314,13 @@ class _Evaluator:
                     if not 1 <= pos <= max(len(grid),
                                            len(grid[0])):
                         raise _KnownError("INDEX out of range")
-                    cell = grid[0][pos - 1] \
-                        if len(grid) == 1 else grid[pos - 1][0]
-                    return self.cell_scalar(cell)
+                    if len(grid) == 1:
+                        return _Range(
+                            (r_lo, r_lo, c_lo + pos - 1,
+                             c_lo + pos - 1), sheet=table.sheet)
+                    return _Range(
+                        (r_lo + pos - 1, r_lo + pos - 1,
+                         c_lo, c_lo), sheet=table.sheet)
                 # 2-D range with column_num omitted returns
                 # the whole row, not its first cell:
                 # SUM(INDEX(A1:B2,2)) sums the row.
@@ -8112,7 +8341,10 @@ class _Evaluator:
                 return _Range((r_lo + row_no - 1,
                                r_lo + row_no - 1, c_lo, c_hi),
                               sheet=table.sheet)
-            return self.cell_scalar(grid[row_no - 1][col_no - 1])
+            return _Range(
+                (r_lo + row_no - 1, r_lo + row_no - 1,
+                 c_lo + col_no - 1, c_lo + col_no - 1),
+                sheet=table.sheet)
         if fn == "MATCH":
             if len(args) not in (2, 3):
                 raise _Unknown("MATCH arity")
@@ -8267,7 +8499,7 @@ class _Evaluator:
             if result is None:
                 raise _KnownError("subtotal of no numbers")
             return result
-        if fn in ("AND", "OR"):
+        if fn in ("AND", "OR", "XOR"):
             values = []
             for arg in args:
                 value = self.eval(arg)
@@ -8276,10 +8508,8 @@ class _Evaluator:
                     # reference; only logicals/numbers count.
                     # Error cells still propagate (#DIV/0! in
                     # AND/OR is an error, IFERROR catches it).
-                    for cell in self.range_cells(value.bounds, sheet=value.sheet):
-                        if cell.formula and cell.value is None:
-                            raise _Unknown(
-                                "uncached formula in AND/OR range")
+                    for cell in self.range_cells(
+                            value.bounds, sheet=value.sheet):
                         if cell.is_error:
                             raise _KnownError(
                                 "error value in AND/OR range",
@@ -8287,16 +8517,19 @@ class _Evaluator:
                                     cell.value, str)
                                 and cell.value.strip().upper()
                                 == "#N/A" else "error")
-                    values.extend(
-                        self.boolean(self.cell_scalar(cell))
-                        for cell in self.range_cells(value.bounds, sheet=value.sheet)
-                        if isinstance(cell.value, bool)
-                        or (isinstance(cell.value, (int, float))
-                            and not cell.is_text))
+                        _v = self.cell_scalar(cell) \
+                            if cell.formula and \
+                            cell.value is None else cell.value
+                        if isinstance(_v, bool) or (
+                                isinstance(_v, (int, float))
+                                and not cell.is_text):
+                            values.append(self.boolean(_v))
                 else:
                     values.append(self.boolean(value))
             if not values:
                 raise _KnownError("AND/OR of nothing")
+            if fn == "XOR":
+                return sum(1 for v in values if v) % 2 == 1
             return all(values) if fn == "AND" else any(values)
         if fn == "NOT":
             if len(args) != 1:
@@ -8314,7 +8547,12 @@ class _Evaluator:
                   "DEGREES", "LOG", "LN", "LOG10", "EXP",
                   "FACT", "FACTDOUBLE", "COMBIN", "COMBINA",
                   "PERMUT", "PERMUTATIONA", "GCD", "LCM",
-                  "EVEN", "ODD", "SQRTPI"):
+                  "EVEN", "ODD", "SQRTPI",
+                  "LEFT", "RIGHT", "MID", "UPPER", "LOWER",
+                  "PROPER", "TRIM", "SUBSTITUTE", "REPLACE",
+                  "CONCATENATE", "CONCAT", "TEXTJOIN",
+                  "FIND", "SEARCH", "HOUR", "MINUTE",
+                  "SECOND", "WEEKNUM", "YEARFRAC"):
             return self.scalar_function(fn, args)
         if fn == "XLOOKUP":
             if len(args) < 3:
@@ -8545,19 +8783,38 @@ class _Evaluator:
                         raise _KnownError(f"{fn} domain")
                     if fn == "GCD":
                         return float(math.gcd(*vals))
-                    return float(math.lcm(*vals))
+                    result = 1
+                    for v in vals:
+                        if v == 0:
+                            return 0.0
+                        result = result // math.gcd(result, v) * v
+                        if result > 10 ** 308:
+                            raise _KnownError("LCM overflow")
+                    return float(result)
                 n, k = int(num(0)), int(num(1))
                 if n < 0 or k < 0 or (fn != "COMBINA"
                                       and k > n):
                     raise _KnownError(f"{fn} domain")
+                # Bound before building big integers: a tiny
+                # CSV must not hang the checker (FACT(1e7)).
+                if fn == "PERMUTATIONA":
+                    if n > 1 and k * math.log10(n) > 308.25:
+                        raise _KnownError(f"{fn} overflow")
+                    return float(n) ** k
+                _top = n + k - 1 if fn == "COMBINA" else n
+                _log10 = (math.lgamma(_top + 1)
+                          - math.lgamma(k + 1)
+                          - (math.lgamma(_top - k + 1)
+                             if fn != "PERMUT" else 0.0)
+                          ) / math.log(10)
+                if _log10 > 308.25:
+                    raise _KnownError(f"{fn} overflow")
                 if fn == "COMBIN":
                     return float(math.comb(n, k))
                 if fn == "COMBINA":
                     return float(math.comb(n + k - 1, k)) \
                         if n else float(k == 0)
-                if fn == "PERMUT":
-                    return float(math.perm(n, k))
-                return float(n ** k)
+                return float(math.perm(n, k))
             arity(1)
             x = num(0)
             if fn in ("ASIN", "ACOS") and not -1 <= x <= 1:
@@ -8577,7 +8834,11 @@ class _Evaluator:
                 if n < 0:
                     raise _KnownError("FACT domain")
                 if fn == "FACT":
+                    if n > 170:
+                        raise _KnownError("FACT overflow")
                     return float(math.factorial(n))
+                if n > 300:
+                    raise _KnownError("FACTDOUBLE overflow")
                 result = 1
                 for i in range(n, 0, -2):
                     result *= i
@@ -8616,7 +8877,15 @@ class _Evaluator:
                   "POWER": (2, 2), "MOD": (2, 2),
                   "ROUND": (2, 2), "ROUNDUP": (2, 2),
                   "ROUNDDOWN": (2, 2), "TRUNC": (1, 2),
-                  "TEXT": (2, 2)}
+                  "TEXT": (2, 2), "LEFT": (1, 2),
+                  "RIGHT": (1, 2), "MID": (3, 3),
+                  "UPPER": (1, 1), "LOWER": (1, 1),
+                  "PROPER": (1, 1), "TRIM": (1, 1),
+                  "SUBSTITUTE": (3, 4), "REPLACE": (4, 4),
+                  "FIND": (2, 3), "SEARCH": (2, 3),
+                  "HOUR": (1, 1), "MINUTE": (1, 1),
+                  "SECOND": (1, 1), "WEEKNUM": (1, 2),
+                  "YEARFRAC": (2, 3)}
         if fn in _arity and not (
                 _arity[fn][0] <= len(args) <= _arity[fn][1]):
             raise _KnownError(f"{fn} arity")
@@ -8639,6 +8908,193 @@ class _Evaluator:
             if rendered is None:
                 raise _Unknown("TEXT format shape")
             return rendered
+        if fn in ("LEFT", "RIGHT", "MID", "UPPER", "LOWER",
+                  "PROPER", "TRIM", "SUBSTITUTE", "REPLACE",
+                  "CONCATENATE", "CONCAT", "TEXTJOIN",
+                  "FIND", "SEARCH"):
+            def text_of(value):
+                value = self.scalar(value)
+                if value is None:
+                    return ""
+                if isinstance(value, bool):
+                    return "TRUE" if value else "FALSE"
+                if isinstance(value, (int, float)):
+                    return _general_text(value)
+                return str(value)
+
+            def arg_text(i):
+                return text_of(self.eval(args[i]))
+
+            def units(text):
+                raw = text.encode("utf-16-le")
+                return [raw[i:i + 2]
+                        for i in range(0, len(raw), 2)]
+
+            def from_units(parts):
+                result = b"".join(parts).decode(
+                    "utf-16-le", "surrogatepass")
+                if any(0xD800 <= ord(ch) <= 0xDFFF
+                       for ch in result):
+                    raise _Unknown(
+                        "slice splits a surrogate pair")
+                return result
+
+            def checked(result):
+                if len(result.encode("utf-16-le")) // 2 > 32767:
+                    raise _KnownError("text over 32767 chars")
+                return result
+
+            if fn in ("LEFT", "RIGHT", "MID"):
+                text = arg_text(0)
+                parts = units(text)
+                if fn == "MID":
+                    start = int(self.number(self.eval(args[1])))
+                    count = int(self.number(self.eval(args[2])))
+                    if start < 1 or count < 0:
+                        raise _KnownError("MID domain")
+                    return checked(from_units(
+                        parts[start - 1:start - 1 + count]))
+                count = int(self.number(self.eval(args[1]))) \
+                    if len(args) > 1 else 1
+                if count < 0:
+                    raise _KnownError(f"{fn} domain")
+                return checked(from_units(
+                    parts[:count] if fn == "LEFT"
+                    else parts[len(parts) - count:]
+                    if count else []))
+            if fn in ("UPPER", "LOWER", "PROPER", "TRIM"):
+                text = arg_text(0)
+                if fn == "UPPER":
+                    return checked(text.upper())
+                if fn == "LOWER":
+                    return checked(text.lower())
+                if fn == "TRIM":
+                    # Excel TRIM: ASCII spaces only.
+                    return checked(re.sub(
+                        r" +", " ", text.strip(" ")))
+                return checked(re.sub(
+                    r"[^\W\d_]+",
+                    lambda m: m.group(0).capitalize(),
+                    text, flags=re.UNICODE))
+            if fn == "SUBSTITUTE":
+                text, old_t, new_t = (arg_text(0), arg_text(1),
+                                      arg_text(2))
+                if not old_t:
+                    return checked(text)
+                if len(args) > 3:
+                    instance = int(self.number(
+                        self.eval(args[3])))
+                    if instance < 1:
+                        raise _KnownError("SUBSTITUTE instance")
+                    seen = [0]
+
+                    def _sub(m):
+                        seen[0] += 1
+                        return new_t if seen[0] == instance \
+                            else m.group(0)
+                    return checked(re.sub(
+                        re.escape(old_t), _sub, text))
+                return checked(text.replace(old_t, new_t))
+            if fn == "REPLACE":
+                text = arg_text(0)
+                start = int(self.number(self.eval(args[1])))
+                count = int(self.number(self.eval(args[2])))
+                if start < 1 or count < 0:
+                    raise _KnownError("REPLACE domain")
+                parts = units(text)
+                return checked(from_units(
+                    parts[:start - 1]
+                    + units(arg_text(3))
+                    + parts[start - 1 + count:]))
+            if fn in ("FIND", "SEARCH"):
+                needle, hay = arg_text(0), arg_text(1)
+                start = int(self.number(self.eval(args[2]))) \
+                    if len(args) > 2 else 1
+                if start < 1 or start > len(units(hay)) + 1:
+                    raise _KnownError(f"{fn} start")
+                # Work in UTF-16 units via a latin-1 view of
+                # the unit bytes is unsafe; positions in
+                # code points equal units except astral
+                # chars, whose offset we add back.
+                def unit_pos(pos):
+                    return len(hay[:pos].encode(
+                        "utf-16-le")) // 2 + 1
+                offset = 0
+                # Convert unit start to code-point start.
+                acc = 0
+                for i, ch in enumerate(hay):
+                    if acc >= start - 1:
+                        offset = i
+                        break
+                    acc += len(ch.encode("utf-16-le")) // 2
+                else:
+                    offset = len(hay)
+                if fn == "FIND":
+                    found = hay.find(needle, offset)
+                    if found < 0:
+                        raise _KnownError("FIND not found")
+                    return float(unit_pos(found))
+                pattern = ""
+                i = 0
+                while i < len(needle):
+                    ch = needle[i]
+                    if ch == "~" and i + 1 < len(needle) \
+                            and needle[i + 1] in "*?~":
+                        pattern += re.escape(needle[i + 1])
+                        i += 2
+                    elif ch == "*":
+                        pattern += ".*"
+                        i += 1
+                    elif ch == "?":
+                        pattern += "."
+                        i += 1
+                    else:
+                        pattern += re.escape(ch)
+                        i += 1
+                match = re.search(pattern, hay[offset:],
+                                  re.IGNORECASE | re.DOTALL)
+                if not match:
+                    raise _KnownError("SEARCH not found")
+                return float(unit_pos(offset + match.start()))
+            # CONCATENATE / CONCAT / TEXTJOIN
+            if fn == "TEXTJOIN":
+                if len(args) < 3:
+                    raise _KnownError("TEXTJOIN arity")
+                delim = arg_text(0)
+                ignore = self.boolean(self.eval(args[1]))
+                values = []
+                for arg in args[2:]:
+                    value = self.eval(arg)
+                    if isinstance(value, _Range):
+                        for row in self.range_grid(
+                                value.bounds, sheet=value.sheet):
+                            for cell in row:
+                                values.append(text_of(
+                                    self.cell_scalar(cell)
+                                    if cell is not None
+                                    else None))
+                    else:
+                        values.append(text_of(value))
+                if ignore:
+                    values = [v for v in values if v != ""]
+                return checked(delim.join(values))
+            values = []
+            for arg in args:
+                value = self.eval(arg)
+                if fn == "CONCAT" and isinstance(value, _Range):
+                    for row in self.range_grid(
+                            value.bounds, sheet=value.sheet):
+                        for cell in row:
+                            values.append(text_of(
+                                self.cell_scalar(cell)
+                                if cell is not None else None))
+                elif isinstance(value, _Range):
+                    raise _Unknown(
+                        "CONCATENATE of a range is #VALUE! "
+                        "in older Excel; disclose")
+                else:
+                    values.append(text_of(value))
+            return checked("".join(values))
         if fn == "LEN":
             value = self.scalar(self.eval(args[0]))
             if value is None:
@@ -8759,7 +9215,9 @@ class _Evaluator:
                 raise _KnownError("TIME out of range")
             return (total % 86400) / 86400.0
         if fn in ("YEAR", "MONTH", "DAY", "WEEKDAY", "EDATE",
-                  "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY"):
+                  "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY",
+                  "HOUR", "MINUTE", "SECOND", "WEEKNUM",
+                  "YEARFRAC"):
             import calendar
             import datetime
             epoch = datetime.date(1904, 1, 1) \
@@ -8771,7 +9229,12 @@ class _Evaluator:
                 else 2958465
 
             def serial_of(value):
-                serial = int(self.number(value))
+                raw = self.number(value)
+                if raw < 0:
+                    # YEAR(-0.5) is #NUM!: truncating first
+                    # would silently read serial 0.
+                    raise _KnownError("date serial out of range")
+                serial = int(raw)
                 if serial < 0 or serial > max_serial:
                     # Negative/over-max serials are #NUM!,
                     # never a pre-epoch calendar date.
@@ -8825,6 +9288,89 @@ class _Evaluator:
                     return (serial + 4) % 7 + 1
                 return (serial + 5) % 7 + 1
 
+            if fn in ("HOUR", "MINUTE", "SECOND"):
+                raw = self.number(self.eval(args[0]))
+                if raw < 0:
+                    raise _KnownError("time serial negative")
+                total = int(round((raw % 1) * 86400))
+                if total >= 86400:
+                    total -= 86400
+                if fn == "HOUR":
+                    return float(total // 3600)
+                if fn == "MINUTE":
+                    return float(total % 3600 // 60)
+                return float(total % 60)
+            if fn == "WEEKNUM":
+                serial = serial_of(self.eval(args[0]))
+                return_type = int(self.number(
+                    self.eval(args[1]))) if len(args) > 1 else 1
+                year, month, day = ymd(serial)
+                if return_type == 21:
+                    if fictitious and serial <= 60:
+                        raise _Unknown("ISO week at leap bug")
+                    when = epoch + datetime.timedelta(
+                        days=serial)
+                    return float(when.isocalendar()[1])
+                if return_type == 1:
+                    start_iso = 7  # weeks start Sunday
+                elif return_type == 2:
+                    start_iso = 1  # Monday
+                elif 11 <= return_type <= 17:
+                    start_iso = return_type - 10
+                else:
+                    raise _KnownError("WEEKNUM return_type")
+                jan1 = serial_ymd(year, 1, 1)
+                jan1_iso = iso_weekday(int(jan1))
+                # Week 1 contains Jan 1; it starts on the
+                # most recent start weekday on/before Jan 1.
+                week1_start = jan1 - (jan1_iso - start_iso) % 7
+                return float(int((serial - week1_start) // 7)
+                             + 1)
+            if fn == "YEARFRAC":
+                start = serial_of(self.eval(args[0]))
+                end = serial_of(self.eval(args[1]))
+                basis = int(self.number(self.eval(args[2]))) \
+                    if len(args) > 2 else 0
+                if basis not in (0, 1, 2, 3, 4):
+                    raise _KnownError("YEARFRAC basis")
+                if start > end:
+                    start, end = end, start
+                y1, m1, d1 = ymd(start)
+                y2, m2, d2 = ymd(end)
+                if basis == 2:
+                    return (end - start) / 360.0
+                if basis == 3:
+                    return (end - start) / 365.0
+                if basis == 1:
+                    # Actual/actual: average year length
+                    # over the span (Excel's method).
+                    years = []
+                    for y in range(y1, y2 + 1):
+                        years.append(366 if calendar.isleap(y)
+                                     else 365)
+                    return (end - start) / (
+                        sum(years) / len(years))
+                # 30/360: US (0) and European (4).
+                dd1, dd2 = d1, d2
+                if basis == 0:
+                    if dd1 == 31:
+                        dd1 = 30
+                    if dd2 == 31 and dd1 >= 30:
+                        dd2 = 30
+                    # February end-of-month rules.
+                    if m1 == 2 and d1 == month_last(y1, 2):
+                        dd1 = 30
+                    if m2 == 2 and d2 == month_last(y2, 2) \
+                            and not (m1 == 2 and d1 == month_last(
+                                y1, 2)):
+                        dd2 = d2
+                    elif m2 == 2 and d2 == month_last(y2, 2):
+                        dd2 = 30
+                else:
+                    dd1 = min(dd1, 30)
+                    dd2 = min(dd2, 30)
+                return ((y2 - y1) * 360 + (m2 - m1) * 30
+                        + (dd2 - dd1)) / 360.0
             if fn in ("YEAR", "MONTH", "DAY", "WEEKDAY"):
                 serial = serial_of(self.eval(args[0]))
                 year, month, day = ymd(serial)
@@ -8876,9 +9422,6 @@ class _Evaluator:
                         if c.is_error:
                             raise _KnownError(
                                 "error in holidays")
-                        if c.formula and c.value is None:
-                            raise _Unknown(
-                                "uncached holiday formula")
                         if c.is_text or isinstance(
                                 c.value, str):
                             # A text header/date in the
@@ -9336,7 +9879,9 @@ def _criteria_match(cell, criteria, date1904=False) -> bool:
     if cell is not None:
         if cell.number is not None and not isinstance(cell.value, bool):
             value = cell.number
-        elif isinstance(cell.value, str) and cell.value.strip():
+        elif isinstance(cell.value, str):
+            # "" and " " are text values: COUNTIF "*" counts
+            # them; only a truly blank cell is None.
             value = cell.value
         elif isinstance(cell.value, bool):
             value = cell.value
@@ -10359,8 +10904,11 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
     findings: list[Finding] = []
 
     _seen_unresolved = set()
+    _error_cells = set()
 
     def add(sev, code, cell_ref, msg):
+        if sev == "error":
+            _error_cells.add(cell_ref)
         # One unresolved/circular warning per cell: three
         # spellings of "could not verify" for the same cell
         # (union + undefined name + generic) is noise, and a
@@ -10899,7 +11447,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             r"[A-Za-z_一-鿿][A-Za-z0-9_.一-鿿]*"
             r"\[(?:[^\[\]]|\[[^\]]*\])*\]", " ", _div_scan)
         for _gm in list(re.finditer(
-                r"\b(?:ISERROR|ISERR|IFERROR)\s*\(",
+                r"\b(?:ISERROR|ISERR|IFERROR|ISNA|ISNUMBER|"
+                r"ISTEXT|ISBLANK|ISLOGICAL|ISREF|"
+                r"ERROR\.TYPE|TYPE)\s*\(",
                 _div_scan, re.IGNORECASE)):
             _depth, _end = 0, None
             for _i in range(_gm.end() - 1, len(_div_scan)):
@@ -11167,25 +11717,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     r"\b(_xlfn\.[A-Za-z][A-Za-z0-9_.]*|"
                     r"[A-Za-z][A-Za-z0-9_.]*)\s*\(",
                     _scrub_strings(formula), re.IGNORECASE)
-                if fn.upper().removeprefix("_XLFN.") not in {
-                    "SUM", "AVERAGE", "COUNT", "COUNTA", "MIN", "MAX",
-                    "PRODUCT", "SUMPRODUCT", "SUMIF", "SUMIFS",
-                    "COUNTIF", "COUNTIFS", "AVERAGEIF", "AVERAGEIFS",
-                    "MINIFS", "MAXIFS", "IF", "IFERROR", "IFNA",
-                    "CHOOSE", "IFS", "SWITCH",
-                    "VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH",
-                    "SUBTOTAL", "AND", "OR", "NOT", "ROUND", "ROUNDUP",
-                    "ROUNDDOWN", "TRUNC", "ABS", "INT", "SQRT", "SIGN",
-                    "POWER", "MOD", "LEN", "VALUE", "DATE", "TIME",
-                    "YEAR", "MONTH", "DAY", "WEEKDAY", "EDATE",
-                    "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY",
-                    "CHAR", "CODE", "TEXT", "NA", "INDIRECT", "OFFSET",
-                    "LET", "TRUE", "FALSE", "AGGREGATE", "ISERROR",
-                    "ISERR", "ISNA", "ISBLANK", "ISNUMBER", "ISTEXT",
-                    "ISLOGICAL", "COUNTBLANK",
-                    "NOW", "TODAY", "RAND", "RANDBETWEEN",
-                    "RANDARRAY", "WEBSERVICE", "HYPERLINK",
-                    "CELL", "INFO"}})
+                if fn.upper().removeprefix(
+                        "_XLFN.").removeprefix("_XLWS.")
+                    not in _REEVALUATED_FUNCTIONS})
             bare_name = re.fullmatch(
                 r"[A-Za-z_][A-Za-z0-9_.]*", formula.strip())
             if unknown_only or "{" in formula or "#" in scrubbed.replace(
@@ -11257,8 +11791,19 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             f"but the stored value is "
                             f"{cell.value!r}")
                 elif cell.value is None and sheet.all_text:
-                    pass  # CSV formula: no cache exists by design;
-                    # labelled totals still evaluate it above.
+                    # CSV formula with no cache that could
+                    # not be re-evaluated: disclose, never
+                    # silent-clean (README contract). A cell
+                    # already carrying an error (broken ref,
+                    # division) is not also "unverified".
+                    if cell.ref not in _error_cells:
+                        add("warning", "unresolved-reference",
+                            cell.ref,
+                            "CSV formula could not be "
+                            "re-evaluated, so its value was "
+                            "not verified")
+                elif cell.ref in _error_cells:
+                    pass  # already reported as an error above
                 else:
                     add("warning", "unresolved-reference",
                         cell.ref,
@@ -13178,6 +13723,23 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     # a cumulative total label itself (Year
                     # to date) still totals to the last part.
                     _kpi = None
+            if _kpi == "bounded" and re.search(
+                    r"unit\s+cost|單位成本|单位成本",
+                    header_text.get(cell.col, "")):
+                # Component decomposition （材料+人工+費用 =
+                # 單位成本） sums; peer plants' unit costs
+                # stay bounded.
+                _seg0 = _prev_in(_sorted_header_rows, 0, r) or 0
+                _labels0 = [
+                    label_of(o.row).value
+                    for o in _col_slice(cell.col, _seg0, r)
+                    if o.row not in total_rows
+                    and o.row not in header_rows
+                    and o.number is not None and label_of(o.row)]
+                if _labels0 and all(
+                        _COST_COMPONENT.search(_t or "")
+                        for _t in _labels0):
+                    _kpi = None
             if _kpi:
                 _seg = _prev_in(_sorted_header_rows, 0, r) or 0
                 _parts = [
@@ -14457,6 +15019,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
         if isinstance(cell.value, str)
         and (_WEIGHTED_LABEL.search(normalize_label(cell.value))
              or is_total_label(cell.value)
+             or (re.fullmatch(
+                    r"unit\s+cost|單位成本|单位成本",
+                    normalize_label(cell.value).strip(),
+                    re.IGNORECASE)
+                 and any(isinstance(o.value, str)
+                         and o.col < cell.col
+                         and _COST_COMPONENT.search(o.value)
+                         for o in by_row[row]))
              or (_is_closing_label(cell.value)
                  and any(isinstance(o.value, str)
                          and o.col < cell.col
@@ -15005,6 +15575,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             f"to its left must be {_expect}"))
                     continue
                 continue  # total-row shape: column check owns it
+            if _kpi == "bounded" and re.fullmatch(
+                    r"unit\s+cost|單位成本|单位成本",
+                    header_text.get(c, "").strip()) and any(
+                    _COST_COMPONENT.search(
+                        header_text.get(o.col, ""))
+                    for o in by_row.get(cell.row, ())
+                    if o.col < c and o.number is not None):
+                _kpi = None  # components sum to unit cost
             if _kpi == "cumulative" and not _is_period_label(
                     _row_label) and not any(
                         _is_period_label(
@@ -16138,6 +16716,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             return None
         t = normalize_label(text)
         if re.fullmatch(
+                r"gross\s+margin\s*(?:%|rate|pct)?|毛利率",
+                t.strip(), re.IGNORECASE):
+            # Domain margin check below owns the row label;
+            # a Total/qualified margin header still bounds.
+            return None
+        if re.fullmatch(
                 r"conversion\s+rate|轉換率|roas",
                 t.strip(), re.IGNORECASE):
             # A bare KPI row across period columns is a
@@ -16763,12 +17347,19 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
             _named_elsewhere |= {
                 m.casefold() for m in re.findall(
                     r"defined name '([^']+)'", f.message)}
+    _error_cells_wb = {(f.sheet, f.cell) for f in findings
+                       if f.severity == "error"}
     findings = [
         f for f in findings
         if not (f.code == "unresolved-reference"
                 and (f.sheet, f.cell) in _external_cells
                 and "could not be re-evaluated from "
                     "same-sheet cells" in f.message)
+        # A cell already carrying an error (broken sheet,
+        # deleted ref) is not also generically "unverified".
+        and not (f.code == "unresolved-reference"
+                 and (f.sheet, f.cell) in _error_cells_wb
+                 and ("could not be re-evaluated" in f.message))
         and not (f.code == "unread-content"
                  and any(
                      m.casefold() in _named_elsewhere

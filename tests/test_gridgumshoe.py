@@ -224,15 +224,20 @@ class WeirdFormats(unittest.TestCase):
         self.assertIn(("total-mismatch", "B4"), codes(f))
 
     def test_uncached_formula_input_is_not_stale(self):
-        # openpyxl-style: formula cells carry no cached result, so a
-        # correct stored SUM must not be flagged as stale.
+        # openpyxl-style: formula cells carry no cached result;
+        # the chain re-evaluates (A2 blank = 0, SUM = 10), so a
+        # correct stored SUM is clean and a wrong one is stale.
         xml = ('<worksheet><sheetData>'
                '<row r="1"><c r="B1"><v>10</v></c></row>'
                '<row r="2"><c r="B2"><f>A2*4</f></c></row>'
-               '<row r="3"><c r="B3"><f>SUM(B1:B2)</f><v>30</v></c></row>'
+               '<row r="3"><c r="B3"><f>SUM(B1:B2)</f><v>10</v></c></row>'
                '</sheetData></worksheet>')
         self.assertNotIn("stale-or-wrong-total",
                          {c for c, _ in codes(self.run_xlsx(xml))})
+        bad = xml.replace("SUM(B1:B2)</f><v>10</v>",
+                          "SUM(B1:B2)</f><v>30</v>")
+        self.assertIn("stale-or-wrong-total",
+                      {c for c, _ in codes(self.run_xlsx(bad))})
 
     def test_uncached_formula_above_labelled_total(self):
         xml = ('<worksheet><sheetData>'
@@ -8087,9 +8092,17 @@ class FreezeRound20261226LookupBlank(unittest.TestCase):
                  '<v>1</v></c></row>'
                  '<row r="2"><c r="A2"><f>FALSE()</f>'
                  '</c></row></sheetData></worksheet>')
+        # AND over an uncached FALSE() re-evaluates: cache
+        # TRUE is stale, cache FALSE is clean (paired).
         out = self.book(sheet)
         self.assertTrue(any(
-            f.code == "unresolved-reference"
+            f.code == "stale-or-wrong-total"
+            for f in out), out)
+        out = self.book(sheet.replace(
+            "<f>AND(A1:A2)</f><v>1</v>",
+            "<f>AND(A1:A2)</f><v>0</v>"))
+        self.assertFalse(any(
+            f.code == "stale-or-wrong-total"
             for f in out), out)
         for formula, cache in (
                 ("ISNA(#N/A)", "1"),
@@ -8499,3 +8512,207 @@ class FreezeRound20261226LookupBlank(unittest.TestCase):
             self.formula(
                 "", "NETWORKDAYS(DATE(2026,12,21),"
                 "DATE(2026,12,25),A1:A1)", 5)))
+
+
+class FreezeRound20261226CsvChain(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_chained_csv_formulas_re_evaluate(self):
+        # CSV formulas carry no cache; a chain through other
+        # formula cells still verifies (clean), and a wrong
+        # labelled total over the chain still flags.
+        self.assertEqual(self.run_csv(
+            "item,amt\na,10\nb,=B2+B2\nTotal,30\n"), [])
+        f = self.run_csv("item,amt\na,10\nb,=B2+B2\nTotal,99\n")
+        self.assertIn("total-mismatch",
+                      {x.code for x in f})
+        # Aggregate over a text-returning formula cell: the
+        # text is ignored, not "unverified".
+        self.assertEqual(self.run_csv(
+            'a,b\n="see #REF! /0","=SUM(A1:A9)"\n'), [])
+        # Genuinely unresolvable CSV formula discloses.
+        f = self.run_csv("a,b\n5,=MEDIAN(A2:A2)\n")
+        self.assertIn("unresolved-reference",
+                      {x.code for x in f})
+        # Already an error: no second generic warning.
+        f = self.run_csv("a\n=Missing!A:A\n")
+        self.assertEqual({x.code for x in f},
+                         {"broken-reference"})
+
+    def test_error_absorbing_guards(self):
+        for formula in ("ISNA(1/0)", "ISNUMBER(1/0)",
+                        "ISTEXT(1/0)", "ISBLANK(1/0)",
+                        "ISLOGICAL(1/0)", "TYPE(#N/A)",
+                        "ERROR.TYPE(#DIV/0!)", "ISREF(1/0)",
+                        "IFNA(#n/a,0)"):
+            f = self.run_csv(f'a,b\n5,"={formula}"\n')
+            self.assertEqual(f, [], formula)
+        # Unguarded division still flags.
+        f = self.run_csv('a,b\n5,"=1/0"\n')
+        self.assertIn("division-by-zero", {x.code for x in f})
+
+class FreezeRound20261226InfoFuncs(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def formula(self, formula, cached):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>5</v></c></row>'
+                 f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                 f'<v>{cached}</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet)
+
+    def stale(self, formula, cached):
+        return any(f.code == "stale-or-wrong-total"
+                   for f in self.formula(formula, cached))
+
+    def test_index_blank_and_info(self):
+        # INDEX returns a reference: blank stays blank.
+        self.assertFalse(self.stale("--ISBLANK(INDEX(B1:B2,1))", 1))
+        self.assertTrue(self.stale("--ISBLANK(INDEX(B1:B2,1))", 0))
+        self.assertFalse(self.stale("--ISNUMBER(INDEX(B1:B2,1))", 0))
+        self.assertTrue(self.stale("--ISNUMBER(INDEX(B1:B2,1))", 1))
+        self.assertFalse(self.stale("INDEX(B1:B2,1)", 0))
+        for formula, good, bad in [
+                ("TYPE(#N/A)", 16, 1), ("TYPE(A1)", 1, 2),
+                ('TYPE("x")', 2, 1), ("TYPE(TRUE)", 4, 1),
+                ("ERROR.TYPE(#DIV/0!)", 2, 7),
+                ("ERROR.TYPE(NA())", 7, 2),
+                ("--ISREF(A1)", 1, 0), ("--ISREF(1/0)", 0, 1),
+                ("N(TRUE)", 1, 0), ('N("x")', 0, 1),
+                ("N(A1)", 5, 0)]:
+            self.assertFalse(self.stale(formula, good), formula)
+            self.assertTrue(self.stale(formula, bad), formula)
+
+
+class FreezeRound20261226Manufacturing(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_bounded_paren_and_components(self):
+        clean = [
+            "Machine,MTBF(hours)\nA,100\nB,200\nTotal,150\n",
+            "Plant,Unit cost($)\nA,10\nB,20\nTotal,15\n",
+            "Item,Amount($)\nA,10\nB,20\nTotal,30\n",
+            "Item,Qty(units)\nA,10\nB,20\nTotal,30\n",
+            "Plant,Defect rate\nA,1%\nB,3%\nTotal,2%\n",
+            "Item,Unit cost\nMaterial,10\nLabor,5\n"
+            "Overhead,3\nTotal,18\n",
+            "材料,人工,費用,單位成本\n10,5,3,18\n",
+            "Hotel,房價\nA,3000\nB,4000\nTotal,3500\n",
+            "Store,Gross margin %\nA,40%\nB,60%\nTotal,50%\n",
+            "Line,Claim severity\nA,1000\nB,3000\nTotal,2000\n",
+        ]
+        cheat = [
+            "Machine,MTBF(hours)\nA,100\nB,200\nTotal,300\n",
+            "Plant,Defect rate\nA,1%\nB,3%\nTotal,4%\n",
+            "Item,Unit cost\nMaterial,10\nLabor,5\n"
+            "Overhead,3\nTotal,6\n",
+            "材料,人工,費用,單位成本\n10,5,3,6\n",
+            "Plant,Unit cost\nA,10\nB,20\nTotal,30\n",
+            "Hotel,房價\nA,3000\nB,4000\nTotal,7000\n",
+            "Store,Gross margin %\nA,40%\nB,60%\nTotal,100%\n",
+            "Line,Claim severity\nA,1000\nB,3000\nTotal,4000\n",
+        ]
+        for text in clean:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in cheat:
+            self.assertIn("total-mismatch",
+                          {f.code for f in self.run_csv(text)},
+                          text)
+
+
+class FreezeRound20261226TextDate(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def formula(self, formula, cached, text=False):
+        t = ' t="str"' if text else ""
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>5</v></c>'
+                 '<c r="B1" t="inlineStr"><is><t>x</t></is></c>'
+                 '<c r="B2" t="inlineStr"><is><t>y</t></is></c>'
+                 '</row>'
+                 f'<row r="9"><c r="Z9"{t}><f>{formula}</f>'
+                 f'<v>{cached}</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet)
+
+    def stale(self, formula, cached, text=False):
+        return any(f.code == "stale-or-wrong-total"
+                   for f in self.formula(formula, cached, text))
+
+    def test_text_functions(self):
+        for formula, good, bad in [
+                ('LEFT("hello",2)', "he", "ha"),
+                ('RIGHT("hello")', "o", "h"),
+                ('MID("hello",2,3)', "ell", "hel"),
+                ('UPPER("aB")', "AB", "ab"),
+                ('LOWER("aB")', "ab", "AB"),
+                ('PROPER("hello world")', "Hello World",
+                 "Hello world"),
+                ('TRIM("  a  b ")', "a b", "a  b"),
+                ('SUBSTITUTE("aaa","a","b",2)', "aba", "baa"),
+                ('REPLACE("hello",2,3,"a")', "hao", "helo"),
+                ('CONCATENATE("a","b")', "ab", "ba"),
+                ('CONCAT(B1:B2)', "xy", "yx"),
+                ('TEXTJOIN("-",TRUE,"a","","b")', "a-b", "a--b")]:
+            self.assertFalse(self.stale(formula, good, True),
+                             formula)
+            self.assertTrue(self.stale(formula, bad, True),
+                            formula)
+        for formula, good, bad in [
+                ('FIND("l","hello")', 3, 4),
+                ('SEARCH("h*o","hello")', 1, 2),
+                ('SEARCH("L","hello")', 3, 4),
+                ("HOUR(TIME(13,30,45))", 13, 12),
+                ("MINUTE(TIME(13,30,45))", 30, 31),
+                ("SECOND(TIME(13,30,45))", 45, 44),
+                ("WEEKNUM(DATE(2026,1,1),21)", 1, 2),
+                ("YEARFRAC(DATE(2026,1,1),DATE(2027,1,1),3)",
+                 1, 2)]:
+            self.assertFalse(self.stale(formula, good), formula)
+            self.assertTrue(self.stale(formula, bad), formula)
+        # Negative fractional serial is #NUM!, not serial 0.
+        self.assertTrue(self.stale(
+            "YEAR(0-TIME(12,0,0))", 1900))
+        self.assertTrue(self.stale("FIND(\"z\",\"hello\")", 1))
+
+
+class FreezeRound20261226Criteria(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def formula(self, formula, cached):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1" t="inlineStr"><is>'
+                 '<t></t></is></c>'
+                 '<c r="B1"><v>10</v></c></row>'
+                 '<row r="2"><c r="A2" t="inlineStr"><is>'
+                 '<t> </t></is></c>'
+                 '<c r="B2"><v>20</v></c></row>'
+                 '<row r="3"><c r="A3" t="inlineStr"><is>'
+                 '<t>x</t></is></c>'
+                 '<c r="B3"><v>30</v></c></row>'
+                 '<row r="4"><c r="A4"><v>0</v></c>'
+                 '<c r="B4"><v>40</v></c></row>'
+                 '<row r="5"><c r="A5"><v>0</v></c>'
+                 '<c r="B5"><v>50</v></c></row>'
+                 f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                 f'<v>{cached}</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet)
+
+    def stale(self, formula, cached):
+        return any(f.code == "stale-or-wrong-total"
+                   for f in self.formula(formula, cached))
+
+    def test_wildcard_empty_and_blank_criteria(self):
+        for formula, good, bad in [
+                ('COUNTIF(A1:A3,"*")', 3, 1),
+                ('COUNTIF(A1:A3,"?")', 2, 1),
+                ('SUMIF(A1:A3,"*",B1:B3)', 60, 30),
+                ("COUNTIF(A4:A5,INDEX(C1:C2,1))", 2, 1),
+                ("SUMIF(A4:A5,CHOOSE(1,C1),B4:B5)", 90, 40)]:
+            self.assertFalse(self.stale(formula, good), formula)
+            self.assertTrue(self.stale(formula, bad), formula)

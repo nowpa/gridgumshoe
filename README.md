@@ -84,7 +84,18 @@ of following `main`, in either of two ways:
    (`sha256sum -c ...` on Linux),
    or on Windows PowerShell compare
    `(Get-FileHash gridgumshoe-v0.1.0.zip).Hash` with the
-   `.zip.sha256` contents — then unzip it anywhere.
+   first field of the `.zip.sha256` contents (case-insensitive)
+   — then unzip it and enter the folder:
+
+   ```bash
+   unzip gridgumshoe-v0.1.0.zip
+   cd gridgumshoe-0.1.0
+   python3 gridgumshoe.py --version
+   ```
+
+   On Windows PowerShell: `Expand-Archive
+   gridgumshoe-v0.1.0.zip`, then `cd gridgumshoe-0.1.0` and
+   `py -3 gridgumshoe.py --version`.
 
 `gridgumshoe.py` can also be copied on its own to wherever you
 need it; confirm which copy you have with
@@ -406,18 +417,26 @@ Honest list, not fine print:
   separated only by blank rows or headings, with no subtotal row,
   can still produce false positives.
 - Re-evaluation covers aggregates, `PRODUCT`/`SUMPRODUCT`, the
-  `*IF`/`*IFS` family, `IF`/`IFERROR`, common lookups
-  (`VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`), `SUBTOTAL`, and plain
-  arithmetic over resolvable references (plain ranges on
-  this or another sheet, defined names including sheet-local
-  ones, and Excel table columns). A Total row whose own
+  `*IF`/`*IFS` family, logic (`IF`/`IFERROR`/`IFNA`/`CHOOSE`/
+  `LET` and the `IS*`/`TYPE` family), common lookups
+  (`VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`), `SUBTOTAL`/
+  `AGGREGATE`, scalar math and trig/log/factorial functions,
+  closed-form finance (`PMT`/`PV`/`FV`/`NPER`/`IPMT`/`PPMT`/
+  `NPV`), text functions (`LEFT`/`MID`/`FIND`/`SEARCH`/
+  `SUBSTITUTE`/`CONCAT`/`TEXTJOIN` and similar), date/time
+  functions, and plain arithmetic over resolvable references
+  (plain ranges on this or another sheet, defined names
+  including sheet-local ones, and Excel table columns),
+  including chains through other uncached formula cells
+  (CSV formulas carry no cache). A Total row whose own
   formula sums too short a range is checked against the
-  numbers above it. Functions outside the re-evaluated
-  set (which also covers scalar `ROUND`/`ABS`/`TEXT`/
-  `DATE`/`LEN`/`AGGREGATE`/`CHOOSE`/`IFNA` and similar)
-  are checked for errors and magic numbers but not
-  recomputed, so a stale cached value there can still
-  check clean;
+  numbers above it. Functions outside the re-evaluated set
+  — dynamic arrays (`FILTER`/`SORT`/`UNIQUE`/`SEQUENCE`),
+  most statistics (`MEDIAN`/`MODE`/`VAR`/`QUARTILE`/`RANK`),
+  iterative finance (`IRR`/`XIRR`/`XNPV`/`RATE`), and
+  `LOOKUP`/`XMATCH` — are not recomputed; they earn an
+  `unresolved-reference` warning rather than a silent pass,
+  in CSV files too.
   `INDIRECT`/`OFFSET`,
   array formulas and data tables that cannot be resolved earn
   an `unresolved-reference` warning instead of a silent pass.
@@ -523,7 +542,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 357 tests (repo only;
+python3 -m unittest discover -s tests   # 363 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

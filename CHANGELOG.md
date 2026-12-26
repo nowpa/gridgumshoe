@@ -18,7 +18,10 @@ python3 gridgumshoe.py examples/clean.csv   # exits 0
 
 Each release also ships `gridgumshoe-v<version>.zip` with a
 `.zip.sha256` checksum file and a build-provenance attestation.
-Verify a download before running it:
+Verify a download before running it, then unzip it and enter
+the `gridgumshoe-0.1.0` folder (`unzip
+gridgumshoe-v0.1.0.zip && cd gridgumshoe-0.1.0`, or
+`Expand-Archive` on Windows PowerShell):
 
 ```bash
 shasum -a 256 -c gridgumshoe-v0.1.0.zip.sha256  # macOS; sha256sum -c on Linux
@@ -32,6 +35,26 @@ read the known limitations first:
 https://github.com/nowpa/gridgumshoe#known-limitations
 
 ### Added
+
+- Freeze rounds 6-7 (2026-12-26): uncached formula chains
+  re-evaluate through other formula cells (CSV included)
+  and genuinely unresolvable CSV formulas disclose instead
+  of passing silently; error-absorbing guards
+  (`ISNA`/`TYPE`/`ERROR.TYPE`/`ISREF` and friends),
+  `INDEX`/`CHOOSE` blank-reference semantics, `TYPE`/
+  `ERROR.TYPE`/`ISREF`/`N`, text functions
+  (`LEFT`/`MID`/`FIND`/`SEARCH`/`SUBSTITUTE`/`CONCAT`/
+  `TEXTJOIN`…), `HOUR`/`MINUTE`/`SECOND`/`WEEKNUM`/
+  `YEARFRAC`, negative-fraction date serials, wildcard
+  criteria over empty/space text, blank criteria via
+  references, and caps on `FACT`/`COMBIN`-style big-integer
+  blowups and criteria-pair grids. Nonprofit, agriculture,
+  education, energy, transport, medical-operations,
+  manufacturing (parenthesised units, fraction-scale
+  tolerance, unit-cost components), retail, hotel and
+  insurance KPI shapes reconcile in English and Chinese.
+  Hidden-column intervals no longer expand per column.
+  363 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary
@@ -49,7 +72,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   cap, claim matrix), SaaS NRR/GRR, net-new MRR, seats and
   trial rollforwards, and freight COD/weight/minimum-charge
   shapes reconcile in English and Chinese, with paired
-  clean/cheat probes. 357 tests.
+  clean/cheat probes.
 
 - Freeze round 3 (2026-12-26): real Excel files with
   docProps/thumbnail no longer flag as embedded packages;
