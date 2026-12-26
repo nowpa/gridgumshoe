@@ -190,7 +190,7 @@ _SUBTRACTIVE = re.compile(
     r"retention|holdback|payments?(?! method)|gift cards?|"
     r"gift cards? redeemed|store credit applied|"
     r"deduct(?:ion|ed)?|markdowns?|shrinkage|"
-    r"rebate|allowance|coupons?|vouchers?|promo(?!tional)|"
+    r"rebate|allowance|coupons?|vouchers?|promo(?!tion)|"
     r"chargebacks?|refunds?(?!able)|"
     r"returns?\b(?! rate| department| dept| policy)|"
     r"credit notes?|credits?(?! card)\b|less:|minus|cashback|"
@@ -1243,7 +1243,7 @@ def _metric_kind(text):
         return "cumulative"
     if re.search(r"median|中位數|中位数", t):
         return "median"
-    if re.search(r"peak|maximum|max|峰值|最高|最大值", t):
+    if re.search(r"(?<![a-z])(?:peak|maximum|max)(?![a-z])|峰值|最高|最大值", t):
         return "peak"
     return None
 
@@ -2603,11 +2603,20 @@ def _sheet_tables(zf, names, sheet_part):
         rel_root = _xml_fromstring(zf.read(rels_part))
         for rel in rel_root:
             target = rel.get("Target", "")
-            if "tables/" in target:
-                part = target.lstrip("/")
-                if not part.startswith("xl/"):
-                    part = "xl/" + part.replace("../", "")
-                targets.append(part)
+            if rel.get("TargetMode") == "External":
+                continue
+            if not (rel.get("Type", "").endswith("/table")
+                    or "tables/" in target
+                    and "://" not in target):
+                continue
+            import posixpath as _pp
+            base = sheet_part.rsplit("/", 1)[0]
+            part = _pp.normpath(
+                target.lstrip("/") if target.startswith("/")
+                else _pp.join(base, target))
+            if part.startswith("../"):
+                continue
+            targets.append(part)
     for part in targets:
         if part not in names:
             raise ValueError(
@@ -3176,8 +3185,15 @@ def load_xlsx(path: Path) -> list[Sheet]:
         # and callers cannot delete or replace it afterwards.
         with zipfile.ZipFile(path) as zf:
             return _load_xlsx(zf, path)
-    except zipfile.BadZipFile as exc:
+    except (zipfile.BadZipFile, NotImplementedError,
+            RuntimeError, EOFError, OSError) as exc:
         raise ValueError(f"not a valid .xlsx file: {path}") from exc
+    except Exception as exc:
+        if exc.__class__.__name__ in ("error",) and \
+                exc.__class__.__module__.startswith("zlib"):
+            raise ValueError(
+                f"not a valid .xlsx file: {path}") from exc
+        raise
 
 
 def _load_xlsx(zf, path: Path) -> list[Sheet]:
@@ -4422,6 +4438,11 @@ def _aggregate(fn: str, numbers: list[float]) -> float | None:
         # Excel: SUM/MIN/MAX over no numbers is 0 (a cached 999 is
         # stale), AVERAGE over no numbers is #DIV/0!, not a number.
         return 0.0 if fn in ("SUM", "MIN", "MAX") else None
+    if isinstance(numbers, _PrefixNumbers):
+        return {"SUM": numbers._sum,
+                "AVERAGE": numbers._sum / numbers._count,
+                "MIN": numbers._min,
+                "MAX": numbers._max}.get(fn)
     if fn == "SUM":
         return sum(numbers)
     if fn == "AVERAGE":
@@ -5071,6 +5092,42 @@ def _parse_formula(formula: str):
 _EMPTY = object()
 
 
+class _PrefixNumbers(list):
+    """Aggregate-ready numbers without materialising a
+    running-total prefix list per formula."""
+    def __init__(self, total, count, lo, hi):
+        super().__init__()
+        self._sum, self._count = total, count
+        self._lo, self._hi = lo, hi
+        self._seg = None
+    @property
+    def _min(self):
+        if self._seg is not None:
+            cells, bounds = self._seg
+            vals = [c.number for c in cells
+                    if bounds[0] <= c.row <= bounds[1]
+                    and c.number is not None
+                    and not isinstance(c.value, bool)]
+            if vals:
+                self._lo, self._hi = min(vals), max(vals)
+            self._seg = None
+        return self._lo
+    @_min.setter
+    def _min(self, v):
+        self._lo = v
+    @property
+    def _max(self):
+        _ = self._min
+        return self._hi
+    @_max.setter
+    def _max(self, v):
+        self._hi = v
+    def __len__(self):
+        return self._count
+    def __bool__(self):
+        return self._count > 0
+
+
 class _SparseCount(list):
     """COUNTIF(A:XFD,"=") is arithmetic, not 17B items."""
     def __init__(self, extra):
@@ -5160,6 +5217,77 @@ class _Evaluator:
                 if r_lo <= c.row <= r_hi and c_lo <= c.col <= c_hi]
 
     def range_numbers(self, bounds, skip_hidden=False,
+                      skip_subtotal=False, ignore_errors=False,
+                      filtered_unknown=True):
+        _cache = getattr(self.sheet, "_range_cache", None)
+        if _cache is None:
+            _cache = self.sheet._range_cache = {}
+        _key = (bounds, skip_hidden, skip_subtotal,
+                ignore_errors, filtered_unknown)
+        if _key in _cache:
+            _hit = _cache[_key]
+            return _hit if isinstance(
+                _hit, _PrefixNumbers) else list(_hit)
+        if bounds[2] == bounds[3] and not skip_subtotal:
+            _pkey = ("prefix", bounds[2], skip_hidden,
+                     ignore_errors)
+            if _pkey not in _cache:
+                _rows, _sums, _counts = [], [], []
+                _mins, _maxs = [], []
+                _total, _count = 0.0, 0
+                _lo = _hi = None
+                for _c in self.by_col.get(bounds[2], ()):
+                    if skip_hidden and _c.row in \
+                            self.sheet.hidden_rows:
+                        continue
+                    if _c.is_error or (
+                            _c.formula and _c.value is None):
+                        if ignore_errors:
+                            continue
+                        _rows.append(_c.row)
+                        _sums.append(None)
+                        _counts.append(_count)
+                        _mins.append(_lo); _maxs.append(_hi)
+                        continue
+                    if _c.number is not None and (
+                            not _c.is_text
+                            or self.sheet.all_text) and not \
+                            isinstance(_c.value, bool):
+                        _total += _c.number; _count += 1
+                        _lo = _c.number if _lo is None else \
+                            min(_lo, _c.number)
+                        _hi = _c.number if _hi is None else \
+                            max(_hi, _c.number)
+                    _rows.append(_c.row); _sums.append(_total)
+                    _counts.append(_count)
+                    _mins.append(_lo); _maxs.append(_hi)
+                _cache[_pkey] = (_rows, _sums, _counts,
+                                 _mins, _maxs)
+            import bisect as _bisect
+            _rows, _sums, _counts, _mins, _maxs = _cache[_pkey]
+            _hi_i = _bisect.bisect_right(_rows, bounds[1]) - 1
+            _lo_i = _bisect.bisect_left(_rows, bounds[0]) - 1
+            if _hi_i >= 0 and _sums[_hi_i] is not None and \
+                    (_lo_i < 0 or _sums[_lo_i] is not None):
+                def _at(arr, i, default):
+                    return arr[i] if i >= 0 else default
+                _result = _PrefixNumbers(
+                    _sums[_hi_i] - _at(_sums, _lo_i, 0.0),
+                    _counts[_hi_i] - _at(_counts, _lo_i, 0),
+                    _mins[_hi_i], _maxs[_hi_i])
+                if bounds[0] > (_rows[0] if _rows else 0):
+                    _result._seg = (
+                        self.by_col.get(bounds[2], ()), bounds)
+                _cache[_key] = _result
+                return _result
+        numbers = self._range_numbers_uncached(
+            bounds, skip_hidden, skip_subtotal,
+            ignore_errors, filtered_unknown)
+        if len(_cache) < 4096:
+            _cache[_key] = list(numbers)
+        return numbers
+
+    def _range_numbers_uncached(self, bounds, skip_hidden=False,
                       skip_subtotal=False, ignore_errors=False,
                       filtered_unknown=True):
         numbers = []
@@ -5617,8 +5745,10 @@ class _Evaluator:
     def aggregate_numbers(self, args, skip_hidden=False,
                           skip_subtotal=False,
                           ignore_errors=False, count_mode=False,
-                          filtered_unknown=True):
+                          filtered_unknown=True,
+                          materialize=False):
         numbers = []
+        prefixes = []
         for arg in args:
             try:
                 value = self.eval(arg)
@@ -5627,11 +5757,22 @@ class _Evaluator:
                     continue  # COUNT(NA()) is 0, not #N/A
                 raise
             if isinstance(value, _Range):
-                numbers.extend(self.range_numbers(
+                got = self.range_numbers(
                     value.bounds, skip_hidden=skip_hidden,
                     skip_subtotal=skip_subtotal,
                     ignore_errors=ignore_errors,
-                    filtered_unknown=filtered_unknown))
+                    filtered_unknown=filtered_unknown)
+                if isinstance(got, _PrefixNumbers) \
+                        and not materialize:
+                    prefixes.append(got)
+                elif isinstance(got, _PrefixNumbers):
+                    numbers.extend(
+                        c.number for c in self.range_cells(
+                            value.bounds)
+                        if c.number is not None
+                        and not isinstance(c.value, bool))
+                else:
+                    numbers.extend(got)
             elif value is not None:
                 if count_mode and isinstance(value, str):
                     # COUNT("a")/COUNT("") ignore direct text;
@@ -5655,6 +5796,17 @@ class _Evaluator:
                             else 0.0)
                     continue
                 numbers.append(self.number(value))
+        if prefixes:
+            total = sum(x._sum for x in prefixes) + sum(numbers)
+            count = sum(x._count for x in prefixes) + len(numbers)
+            los = [x._min for x in prefixes
+                   if x._min is not None] + numbers
+            his = [x._max for x in prefixes
+                   if x._max is not None] + numbers
+            return _PrefixNumbers(
+                total, count,
+                min(los) if los else None,
+                max(his) if his else None)
         return numbers
 
     def criteria_pairs(self, args, first_is_value_range):
@@ -5943,7 +6095,8 @@ class _Evaluator:
                 return float(count)
             numbers = self.aggregate_numbers(
                 args, ignore_errors=(fn == "COUNT"),
-                count_mode=(fn == "COUNT"))
+                count_mode=(fn == "COUNT"),
+                materialize=(fn == "PRODUCT"))
             if fn == "PRODUCT":
                 if not numbers:
                     return 0.0
@@ -6218,7 +6371,8 @@ class _Evaluator:
                 skip_subtotal=option <= 3,
                 ignore_errors=option in (2, 3, 6, 7),
                 count_mode=(names[code] == "COUNT"),
-                filtered_unknown=False)
+                filtered_unknown=False,
+                materialize=(names[code] == "PRODUCT"))
             if names[code] == "PRODUCT":
                 result = 1.0
                 for n in numbers:
@@ -6272,7 +6426,8 @@ class _Evaluator:
                 args[1:], skip_hidden=code > 100,
                 skip_subtotal=True,
                 ignore_errors=base in (2, 3),
-                count_mode=(names[base] == "COUNT"))
+                count_mode=(names[base] == "COUNT"),
+                materialize=(names[base] == "PRODUCT"))
             if names[base] == "PRODUCT":
                 result = 1.0
                 for n in numbers:
@@ -7716,8 +7871,6 @@ def _unit_expected(cells, total_cell, fallback_text=""):
         if len(parts) < 2 or any(
                 u not in family for u, _ in parts):
             return None
-        if len({u for u, _ in parts}) < 2:
-            return None
         return sum(v * family[u] for u, v in parts) \
             / family[total_unit]
     return None
@@ -7739,13 +7892,19 @@ def _nested_subtotal_name(cell, sheet):
 
 def _label_scale(text):
     t = (text or "").casefold()
+    if re.search(r"thousands\s+separator|千元券|萬元戶|万元户",
+                 t):
+        return 1.0
     for pattern, scale in (
-            (r"億元|亿元|in\s+billions|\bbillions\b", 1e8),
+            (r"億萬元|亿万元", 1e12),
+            (r"萬萬元|万万元", 1e8),
+            (r"in\s+billions|\bbillions\b", 1e9),
+            (r"億元|亿元", 1e8),
             (r"千萬元|千万元", 1e7),
             (r"百萬元|百万元|in\s+millions|\bmillions\b|\$m\b", 1e6),
             (r"十萬元|十万元", 1e5),
             (r"萬元|万元|\$0000s", 1e4),
-            (r"千元|仟元|in\s+thousands|\bthousands\b|000s|\$000\b", 1e3)):
+            (r"千元|仟元|in\s+thousands|(?<!\d)000s|\$000\b", 1e3)):
         if re.search(pattern, t):
             return scale
     return 1.0
@@ -10096,6 +10255,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             # whose message contradicts itself.
             multiplier = label_multiplier / _label_scale(
                 header_text.get(cell.col, ""))
+            if formula_scale != 1.0 or multiplier < 1.0:
+                multiplier = 1.0
             target = (cell_value - formula_offset) \
                 / formula_scale * multiplier
             _sem_pairs = []
@@ -11435,7 +11596,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if cell_value is None:
                 continue
             _hdr = header_text.get(c, "")
-            cell_value *= _label_scale(_hdr)
+            _left_scales = {
+                _label_scale(header_text.get(o.col, ""))
+                for o in by_row.get(cell.row, ())
+                if o.col < c and o.number is not None}
+            _base = _left_scales.pop() \
+                if len(_left_scales) == 1 else 1.0
+            cell_value *= _label_scale(_hdr) / _base
             _unit_exp = _unit_expected(
                 [o for o in by_row.get(cell.row, ())
                  if o.col < c], cell,
@@ -12697,6 +12864,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     # Total-at-left mirror: Total,99,10,20 claims 99 is the
     # sum of the numbers to its right.
     for row in sorted(by_row):
+        if row > 1 and any(
+                isinstance(o.value, str)
+                for r2 in by_row if r2 < row
+                for o in by_row[r2]):
+            continue  # column-total row, not a mirror row
         cells = sorted(by_row[row], key=lambda o: o.col)
         if not cells or not isinstance(cells[0].value, str) \
                 or not is_total_label(cells[0].value):
