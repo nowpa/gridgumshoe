@@ -60,7 +60,15 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   against the numbers above, conditional blank number
   formats and near-white fonts count as hidden, large
   tables check within budget via cached parsing, and
-  Markdown reports escape the cell column.
+  Markdown reports escape the cell column. Final freeze
+  rounds: percent-point scale for growth/reliability,
+  compound-currency M/B suffixes, label scale (000s/萬元/
+  百萬元/billions) in both orientations, mixed-unit header
+  fallback, total-at-left rows, prefix-sum aggregates for
+  running totals, SUBTOTAL/AGGREGATE filtered-row handling,
+  same-colour theme/indexed hiding, merge-overlap sweep,
+  and noun-phrase headers (Growth hormone, Coupon book
+  sales) no longer misread as metrics or deductions.
 
 - Sixth probe round (A/B): 淨流出/淨流入/淨減少 and
   `Net outflow`/`Net decrease in cash` are positive

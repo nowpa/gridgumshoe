@@ -1420,7 +1420,10 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
         return True  # received against an invoice balance
     if re.search(r"\bsales\b|\btraining\b|\bpreparation\b|"
                  r"銷售|销售|申報服務|申报服务|手續費|手续费|"
-                 r"提款機|提款机", text, re.IGNORECASE):
+                 r"提款機|提款机", text, re.IGNORECASE) \
+            and not re.search(
+                r"returns?|less\b|deduction|withheld|"
+                r"退貨|扣除|扣繳", text, re.IGNORECASE):
         return False  # product/service name, not a deduction
     if re.search(r"gift\s+cards?\s+sold|churn\s+recovery|"
                  r"win-?backs?|回流|復訂", text, re.IGNORECASE):
@@ -2349,8 +2352,8 @@ def _csv_delimiter(text: str) -> str:
     for priority, delim in enumerate((",", "\t", "|", ";")):
         try:
             rows = list(csv.reader(
-                io.StringIO(text[:1_000_000], newline=""),
-                delimiter=delim))[:500]
+                io.StringIO(text[:4_000_000], newline=""),
+                delimiter=delim))[:10000]
         except csv.Error:
             continue
         widths = [len(row) for row in rows
@@ -3454,11 +3457,22 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         dark_fills = set()
         if fills is not None:
             for i, fill in enumerate(_children(fills, "fill")):
+                _pat = next((e.get("patternType") for e in
+                             fill.iter()
+                             if _local(e.tag) == "patternFill"),
+                            None)
+                if _pat in (None, "none"):
+                    continue
                 for color in fill.iter():
                     if _local(color.tag) in ("fgColor", "bgColor"):
                         rgb = (color.get("rgb") or "").upper()
-                        if _local(color.tag) == "fgColor":
+                        if _local(color.tag) == (
+                                "fgColor" if _pat == "solid"
+                                else "bgColor"):
                             _fill_rgb[i] = _color_key(color)
+                        if _pat == "solid" and _local(
+                                color.tag) == "bgColor":
+                            continue
                         if len(rgb) == 8 and rgb != "FFFFFFFF":
                             try:
                                 r, g, b = (int(rgb[2:4], 16),
@@ -8102,13 +8116,15 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     parse_number(c.value, sheet.decimal_comma) is None:
                 header_text.setdefault(
                     c.col, normalize_label(c.value).casefold())
-    id_cols = {col for col, text in header_text.items()
-               if re.search(
+    id_cols = {c.col for row in range(1, 6)
+               for c in by_row.get(row, ())
+               if isinstance(c.value, str)
+               and re.search(
                    r"\bid\b|\bsku\b|code|phone|postal|zip|"
                    r"serial|barcode|isbn|account|employee|"
                    r"編號|電話|郵遞|學號|学号|工號|工号|員編|"
                    r"帳號|账号|會員|会员|證號|证号|身分證|身份證",
-                   text)}
+                   normalize_label(c.value).casefold())}
     hidden_numeric = [c for c in ordered
                       if (c.row in sheet.hidden_rows
                           or c.col in sheet.hidden_cols)
