@@ -4,6 +4,14 @@
 
 ### Fixed
 
+- A header row wider or narrower than every data row now
+  reports `ragged-row` instead of silently dropping a
+  column; one-field title rows stay exempt.
+- Sheets with thousands of Total rows no longer scan the
+  whole sheet per Total row (quadratic, past the 55s
+  budget with no output); the budget exit-2 contract now
+  holds on those inputs.
+
 - Chinese equity composition: `股東權益總計` plus
   `非控制權益` now composes `權益總計`/`權益合計` instead of
   summing the noncontrolling interest alone.
@@ -56,7 +64,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-456 tests.
+458 tests.
 
 ## v0.1.0 — 2026-12-26
 

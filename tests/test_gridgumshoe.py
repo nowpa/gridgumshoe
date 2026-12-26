@@ -11295,3 +11295,23 @@ class ProbeRound20261226NightB(unittest.TestCase):
         self.assert_flags(base + "Comprehensive income,999\n")
         self.assert_flags(
             base + "Total comprehensive income,999\n")
+
+
+class ProbeRound20261226NightC(unittest.TestCase):
+    """C-line P1s: header/data width mismatch ragged,
+    many-Total-rows quadratic blowup vs the 55s budget."""
+
+    run_csv = CsvChecks.run_csv
+
+    def test_ragged_header_width_mismatch(self):
+        f = self.run_csv("a,b,c\n1,2\n3,4\n5,6\n")
+        self.assertIn(("ragged-row", "A1"), codes(f))
+        # One-field title row stays exempt.
+        f = self.run_csv("Report\nitem,amt\nx,10\nTotal,10\n")
+        self.assertNotIn("ragged-row", {c for c, _ in codes(f)})
+
+    def test_many_total_rows_not_quadratic(self):
+        text = "item,amt\n" + "".join(
+            f"Total,{i}\n" for i in range(3000))
+        f = self.run_csv(text)
+        self.assertIn("total-mismatch", {c for c, _ in codes(f)})

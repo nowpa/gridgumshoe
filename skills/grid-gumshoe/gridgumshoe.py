@@ -4022,6 +4022,16 @@ def load_csv(path: Path) -> list[Sheet]:
             if r > 1 and has_number and w >= 1
             and w != modal
             and not (w == modal + 1 and trailing_empty)]
+        # Header wider/narrower than every data row: the
+        # modal width is the data width, so the loop above
+        # never fires and a whole column silently vanishes.
+        # A one-field title row stays exempt, as does a
+        # first row carrying a number (a dated title).
+        if widths and widths[0][0] == 1 \
+                and widths[0][1] >= 2 and not widths[0][2] \
+                and widths[0][1] != modal \
+                and multi.count(modal) >= 2:
+            sheet.ragged_rows.insert(0, 1)
     return [sheet]
 
 
@@ -17008,7 +17018,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     first_text = cell
         return first_text
 
+    # Sheet-wide label facts row_is_total needs, computed
+    # once: scanning every row per Total row is O(n^2) and
+    # blew the 55s budget on a 10k-Total CSV with no output.
+    _progress_denom = None
+    _inventory_first_row = None
+
     def row_is_total(row: int) -> bool:
+        nonlocal _progress_denom, _inventory_first_row
         if row in _header_like:
             return False  # header, not a total row
         cell = label_of(row)
@@ -17019,21 +17036,28 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                 normalize_label(cell.value)):
             # COGS is a component under gross profit unless
             # beginning/purchases inventory rows sit above.
-            return any(
-                isinstance(o.value, str) and re.search(
-                    r"beginning\s+inventory|purchases|"
-                    r"期初存貨|進貨", o.value, re.IGNORECASE)
-                for r2 in by_row if r2 < row
-                for o in by_row[r2])
+            if _inventory_first_row is None:
+                _inventory_first_row = min(
+                    (r2 for r2 in by_row
+                     if any(isinstance(o.value, str)
+                            and re.search(
+                                r"beginning\s+inventory|"
+                                r"purchases|期初存貨|進貨",
+                                o.value, re.IGNORECASE)
+                            for o in by_row[r2])),
+                    default=10 ** 9)
+            return _inventory_first_row < row
         if re.fullmatch(r"(?i)total|總計|合計",
                         normalize_label(cell.value)):
-            labels = [normalize_label(label_of(r2).value)
-                      for r2 in by_row if label_of(r2)]
-            if any(re.fullmatch(
+            if _progress_denom is None:
+                labels = [normalize_label(label_of(r2).value)
+                          for r2 in by_row if label_of(r2)]
+                _progress_denom = any(re.fullmatch(
                     r"(?i)done|completed|完成|已完成", x)
                     for x in labels) and any(re.fullmatch(
                     r"(?i)progress|進度|完成率", x)
-                    for x in labels):
+                    for x in labels)
+            if _progress_denom:
                 return False  # denominator, not a sum
         return is_total_label(cell.value)
 
