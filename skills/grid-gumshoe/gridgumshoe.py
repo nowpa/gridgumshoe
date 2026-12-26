@@ -421,13 +421,13 @@ _ID_HEADER = re.compile(
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
     r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
-    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|case|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|case|couple|wedding|booking|table|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
-    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|寵物編號|宠物编号|住民號|住民号|案號|案号|案件號|案件号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
+    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|寵物編號|宠物编号|住民號|住民号|案號|案号|案件號|案件号|新人號|場次號|訂席號|桌號|订席号|桌号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
     r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
@@ -1479,6 +1479,13 @@ def _metric_kind(text):
             r"/(?:件|案)\s*$|per[-_\s]case|"
             r"(?:火化|火葬)(?:%|百分比)|cremation\s*(?:%|pct)|"
             r"使用%|hall\s+usage", t):
+        return "bounded"
+    if re.search(
+            r"[場桌场]均|每(?:場|场|桌).{0,4}"
+            r"(?:消費|消费|收入|賓客|宾客|人數|人数)|"
+            r"(?:table|wedding|banquet)\s+spend|"
+            r"(?:訂席|訂桌|上桌|轉介紹|回訂|订席|订桌)%|"
+            r"booking\s*%", t):
         return "bounded"
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
@@ -3153,7 +3160,9 @@ def is_total_label(text) -> bool:
         return True
     if re.fullmatch(
             r"(?i)(?:total\s+cases|cases\s+total|case\s+total|"
-            r"總案件數|案件總數|件數總計|總件數)",
+            r"總案件數|案件總數|件數總計|總件數|"
+            r"場次總數|總場次|總桌數|total\s+(?:weddings|"
+            r"tables|bookings|guests))",
             label.strip()):
         return True
     if re.fullmatch(
@@ -5715,12 +5724,14 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 # value; a white fill or border does not. White
                 # on a dark dxf fill is visible, not hidden.
                 dxf_dark = False
+                _dxf_fill_rgb = None
                 for fill in _children(dxf, "fill"):
                     for elem in fill.iter():
                         if _local(elem.tag) in ("fgColor",
                                                 "bgColor"):
                             rgb = (elem.get("rgb") or "").upper()
                             if len(rgb) == 8:
+                                _dxf_fill_rgb = rgb
                                 try:
                                     if sum(int(rgb[j:j + 2], 16)
                                            for j in (2, 4, 6)) < 384:
@@ -5729,11 +5740,29 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                     pass
                 for font in _children(dxf, "font"):
                     for elem in font.iter():
+                        if _local(elem.tag) == "sz":
+                            try:
+                                if float(elem.get("val")) <= 2:
+                                    dxf_hidden.add(i)
+                            except (TypeError, ValueError):
+                                pass
                         if _local(elem.tag) == "color" \
                                 and not dxf_dark:
                             rgb = (elem.get("rgb") or "").upper()
+                            _near_white = False
+                            if len(rgb) == 8:
+                                try:
+                                    _near_white = all(
+                                        int(rgb[j:j + 2], 16)
+                                        >= 235
+                                        for j in (2, 4, 6))
+                                except ValueError:
+                                    pass
                             if (rgb.endswith("FFFFFF")
                                     and len(rgb) >= 6) \
+                                    or _near_white \
+                                    or (rgb and rgb
+                                        == _dxf_fill_rgb) \
                                     or elem.get("indexed") == "9" \
                                     or elem.get("theme") == "0":
                                 dxf_hidden.add(i)
@@ -6578,7 +6607,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     or (_dv_type in ("whole", "decimal",
                                      "date", "time",
                                      "textLength")
-                        and _dv_lo is not None))
+                        and _dv_lo is not None
+                        and ((_dv_op or "between") not in
+                             ("between", "notBetween")
+                             or _dv_hi is not None)))
                 if _dv_type in ("whole", "decimal", "list",
                                 "date", "time", "textLength",
                                 "custom") and \

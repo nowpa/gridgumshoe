@@ -9714,6 +9714,22 @@ class FreezeRound20261226LookupWholeCol(unittest.TestCase):
             self.formula(rows, "VLOOKUP(20,A:B,2,FALSE)",
                          999)))
 
+class FreezeRound20261226Wedding(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    paired = FreezeRound20261226Kpi.paired
+
+    def test_wedding(self):
+        for label, a, b, clean, cheat in [
+                ("場均收入", 100, 200, 150, 300),
+                ("訂席%", 40, 60, 50, 100),
+                ("桌數", 100, 200, 300, 150)]:
+            self.paired(label, a, b, clean, cheat)
+        self.assertEqual([], self.run_csv(
+            "桌號,金額\n001,100\n002,200\n總計,300\n"))
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                "館,場次數\nA,100\nB,200\n總場次,999\n")})
+
 
 if __name__ == "__main__":
     unittest.main()
