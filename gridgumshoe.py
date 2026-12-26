@@ -8698,9 +8698,15 @@ def _statistic(name: str, numbers, k=None):
         var = ss / (n - 1) if name in ("STDEV", "VAR") else ss / n
         return var ** 0.5 if name.startswith("STDEV") else var
     if name in ("LARGE", "SMALL"):
-        if k is None or not 1 <= int(k) <= n:
+        if k is None:
             return None
-        return vals[n - int(k)] if name == "LARGE" else vals[int(k) - 1]
+        # Excel rounds LARGE's k up (2.1 -> 3rd, 0.5 -> 1st)
+        # but truncates SMALL's k (2.1 -> 2nd).
+        rank = math.ceil(k) if name == "LARGE" else int(k)
+        if not 1 <= rank <= n:
+            return None
+        return vals[n - rank] if name == "LARGE" \
+            else vals[rank - 1]
     if name in ("PERCENTILE.INC", "PERCENTILE"):
         if k is None or not 0 <= k <= 1:
             return None
@@ -11954,7 +11960,11 @@ class _Evaluator:
                 skip_hidden=option in (1, 3, 5, 7),
                 skip_subtotal=option <= 3,
                 skip_aggregate=option <= 3,
-                ignore_errors=option in (2, 3, 6, 7),
+                # COUNT ignores range errors by definition
+                # (like COUNT/SUBTOTAL(2,...)), whatever the
+                # AGGREGATE option says about other functions.
+                ignore_errors=option in (2, 3, 6, 7)
+                or names[code] == "COUNT",
                 count_mode=(names[code] == "COUNT"),
                 filtered_unknown=False,
                 materialize=names[code] not in (
@@ -13428,7 +13438,12 @@ class _Evaluator:
                         r"[01]{7}", value.strip()):
                     days_off = {i + 1 for i, ch in enumerate(
                         value.strip()) if ch == "1"}
-                    if len(days_off) == 7:
+                    if len(days_off) == 7 and \
+                            fn == "WORKDAY.INTL":
+                        # NETWORKDAYS.INTL "1111111" is a
+                        # valid all-weekend mask returning 0;
+                        # only WORKDAY.INTL cannot land on a
+                        # working day and errors.
                         raise _KnownError(
                             "weekend is every day")
                     return days_off

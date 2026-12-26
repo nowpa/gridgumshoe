@@ -13128,3 +13128,76 @@ class ProbeRound20261227Night0522B(unittest.TestCase):
         ads = "Advertising,80\nFreight,20\n"
         self.assert_clean(ads + "Total selling expenses,100\n")
         self.assert_flags(ads + "Total selling expenses,999\n")
+
+
+class ProbeRound20261227Night0552A(unittest.TestCase):
+    """05:52 probe A-line P1s: LARGE fractional k truncated
+    instead of rounding up, NETWORKDAYS.INTL "1111111"
+    treated as an error instead of 0, AGGREGATE COUNT
+    propagated range errors COUNT itself ignores."""
+
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+
+    ROWS = ('<row r="1"><c r="A1"><v>10</v></c>'
+            '<c r="A2"><v>30</v></c>'
+            '<c r="A3"><v>20</v></c></row>')
+
+    def test_large_fractional_k_rounds_up(self):
+        for formula, good, bad in [
+                ("LARGE(A1:A3,2.1)", 10, 20),
+                ("LARGE(A1:A3,0.5)", 30, 20),
+                ("AGGREGATE(14,4,A1:A3,2.1)", 10, 20),
+                # SMALL truncates instead: 2.1 is the 2nd.
+                ("SMALL(A1:A3,2.1)", 20, 30),
+                ("AGGREGATE(15,4,A1:A3,2.1)", 20, 30)]:
+            self.assertNotIn("stale-or-wrong-total",
+                             self.errors(self.formula(
+                                 self.ROWS, formula, good)),
+                             formula)
+            self.assertIn("stale-or-wrong-total",
+                          self.errors(self.formula(
+                              self.ROWS, formula, bad)),
+                          formula)
+
+    def test_networkdays_intl_all_weekend_is_zero(self):
+        rows = '<row r="1"><c r="A1"><v>1</v></c></row>'
+        for formula, good, bad in [
+                ('NETWORKDAYS.INTL(DATE(2026,1,5),'
+                 'DATE(2026,1,9),"1111111")', 0, 5),
+                ('NETWORKDAYS.INTL(DATE(2026,1,9),'
+                 'DATE(2026,1,5),"1111111")', 0, -5),
+                ('NETWORKDAYS.INTL(DATE(2026,1,5),'
+                 'DATE(2026,1,9),"0000000")', 5, 0)]:
+            self.assertEqual(set(), self.errors(
+                self.formula(rows, formula, good)), formula)
+            self.assertIn("stale-or-wrong-total",
+                          self.errors(self.formula(
+                              rows, formula, bad)), formula)
+        # WORKDAY.INTL still cannot land on a working day.
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                rows,
+                'WORKDAY.INTL(DATE(2026,1,5),1,"1111111")',
+                46027)))
+
+    def test_aggregate_count_ignores_range_errors(self):
+        rows = ('<row r="1"><c r="A1" t="e"><v>#DIV/0!</v>'
+                '</c><c r="A2"><v>5</v></c></row>')
+        for option in (0, 1, 4, 5):
+            formula = f"AGGREGATE(2,{option},A1:A2)"
+            self.assertNotIn("stale-or-wrong-total",
+                             self.errors(self.formula(
+                                 rows, formula, 1)), formula)
+            self.assertIn("stale-or-wrong-total",
+                          self.errors(self.formula(
+                              rows, formula, 2)), formula)
+        # Other functions still propagate without the
+        # ignore-errors option.
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "AGGREGATE(9,4,A1:A2)", 5)))
+        self.assertNotIn("stale-or-wrong-total",
+                         self.errors(self.formula(
+                             rows, "AGGREGATE(9,6,A1:A2)", 5)))

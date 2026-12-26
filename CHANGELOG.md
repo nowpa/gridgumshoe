@@ -11,6 +11,14 @@
 
 ### Fixed
 
+- Formula semantics (537 tests): `LARGE` rounds a
+  fractional k up (2.1 is the 3rd largest, 0.5 the 1st;
+  `AGGREGATE` 14 likewise, `SMALL` still truncates),
+  `NETWORKDAYS.INTL` with the all-weekend mask
+  `"1111111"` returns 0 instead of an error
+  (`WORKDAY.INTL` still errors), and `AGGREGATE` COUNT
+  (function 2) ignores range errors like `COUNT` itself
+  whatever the option, instead of propagating them.
 - Statement subtotal labels (534 tests): "Total equity
   and liabilities" (and shareholders' variant) is
   checked like the reverse order; simplified

@@ -133,8 +133,42 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 06:22 found 9 new P1 (freeze
+  stays reset; 05:52 A x3 fixed this round, 537 tests;
+  9a7d81f CI red only on QUEUE test-count 531 vs 534,
+  fixed with the count update). A x3: IPMT/PPMT per
+  not truncated (per 1.9 interpolates, 12.9 errors;
+  Excel truncates to 1/12); TEXT scientific format
+  ignores exponent digits/sign/case and engineering
+  width (0.00E+0 -> 1.23E+4, E+000 -> E+004, E-00,
+  e+00, ##0.00E+00 all false-flag); COMBIN/PERMUT/
+  FACT negative fractions domain-checked before
+  truncation (COMBIN(5,-0.5)/PERMUT(5,-0.5)/FACT(-0.5)
+  cache 1 flagged error). B x3: HK 開支/銷售成本/
+  員工成本 do not deduct (營業額1000/銷售成本600/
+  毛利400 flags, wrong 1600 passes; 行政開支/分銷及
+  銷售開支/研究及開發開支/財務開支 same); bank net
+  interest/fee subtotals unchecked and double-counted
+  (Net interest income/淨利息收入/利息净收入/
+  Net fee and commission income/手续费及佣金净收入
+  999 passes; correct bank statement flags 390 vs
+  820); simplified 营业总收入/营业总成本 (trad
+  營業總收入/成本） unchecked and double-counted
+  (999 passes; correct full statement flags 营业利润
+  250 vs 2000). C x3 (perf/memory): cycle-graph edge
+  set materialisation quadratic (7000 INDEX over
+  7000 formulas, 59KB, 57.9s exit 2, RSS 3.6GB);
+  exact MATCH linear scan per formula, no key index
+  or deadline (2900 MATCH over A1:A100000, 17KB,
+  64.5s exit 2; VLOOKUP/XLOOKUP/XMATCH same);
+  MEDIAN etc re-sort per formula, no sorted cache
+  (1500x MEDIAN over 50k, 438KB, 55.7s exit 2;
+  STDEV/VAR sort needlessly). Next mainline theme
+  suggestion: B batch (label vocabulary) or A batch
+  (truncation, small).
 - [ ] Probe 2026-12-27 05:52 found 9 new P1 (freeze
   stays reset; 05:22 B x3 fixed this round, 534 tests;
+  A x3 fixed 06:22 round, 537 tests;
   56d5c64 CI cancelled, not a pass). A x3: LARGE
   fractional k must ceil (2.1 -> 3rd, 0.5 -> 1st;
   AGGREGATE 14 same branch; SMALL truncates, already
@@ -691,7 +725,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (531 tests at the current freeze-round
+  rounds since (537 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
