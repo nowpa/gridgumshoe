@@ -96,16 +96,26 @@ recorded below with reasons, not silently skipped.
   immutable; a broken release is superseded by a new patch
   version, never deleted, yanked or rewritten.
 - ADR/postmortem: start when the first architectural
-  reversal or incident happens.
+  reversal or incident happens. Current decision anchors:
+  QUEUE.md dated decisions, CONTRIBUTING.md ground rules,
+  README known limitations. A reversal means e.g. adding a
+  dependency, a config/suppression mechanism, a
+  schema_version bump, or changing caps/exit-code
+  semantics; the first ADR records number/status/date/
+  supersedes and backfills these anchors.
 - Export/import, API quota alerts, feature flags/canary,
   A/B tests, user-research consent, status page: no
   service, no accounts, no users yet; revisit if a hosted
   version ever exists.
 - Translation glossary: trigger is a full translation
   beyond the zh-TW summary, or an external translator
-  (the zh-TW summary alone does not trigger it). Governance: trigger is a second
-  maintainer. (R090/R091/R139 are recorded in the ledger
-  with the same triggers.)
+  (the zh-TW summary alone does not trigger it). Formal
+  multi-maintainer governance (R141): trigger is a second
+  maintainer; single-maintainer governance already operates
+  (CODEOWNERS @nowpa, code-of-conduct maintainer
+  enforcement, CONTRIBUTING succession plan, QUEUE
+  branch-protection decision). (R135/R141 are recorded in
+  the ledger with the same triggers.)
 - Discussions/docs site/Sponsor/FUNDING/web scanner/paid
   tier: only with users and an explicit decision; not
   opened empty.

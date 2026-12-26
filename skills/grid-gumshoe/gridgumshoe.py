@@ -69,7 +69,7 @@ _ERROR_TOKEN_RE = re.compile(
 TOTAL_LABEL = re.compile(
     r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final|blended|weighted)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|spaces|stalls|bays|spots|households|homes|visits|jobs|posts|sites|checkpoints|guard\s+posts|moves|trips|dispatches|truck\s+trips|sessions|shoots|storage\s+units|pallet\s+positions|bouquets|leased\s+area|to\s+pay|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|spaces|stalls|bays|spots|households|homes|visits|jobs|posts|sites|checkpoints|guard\s+posts|moves|trips|dispatches|truck\s+trips|sessions|shoots|storage\s+units|pallet\s+positions|bouquets|pastries|loaves|baked|sold|wasted|cups|leased\s+area|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -80,7 +80,7 @@ TOTAL_LABEL = re.compile(
     r"(?:\s+(?:and|&)\s*(?:tax|vat|gst|pst|hst|qst|shipping|"
     r"discount))?)?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
-    r"|^(?:全公司|公司平均|全體|全体|company\s+average|company\s+overall|store\s+average|all\s+stores|權重合計|權重總計|總權重|holdings?\s+total|weight\s+total)"
+    r"|^cups\s+total(?:\s*\([^)]*\))?\s*[:：]?\s*$|^(?:全公司|公司平均|全體|全体|company\s+average|company\s+overall|store\s+average|all\s+stores|權重合計|權重總計|總權重|holdings?\s+total|weight\s+total)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:(?:outstanding|remaining|total)\s+balance|(?:total|amount)\s+outstanding|net\s+amount\s+due|payable\s+amount|amount\s+to\s+pay|total\s+due|overall\s+score|outstanding|amount\s+total|line\s+total|share\s+total|(?:quantity|units|count|weight|hours)\s+total|extended\s+price|balance\s+payable|"
     r"amount\s+due|balance\s+due|net\s+payable|sum)"
@@ -258,7 +258,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總束數|束數總計|全店總計|全店合計|全店平均|門市平均|门市平均|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
+    r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總束數|束數總計|總售出件數|總報廢件數|總烘焙件數|總麵包數|總杯數|杯數合計|杯數總計|总杯数|售出件數總計|報廢件數總計|全店總計|全店合計|全店平均|門市平均|门市平均|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
     r"淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
@@ -420,7 +420,7 @@ _ID_HEADER = re.compile(
     r"\bsku\b|code|phone|postal|zip|serial|barcode|"
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
-    r"license\s*plate|(?:post|checkpoint|site|guard|dispatch|truck|vehicle|crew|move|mover|session|shoot|storage\s+unit|bin|locker|pallet\s+position)\s*(?:number|no\.?)|哨號|哨點號|哨点号|派車號|車號|車次號|司機號|搬運單號|派车号|车号|车次号|司机号|倉位號|庫位號|仓位号|库位号|(?:appointment|job|visit|service|cleaner)\s*(?:number|no\.?)|預約號|清潔員號|预约号|清洁员号|(?:space|stall|bay|spot)\s*(?:number|no\.?)|車位號|停車位號|停车位号|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
+    r"license\s*plate|(?:post|checkpoint|site|guard|dispatch|truck|vehicle|crew|move|mover|session|shoot|storage\s+unit|bin|locker|pallet\s+position|item|product|pastry|pickup|queue|cup)\s*(?:number|no\.?)|取餐號|取餐号|杯號|杯号|品項號|產品號|商品號|品项号|产品号|商品号|哨號|哨點號|哨点号|派車號|車號|車次號|司機號|搬運單號|派车号|车号|车次号|司机号|倉位號|庫位號|仓位号|库位号|(?:appointment|job|visit|service|cleaner)\s*(?:number|no\.?)|預約號|清潔員號|预约号|清洁员号|(?:space|stall|bay|spot)\s*(?:number|no\.?)|車位號|停車位號|停车位号|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
     r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|case|couple|wedding|booking|table|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
@@ -1508,6 +1508,24 @@ def _metric_kind(text):
                 r"收費收入|fee\s+revenue|總計|total|"
                 r"收入總", t):
         return "bounded"  # per-session fee; fee revenue sums
+    if re.search(r"(?:報廢|报废|售出|退貨|退货).{0,4}"
+                 r"(?:占比|佔比|比例)|"
+                 r"(?:waste|wasted|sold|returns?)\s+share", t):
+        return "bounded"  # waste/sold share, not composition
+    if re.search(r"售價收入|售价收入|cup\s+price\s+revenue|"
+                 r"咖啡售價收入", t):
+        return None  # cup-price revenue sums
+    if re.search(
+            r"(?:每杯|杯均|單杯|单杯).{0,4}(?:售價|售价|價|价)|"
+            r"咖啡售價|咖啡售价|cup\s+price|翻桌(?!次數|次数)", t) \
+            and not re.search(
+                r"收入|營收|营收|revenue|總額|总额|總計|total", t):
+        return "bounded"  # per-cup price / table turnover
+    if re.search(
+            r"(?:外帶|外带|內用|内用|外送).{0,4}"
+            r"(?:占比|佔比|比例)|"
+            r"(?:takeaway|takeout|dine[-\s]?in)\s+share", t):
+        return "bounded"  # takeaway share, not composition
     if re.search(r"售價收入|售价收入|bouquet\s+price\s+"
                  r"revenue", t):
         return None  # bouquet-price revenue sums
@@ -3420,10 +3438,10 @@ TIME_BUDGET_SECONDS = 55
 _DEADLINE = None
 
 
-class _BudgetExceeded(Exception):
-    """Time budget exceeded; deliberately not a ValueError so
-    per-formula error handling cannot swallow it and keep
-    checking past the budget."""
+class _BudgetExceeded(ValueError):
+    """Time budget exceeded. A ValueError for callers, but
+    per-formula error handling re-raises it so checking
+    cannot continue past the budget."""
 
 
 def _check_deadline():
@@ -4013,6 +4031,28 @@ def _translate_formula(formula: str, d_row: int, d_col: int) -> str:
 
 
 
+
+def _filter_has_criteria(auto_filter) -> bool:
+    """True when a filterColumn carries actual criteria
+    (filters with filter/dateGroupItem children, top10,
+    customFilters, dynamicFilter, colorFilter, iconFilter,
+    extLst). An empty <filters/> excludes nothing."""
+    for col in auto_filter:
+        if _local(col.tag) != "filterColumn":
+            continue
+        for child in col:
+            tag = _local(child.tag)
+            if tag in ("top10", "customFilters",
+                       "dynamicFilter", "colorFilter",
+                       "iconFilter", "extLst"):
+                return True
+            if tag == "filters" and any(
+                    _local(g.tag) in ("filter", "dateGroupItem")
+                    for g in child):
+                return True
+    return False
+
+
 def _sheet_tables(zf, names, sheet_part):
     """Excel tables on one sheet: name -> (bounds, [column names],
     totals_row_count). Structured references like Table1[Amount]
@@ -4055,9 +4095,8 @@ def _sheet_tables(zf, names, sheet_part):
         # A table's own autoFilter hides rows exactly like a
         # worksheet autoFilter; SUBTOTAL excludes them.
         for elem in root.iter():
-            if _local(elem.tag) == "autoFilter" and any(
-                    _local(c.tag) == "filterColumn"
-                    and len(list(c)) > 0 for c in elem):
+            if _local(elem.tag) == "autoFilter" and \
+                    _filter_has_criteria(elem):
                 has_filter = True
         ref = root.get("ref", "")
         m = _REF_TOKEN.fullmatch(ref)
@@ -4348,7 +4387,7 @@ def _bound_names(formula):
         for _nm in _names:
             _nm = _nm.strip().strip("[]").removeprefix(
                 "_xlpm.").strip("[]")
-            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
+            if re.fullmatch(r"(?:[^\W\d_]|_)[\w.]*", _nm):
                 bound.add(_nm.casefold())
                 bound.add("_xlpm." + _nm.casefold())
     return bound
@@ -4855,8 +4894,33 @@ def _lambda_errors(text):
                     "ISOMITTED takes exactly 1 argument, "
                     f"got {_n}")
     for m in re.finditer(
-            r"\b(?:_xlfn\.)?(?:_xlws\.)?LAMBDA\s*\(",
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?(LET|LAMBDA)\s*\(",
             scrub, re.IGNORECASE):
+        _spans0, _e0 = _call_arg_spans(scrub, m.end() - 1)
+        if _spans0:
+            _args0 = [scrub[a:b].strip()
+                      for a, b in _spans0]
+            _is_let = m.group(1).upper() == "LET"
+            _params0 = (_args0[0::2][:-1]
+                        if _is_let and len(_args0) >= 3
+                        else [] if _is_let else _args0[:-1])
+            for _pn in _params0:
+                _bare = _pn.strip("[]").removeprefix(
+                    "_xlpm.").strip("[]")
+                if _bare.upper() in ("C", "R") or \
+                        re.fullmatch(
+                            r"[A-Za-z]{1,3}\d+", _bare) or \
+                        re.fullmatch(
+                            r"[Rr]\d+[Cc]\d+", _bare):
+                    errors.append(
+                        f"{m.group(1).upper()} parameter "
+                        f"{_bare!r} is a reserved name")
+                elif not _is_let and "." in _bare:
+                    errors.append(
+                        "LAMBDA parameter names cannot "
+                        f"contain a dot: {_bare!r}")
+        if m.group(1).upper() == "LET":
+            continue
         spans, end = _call_arg_spans(scrub, m.end() - 1)
         if spans is None:
             continue
@@ -5008,7 +5072,7 @@ def _formula_rot_parts(formula, defined_names, tables=(),
         for _nm in _names:
             _nm = _nm.strip().strip("[]").removeprefix(
                 "_xlpm.")
-            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
+            if re.fullmatch(r"(?:[^\W\d_]|_)[\w.]*", _nm):
                 _bound.add(_nm.casefold())
                 _bound.add("_xlpm." + _nm.casefold())
             else:
@@ -5107,8 +5171,10 @@ def _formula_rot_parts(formula, defined_names, tables=(),
     if re.search(r"\[[^\]]+\]\s*'?[^'!]*'?!", scrub):
         local = True
     for _fm in re.finditer(
-            r"\b([A-Za-z_][A-Za-z0-9_.]*)\s*\(", scrub):
+            r"((?:[^\W\d_]|_)[\w.]*)\s*\(", scrub):
         fn = _fm.group(1)
+        if _in_scope(fn.casefold(), _fm.start()):
+            continue  # LET-bound lambda call
         name = fn.upper().removeprefix("_XLFN.").removeprefix(
             "_XLWS.")
         if fn.casefold() in defined_names:
@@ -5153,7 +5219,7 @@ def _formula_rot_parts(formula, defined_names, tables=(),
     scan = re.sub(
         r"(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!",
         lambda m: " " * len(m.group(0)), scrub)
-    scan = re.sub(r"\b[A-Za-z_][A-Za-z0-9_.]*\s*\(",
+    scan = re.sub(r"(?:[^\W\d_]|_)[\w.]*\s*\(",
                   lambda m: " " * len(m.group(0)), scan)
     scan = re.sub(r"\b\d+(?:\.\d*)?[eE][+-]?\d+\b|"
                   r"\B\.\d+[eE][+-]?\d+\b",
@@ -5161,8 +5227,7 @@ def _formula_rot_parts(formula, defined_names, tables=(),
     scan = _REF_TOKEN.sub(
         lambda m: " " * len(m.group(0)), scan)
     for _wm in re.finditer(
-            r"[A-Za-z_\u4e00-\u9fff]"
-            r"[A-Za-z0-9_.\u4e00-\u9fff]*", scan):
+            r"(?:[^\W\d_]|_)[\w.]*", scan):
         word = _wm.group(0)
         if word.upper() in ("TRUE", "FALSE"):
             continue
@@ -5613,9 +5678,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             "workbook decompresses past the "
             f"{MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MiB cap; "
             "refusing a possible zip bomb")
+    import posixpath as _pp2
     _norm_parts = [
-        re.sub(r"/+", "/", n.replace("\\", "/")
-               .removeprefix("./")).casefold()
+        _pp2.normpath(
+            n.replace("\\", "/").lstrip("/")).casefold()
         for n in zf.namelist()]
     if len(_norm_parts) != len(set(_norm_parts)):
         raise ValueError(
@@ -5627,7 +5693,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
     # values, macros can compute, dormant external links point
     # elsewhere, drawing text boxes can carry numbers.
     unread = []
-    _lower_names = [n.casefold() for n in names]
+    _lower_names = _norm_parts  # normalised: ./, //, \\ variants
     for prefix, label in (
             ("xl/pivotCache/", "pivot cache"),
             ("xl/vbaProject.bin", "VBA macros (never executed)"),
@@ -5639,12 +5705,12 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             ("customXml/", "custom XML part"),
             ("xl/embeddings/", "embedded OLE object"),
             ("xl/connections.xml", "external connections part"),
-            ("xl/threadedComments/", "threaded comments part"),
+            ("xl/threadedComments", "threaded comments part"),
             ("xl/slicers/", "slicer part"),
             ("xl/timelines/", "timeline part"),
             ("xl/timelineCaches/", "timeline cache part"),
             ("xl/queryTables/", "query table part"),
-            ("xl/persons/", "persons part"),
+            ("xl/persons", "persons part"),
             ("xl/model/", "data model part"),
             ("xl/macrosheets/", "macro sheet part"),
             ("xl/chartsheets/", "chart sheet part"),
@@ -6302,19 +6368,26 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 unread.append("manual calculation mode")
         elif _tag in ("pivotCache", "slicerCache",
                       "timelineCache"):
+            # A cache declaration is unread content by
+            # itself; a missing/dangling r:id or a wrong
+            # relationship type must not check clean.
             _rid = next((v for k, v in _elem.attrib.items()
                          if _local(k) == "id"), None)
-            if _rid is not None and _rid not in rels:
+            _expect = {
+                "pivotCache": "/pivotcachedefinition",
+                "slicerCache": "/slicercache",
+                "timelineCache": "/timelinecache"}[_tag]
+            if _rid is None:
+                _lbl = f"{_tag} declaration without r:id"
+            elif _rid not in rels:
                 _lbl = f"dangling {_tag} declaration"
-                if _lbl not in unread:
-                    unread.append(_lbl)
-            elif _rid is not None and _tag in (
-                    "slicerCache", "timelineCache") and \
-                    not rel_types.get(_rid, "").casefold() \
-                    .endswith("/" + _tag.casefold()):
+            elif not rel_types.get(_rid, "").casefold() \
+                    .endswith(_expect):
                 _lbl = f"{_tag} relationship type"
-                if _lbl not in unread:
-                    unread.append(_lbl)
+            else:
+                _lbl = f"{_tag} cache declaration"
+            if _lbl not in unread:
+                unread.append(_lbl)
         elif _tag == "extLst":
             for _sub in _elem.iter():
                 if _local(_sub.tag) not in (
@@ -6590,11 +6663,14 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     sheet.unread_parts.append(
                         "near-zero default row/column size")
             elif _tag in ("oleObjects", "controls", "drawing",
-                          "legacyDrawing", "tableParts"):
+                          "legacyDrawing", "legacyDrawingHF",
+                          "background", "tableParts"):
                 _lbl = {"oleObjects": "embedded OLE object",
                         "controls": "form-control part",
                         "drawing": "drawing part",
                         "legacyDrawing": "VML drawing part",
+                        "legacyDrawingHF": "VML drawing part",
+                        "background": "media/image part",
                         "tableParts": None}[_tag]
                 if _lbl and _lbl not in sheet.unread_parts:
                     sheet.unread_parts.append(_lbl)
@@ -6719,8 +6795,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 # a filter excludes are normally marked hidden,
                 # but generated files may carry criteria without
                 # the hidden flags, so SUM silently includes them.
-                if any(_local(c.tag) == "filterColumn"
-                       and len(list(c)) > 0 for c in elem):
+                if _filter_has_criteria(elem):
                     sheet.has_active_filter = True
         # (bounds, operator, threshold) — a conditional format
         # only hides cells that meet its condition. cellIs
@@ -8468,7 +8543,7 @@ _TOKEN_RE = re.compile(r"""
       |\$?\d+\s*:\s*\$?\d+)
   | (?P<number>(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)
   | (?P<ref>\$?[A-Za-z]{1,3}\$?\d+)
-  | (?P<name>_xlfn\.[A-Za-z][A-Za-z0-9_.]*|_xlpm\.[A-Za-z_][A-Za-z0-9_.]*|[A-Za-z_\\一-鿿][A-Za-z0-9_.一-鿿]*)
+  | (?P<name>_xlfn\.[A-Za-z][A-Za-z0-9_.]*|_xlpm\.(?:[^\W\d_]|_)[\w.]*|(?:[^\W\d_]|_)[\w.]*)
   | (?P<op><=|>=|<>|[-+*/^&=<>%(),;:])
 """, re.VERBOSE)
 
@@ -8999,16 +9074,19 @@ class _Evaluator:
                       filtered_unknown=True, sheet=None,
                       skip_aggregate=False):
         numbers = []
+        _owner = sheet if sheet is not None else self.sheet
         for _i, cell in enumerate(
                 self.range_cells(bounds, sheet=sheet)):
             if _i % 4096 == 0:
                 _check_deadline()
             # SUBTOTAL(101-111) ignores hidden rows only;
-            # hidden columns still count in Excel.
-            if skip_hidden and cell.row in self.sheet.hidden_rows:
+            # hidden columns still count in Excel. Hidden/
+            # filtered state is the range owner's, not the
+            # formula sheet's.
+            if skip_hidden and cell.row in _owner.hidden_rows:
                 continue
             if filtered_unknown and skip_subtotal and \
-                    cell.row in self.sheet.filtered_rows:
+                    cell.row in _owner.filtered_rows:
                 # Filtered-out and manually hidden rows carry
                 # the same hidden flag; SUBTOTAL treats them
                 # differently, so do not guess.
@@ -9026,7 +9104,7 @@ class _Evaluator:
                         r"\s*\)?\s*", cell.formula)
                     and re.match(
                         r"\s*\+?\(?\s*(?:_xlfn\.)?SUBTOTAL\s*\(",
-                        self.sheet.defined_names.get(
+                        _owner.defined_names.get(
                             re.fullmatch(
                                 r"\s*\+?\(?\s*"
                                 r"([A-Za-z_][A-Za-z0-9_.]*)"
@@ -13029,6 +13107,8 @@ def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None, col=None):
         return None, False
     except _KnownError:
         return None, True
+    except _BudgetExceeded:
+        raise
     except (_Unknown, RecursionError, ValueError, OverflowError,
             ZeroDivisionError, IndexError, ArithmeticError,
             TypeError):
@@ -13236,7 +13316,7 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                         "was not verified")
                     continue
             else:
-                def _agg(nums):
+                def _agg(nums, visible_only=False):
                     if fn == "sum":
                         return sum(nums)
                     if fn == "average":
@@ -13252,7 +13332,10 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                             1 for c in data_cells
                             if c is not None
                             and (c.value is not None
-                                 or c.formula)))
+                                 or c.formula)
+                            and not (visible_only
+                                     and c.row in
+                                     sheet.hidden_rows)))
                     if fn == "stdDev":
                         return statistics.stdev(nums) \
                             if len(nums) >= 2 else None
@@ -13276,8 +13359,22 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
                             f"stored value is "
                             f"{cell.number:g}")
                     continue
-                candidates = {_agg(numbers), _agg(visible)}
+                candidates = {_agg(numbers),
+                              _agg(visible, True)}
                 candidates.discard(None)
+                if cell is not None and cell.number is not None \
+                        and not cell.formula \
+                        and len(visible) < len(numbers) \
+                        and _agg(numbers) is not None \
+                        and _close(cell.number, _agg(numbers)) \
+                        and not _close(
+                            cell.number,
+                            _agg(visible, True) or 0):
+                    add("warning", "hidden-in-aggregate",
+                        cell.ref,
+                        f"table {name} column {col_name!r} "
+                        "totals row includes hidden/filtered "
+                        "rows; hidden values still count")
                 if not candidates:
                     continue
                 if cell is None or cell.number is None:
@@ -14477,7 +14574,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 "re-evaluate, so its stored value was not "
                 f"verified: ={formula}")
         _entity_fields = _entity_field_spans(
-            scrubbed, sheet.defined_names)
+            scrubbed,
+            set(sheet.defined_names) | _bound_names(formula))
         if _entity_fields:
             add("warning", "unresolved-reference", cell.ref,
                 "formula uses entity field access ("
@@ -14635,7 +14733,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             " ", _scan)
         _scan = _ERROR_TOKEN_RE.sub(" ", _scan)
         _scan = _blank_eta_names(_blank_entity_fields(
-            _scan, sheet.defined_names))
+            _scan,
+            set(sheet.defined_names) | _bound_names(formula)))
         # Sheet-qualified defined name (Data!LocalRate): the
         # name is local to that sheet, not undefined here.
         def _qualified_name(_m):
@@ -14658,7 +14757,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             "", _scan)
         _scan = _blank_structured(_scan, sheet.tables)[0]
         _scan = re.sub(
-            r"[A-Za-z_][A-Za-z0-9_.]*\s*\(", "(", _scan)
+            r"(?:[^\W\d_]|_)[\w.]*\s*\(", "(", _scan)
         _scan = re.sub(r"\b\d+(?:\.\d*)?[eE][+-]?\d+\b|"
                        r"\B\.\d+[eE][+-]?\d+\b", " ", _scan)
         _scan = _REF_TOKEN.sub(" ", _scan)
@@ -14692,15 +14791,13 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             for _nm in _names:
                 _nm = _nm.strip().strip("[]").removeprefix(
                     "_xlpm.").strip("[]")
-                if re.fullmatch(
-                        r"[A-Za-z_\\一-鿿][A-Za-z0-9_.一-鿿]*",
-                        _nm):
+                if re.fullmatch(r"(?:[^\W\d_]|_)[\w.]*",
+                                _nm):
                     _bound.add(_nm.casefold())
                     _bound.add("_xlpm." + _nm.casefold())
         _undefined = sorted({
             t for t in re.findall(
-                r"[A-Za-z_\u4e00-\u9fff]"
-                r"[A-Za-z0-9_.\u4e00-\u9fff]*", _scan)
+                r"(?:[^\W\d_]|_)[\w.]*", _scan)
             if t.casefold() not in sheet.defined_names
             and t.casefold() not in _bound
             and t.casefold() not in sheet.tables
@@ -15348,13 +15445,33 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         _xb, _xowner = _xfound
                         _xsheet = sheet.all_sheets.get(
                             (_xowner or "").casefold())
-                        if _xsheet is not None and fn not in (
-                                "SUBTOTAL", "AGGREGATE") and any(
+                        if _xsheet is not None and any(
                                 _xb[0] <= o.row <= _xb[1]
                                 and _xb[2] <= o.col <= _xb[3]
                                 and (o.row in _xsheet.hidden_rows
                                      or o.col
                                      in _xsheet.hidden_cols)
+                                and not (
+                                    fn == "SUBTOTAL"
+                                    and o.row in
+                                    _xsheet.filtered_rows
+                                    and o.col not in
+                                    _xsheet.hidden_cols)
+                                and not (
+                                    subtotal_code
+                                    and subtotal_code > 100
+                                    and o.row in
+                                    _xsheet.hidden_rows
+                                    and o.col not in
+                                    _xsheet.hidden_cols)
+                                and not (
+                                    fn == "AGGREGATE"
+                                    and aggregate_option
+                                    in (1, 3, 5, 7)
+                                    and o.row in
+                                    _xsheet.hidden_rows
+                                    and o.col not in
+                                    _xsheet.hidden_cols)
                                 and (o.number is not None
                                      or o.formula)
                                 for o in _xsheet.cells.values()):
@@ -17931,6 +18048,17 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                             _tol(target, sum(visible), len(visible)) \
                             and not _tol(target, sum(above), len(above)):
                         verdict = ("hidden", None)
+                    elif not cell.formula and visible and above \
+                            and len(visible) < len(above) \
+                            and _tol(target, sum(above),
+                                     len(above)) \
+                            and not _tol(target, sum(visible),
+                                         len(visible)):
+                        # Constant total silently includes
+                        # hidden rows: disclose like the
+                        # visible-only case (hidden 0 stays
+                        # clean via the visible-sum test).
+                        verdict = ("hidden-included", None)
                     else:
                         verdict = "ok"
                     break
@@ -17976,6 +18104,13 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     cell.ref,
                     "labelled total matches only the visible rows; "
                     "hidden rows above it are excluded"))
+            elif isinstance(verdict, tuple) and verdict \
+                    and verdict[0] == "hidden-included":
+                findings.append(Finding(
+                    "warning", "hidden-in-aggregate", sheet.name,
+                    cell.ref,
+                    "labelled total includes hidden rows above "
+                    "it; hidden values still count"))
             elif isinstance(verdict, tuple) and verdict[0] == "mixed":
                 findings.append(Finding(
                     "warning", "mixed-currency", sheet.name, cell.ref,
@@ -19811,6 +19946,24 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                    or abs(cell_value - (cand * row_scale
                                         + row_offset)) <= row_tol
                    for cand in candidates):
+                if not cell.formula:
+                    _vis = [effective(o) for o in left_cells
+                            if effective(o) is not None
+                            and o.col not in non_amount_cols
+                            and o.col not in sheet.hidden_cols
+                            and not o.is_date_format
+                            and not _is_rate_cell(o)]
+                    if _vis and len(_vis) < len(left) and \
+                            _tol(cell_value, sum(left),
+                                 len(left)) and not _tol(
+                                     cell_value, sum(_vis),
+                                     len(_vis)):
+                        findings.append(Finding(
+                            "warning", "hidden-in-aggregate",
+                            sheet.name, cell.ref,
+                            "row total includes hidden columns "
+                            "to its left; hidden values still "
+                            "count"))
                 continue
             _vis_left = [effective(o) for o in left_cells
                          if effective(o) is not None
@@ -20278,12 +20431,18 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
                 out.add((None, _w))
         return out
 
+    def _global_of(_sh):
+        return _sh.global_names or {
+            _n: _t for _n, _t in _sh.defined_names.items()
+            if _n not in _sh.qualified_targets.get(
+                _sh.name.casefold(), {})}
+
     def _target_of(scope_name):
         _scope, _name = scope_name
         for _sh in sheets:
             if _scope is None:
-                if _name in _sh.global_names:
-                    return _sh.global_names[_name]
+                if _name in _global_of(_sh):
+                    return _global_of(_sh)[_name]
             elif _sh.name.casefold() == _scope:
                 return _sh.qualified_targets.get(
                     _scope, {}).get(_name)
@@ -20326,12 +20485,15 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
         _local = sheet.qualified_targets.get(
             sheet.name.casefold(), {})
         _scopes = [(sheet.name.casefold(), _local),
-                   (None, sheet.global_names)]
+                   (None, _global_of(sheet))]
         for _scope, _scope_names in _scopes:
             if _scope is None:
                 _scope_names = {
                     _n: _t for _n, _t in _scope_names.items()
-                    if _n not in _reported_global}
+                    if _n not in _reported_global and any(
+                        _n not in _s2.qualified_targets.get(
+                            _s2.name.casefold(), {})
+                        for _s2 in sheets)}
                 _reported_global |= set(_scope_names)
             _unused = {_n for _n in _scope_names
                        if (_scope, _n) not in used_scoped}

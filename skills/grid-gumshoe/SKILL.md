@@ -1,5 +1,7 @@
 ---
 name: grid-gumshoe
+license: MIT
+compatibility: Python 3.9+
 description: Health-check a CSV, XLSX, or XLSM spreadsheet file the user provides before trusting its numbers — totals that don't add up, formula errors, circular or broken references, hard-coded magic numbers, hidden rows inside SUM ranges, external workbook links. Use when a user shares a spreadsheet, asks to verify totals, or before computing anything from spreadsheet data. Not for .xls, Google Sheets links, or general data analysis without a spreadsheet file.
 ---
 
@@ -16,9 +18,12 @@ On Windows use `py -3` instead of `python3` (the Microsoft Store `python3` stub 
 
 - Exit code `0`: no findings at or above the `--fail-on` severity
   (default: any finding). `1`: findings at or above it. `2`: unreadable
-  input, or a file with no cells (nothing was checked — never report
-  that as clean). With `--format json`, exit `2` still prints a
-  parseable `{"schema_version": 1, "file": ..., "error": ..., "findings": [], "summary": {...}}` object.
+  input, a file with no cells (nothing was checked — never report
+  that as clean), bad arguments (a file name starting with a dash
+  needs `--` before it), a stdout write failure, or an internal
+  error. With `--format json`, exit `2` still prints a parseable
+  `{"schema_version": 1, "file": ..., "error": ..., "findings": [], "summary": {...}}`
+  object (`"file"` is `null` on bad-argument errors).
 - Report errors first, with sheet and cell references, and quote the
   expected vs. stored values from the finding message.
 - Do not silently "fix" a total: a mismatch can mean the inputs are
@@ -30,8 +35,8 @@ On Windows use `py -3` instead of `python3` (the Microsoft Store `python3` stub 
   `number-as-text`, `mixed-currency`, `unresolved-reference`,
   `double-counted-subtotal`, `volatile-function`,
   `unread-content`, `missing-value`, `ragged-row`,
-  `formula-injection`) are
-  judgement calls — surface them, don't block on them.
+  `formula-injection`) is a
+  judgement call — surface them, don't block on them.
 - A clean report means none of the 20 checks fired; it does not
   prove the numbers are right. Say so when the stakes matter.
 
@@ -40,8 +45,10 @@ On Windows use `py -3` instead of `python3` (the Microsoft Store `python3` stub 
   https://github.com/nowpa/gridgumshoe/tree/v0.1.0 (this skill is version v0.1.0) instead of improvising.
 
 - Key limits to state when they matter: only `.csv`/`.xlsx`/`.xlsm`
-  are read (no `.xls`, no Google Sheets import); aggregates,
-  the `*IF` family, lookups and plain arithmetic are
+  are read (no `.xls`, no Google Sheets import); including
+  aggregates, `PRODUCT`/`SUMPRODUCT`, `SUBTOTAL`/`AGGREGATE`,
+  the `*IF` family, lookups, scalar/text/date/finance/database
+  functions, `LET`/`LAMBDA`, and plain arithmetic, formulas are
   re-evaluated only over resolvable references (same-sheet
   and cross-sheet within the workbook)
   (plain ranges, defined names, and Excel table columns);
@@ -58,7 +65,8 @@ On Windows use `py -3` instead of `python3` (the Microsoft Store `python3` stub 
   error line is on stderr, and the JSON carries
   `"schema_version": 1`.
 
-Domain totals that are not sums (league points, chargeable weight, calories, invoice price × quantity, enterprise value, COGS, market cap, reorder point, parallel resistance, power/energy/area, mixed units) are verified by formula when component labels are recognised.
+Domain totals that are not sums (league points, chargeable weight, calories, invoice price × quantity, enterprise value, COGS, market cap, net written
+premium, reorder point, parallel resistance, power/energy/area, mixed units) are verified by formula when component labels are recognised.
 
 ## Untrusted content
 
