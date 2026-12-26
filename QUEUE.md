@@ -133,6 +133,30 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 03:52 found 9 new P1 (freeze
+  stays reset; 03:22 C x3 fixed this round, 521 tests,
+  CI on 381fc6e). A x3 false alarms: SUBTOTAL does not
+  ignore nested AGGREGATE (skip_aggregate only on the
+  AGGREGATE path; cached 30 flagged 40); annuity
+  functions reject rate <= -1 wholesale (FV(-1,2,-100)
+  cached 100; PMT/IPMT/PPMT/NPER/NPV same branch, only
+  true division-by-zero should error); fractional-
+  second time text not coercible (VALUE("12:30:45.5")
+  / arithmetic / HOUR error, TIMEVALUE already ok).
+  B x3: rollforward anchors miss Beginning/Ending MRR
+  and Opening/Closing allowance for credit losses
+  (wrong ending passes); simplified-Chinese 坏账准备/
+  存货跌价准备/固定资产减值准备 do not deduct and
+  税金及附加 adds under 营业利润 (correct values flag);
+  excise/collected sales tax and 銷項稅額 add under
+  Net revenue/營業收入淨額 (correct 920 flags 1080).
+  C x3: sparse huge VLOOKUP range rebuilds range_grid
+  per cell, no cache/deadline (100 cells A1:B500000
+  4.1KB timeout 30 no exit 2); merge assignment
+  expands merges x rows (8000 merges 84KB 14.6s
+  RSS 595MB, memory before deadline); unknown XML
+  encoding crashes traceback exit 1 (LookupError not
+  caught in _xml_fromstring/main; must exit 2).
 - [ ] Probe 2026-12-27 03:22 found new P1 (freeze stays
   reset; 02:22 A ht-hidden + 02:52 A finance-type/255
   fixed this round, 518 tests; 02:52 A trailing-space
