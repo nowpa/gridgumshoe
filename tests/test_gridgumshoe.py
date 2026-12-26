@@ -9549,6 +9549,34 @@ class FreezeRound20261226Fitness(unittest.TestCase):
             self.run_csv(
                 "店,會員留存\nA,80%\nB,90\n總計,170%\n")})
 
+class FreezeRound20261226MathIfs(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+
+    def test_text_number_criteria(self):
+        rows = ('<row r="1"><c r="F1" t="inlineStr"><is>'
+                '<t>20</t></is></c><c r="A1"><v>10</v></c>'
+                '</row>'
+                '<row r="2"><c r="F2" t="inlineStr"><is>'
+                '<t>x</t></is></c><c r="A2"><v>20</v></c>'
+                '</row>'
+                '<row r="3"><c r="F3" t="str"><f>""</f>'
+                '<v></v></c><c r="A3"><v>30</v></c></row>')
+        # Comparison criteria match real numbers only.
+        self.assertEqual(set(), self.errors(self.formula(
+            rows, 'COUNTIFS(F1:F3,">=10")', 0)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, 'COUNTIFS(F1:F3,">=10")', 1)))
+        self.assertEqual(set(), self.errors(self.formula(
+            rows, 'SUMIFS(A1:A3,F1:F3,">=10")', 0)))
+        # "*" does not match the empty string.
+        self.assertEqual(set(), self.errors(self.formula(
+            rows, 'COUNTIFS(F1:F3,"*")', 2)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, 'COUNTIFS(F1:F3,"*")', 3)))
+
 
 if __name__ == "__main__":
     unittest.main()

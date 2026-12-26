@@ -8980,7 +8980,8 @@ class _Evaluator:
                 if all(_criteria_match(
                         (_ps or self.sheet).cells.get(
                             (b[0] + dr, b[2] + dc)),
-                        criteria, self.sheet.date1904)
+                        criteria, self.sheet.date1904,
+                                    self.sheet.all_text)
                         for b, criteria, _ps in pairs):
                     if value_bounds is None:
                         out.append(1.0)
@@ -11693,7 +11694,8 @@ def _dc_call_excluded(call, fn, sheet, ordered,
                 and any(row_matches(o.row) for o in ins))
 
 
-def _criteria_match(cell, criteria, date1904=False) -> bool:
+def _criteria_match(cell, criteria, date1904=False,
+                    all_text=False) -> bool:
     """Excel *IF criteria: ">=10", "<>x", "=x", wildcards, blanks."""
     if cell is not None and cell.formula and cell.value is None:
         raise _Unknown("uncached formula input")
@@ -11708,7 +11710,9 @@ def _criteria_match(cell, criteria, date1904=False) -> bool:
             str(cell.value).strip().casefold()
     value = None
     if cell is not None:
-        if cell.number is not None and not isinstance(cell.value, bool):
+        if cell.number is not None and not isinstance(
+                cell.value, bool) and (
+                not cell.is_text or all_text):
             value = cell.number
         elif isinstance(cell.value, str):
             # "" and " " are text values: COUNTIF "*" counts
@@ -11826,8 +11830,9 @@ def _criteria_match(cell, criteria, date1904=False) -> bool:
         # the number too; this checker follows Excel.
         _text_cell = cell is not None and (
             cell.is_text or isinstance(cell.value, str))
-        matched = _text_cell and _wildcard_match(
-            rest, str(cell.value))
+        matched = _text_cell and not (
+            cell.value == "" and cell.formula) and \
+            _wildcard_match(rest, str(cell.value))
         if op == "=":
             return matched
         if op == "<>":
