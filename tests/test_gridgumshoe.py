@@ -1244,20 +1244,21 @@ class ProbeRound20261225Late(unittest.TestCase):
         ]
         for xml, extra in cases:
             self.load_xlsx_error(xml, extra)
-        # Payload missing/out-of-range: unread-content and
-        # keep checking, never silent clean or whole-file 2.
-        for xml in [
-                ('<worksheet><sheetData><row r="1">'
-                 '<c r="A1" t="s"><v>5</v></c>'
-                 '<c r="B1"><v>1</v></c></row></sheetData>'
-                 '</worksheet>'),
-                ('<worksheet><sheetData><row r="1">'
-                 '<c r="A1" t="b"><v>maybe</v></c>'
-                 '<c r="B1"><v>1</v></c></row></sheetData>'
-                 '</worksheet>')]:
-            f = self.run_xlsx(xml)
-            self.assertIn("unread-content",
-                          {c for c, _ in codes(f)})
+        # Dangling shared-string index: corrupt, exit 2
+        # (README contract). Other missing payloads:
+        # unread-content and keep checking.
+        self.load_xlsx_error(
+            '<worksheet><sheetData><row r="1">'
+            '<c r="A1" t="s"><v>5</v></c>'
+            '<c r="B1"><v>1</v></c></row></sheetData>'
+            '</worksheet>', None)
+        f = self.run_xlsx(
+            '<worksheet><sheetData><row r="1">'
+            '<c r="A1" t="b"><v>maybe</v></c>'
+            '<c r="B1"><v>1</v></c></row></sheetData>'
+            '</worksheet>')
+        self.assertIn("unread-content",
+                      {c for c, _ in codes(f)})
         # Unknown error token is a formula error, not clean.
         f = self.run_xlsx(
             '<worksheet><sheetData><row r="1">'
@@ -4272,7 +4273,7 @@ class AbcRound6_20261226(unittest.TestCase):
                  "Cash flows used in operating activities,600\n",
                  "Operating cash flow,-1000\n"
                  "Investing cash flow,400\n"
-                 "Cash flows used in operating activities,-600\n"),
+                 "Cash flows used in operating activities,999\n"),
                 ("A,100\nB,200\nFreight,50\n"
                  "Total before shipping,300\n",
                  "A,100\nB,200\nFreight,50\n"
@@ -10972,9 +10973,16 @@ class PublishDay20261226(unittest.TestCase):
         self.assertTrue(self.xlsx(bad))
 
     def test_payload_missing_unread_not_clean(self):
+        # Dangling shared-string index exits 2 instead.
+        for cell in ('<c r="A1" t="s"/>',
+                     '<c r="A1" t="s"><v>99</v></c>'):
+            xml = ("<worksheet><sheetData><row r=\"1\">"
+                   + cell
+                   + '<c r="B1"><v>5</v></c></row>'
+                   "</sheetData></worksheet>")
+            with self.assertRaises(ValueError):
+                self.xlsx(xml)
         for cell in (
-                '<c r="A1" t="s"/>',
-                '<c r="A1" t="s"><v>99</v></c>',
                 '<c r="A1" t="inlineStr"/>',
                 '<c r="A1" t="b"/>',
                 '<c r="A1" t="str"/>',
@@ -11454,3 +11462,99 @@ class ProbeRound20261226Late(unittest.TestCase):
             cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(proc.returncode, 2, proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
+
+
+class ProbeRound20261226Night2052(unittest.TestCase):
+    """20:52 round B/C P1s (A blocked, mainline spot-checks
+    clean): used-in sign, FX line, attribution/,net labels,
+    BOM corruption, dangling shared string, sep= at EOF."""
+
+    run_csv = CsvChecks.run_csv
+
+    def assert_clean(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertNotIn("total-mismatch", got, text)
+
+    def assert_flags(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertIn("total-mismatch", got, text)
+
+    def test_used_in_signed_and_magnitude_both_clean(self):
+        base = ("Item,Amount\n"
+                "Purchases of property and equipment,-150\n"
+                "Proceeds from sale of equipment,20\n")
+        self.assert_clean(
+            base + "Net cash used in investing activities,-130\n")
+        self.assert_clean(
+            base + "Net cash used in investing activities,130\n")
+        self.assert_flags(
+            base + "Net cash used in investing activities,-999\n")
+
+    def test_exchange_rate_effect_composes_net_increase(self):
+        base = ("Item,Amount\n"
+                "Net cash provided by operating activities,200\n"
+                "Net cash used in investing activities,-150\n"
+                "Net cash provided by financing activities,50\n"
+                "Effect of exchange rate changes on cash,10\n")
+        self.assert_clean(base + "Net increase in cash,110\n")
+        self.assert_flags(base + "Net increase in cash,100\n")
+        zh = ("項目,金額\n營業活動之淨現金流入,200\n"
+              "投資活動之淨現金流出,-150\n"
+              "籌資活動之淨現金流入,50\n"
+              "匯率變動對現金之影響,10\n")
+        self.assert_clean(zh + "本期現金及約當現金淨增加,110\n")
+        self.assert_flags(zh + "本期現金及約當現金淨增加,100\n")
+
+    def test_attribution_and_net_labels_checked(self):
+        base = ("Item,Amount\nNet income,200\n"
+                "Net income attributable to "
+                "noncontrolling interest,30\n")
+        self.assert_clean(
+            base + "Net income attributable to "
+            "common shareholders,170\n")
+        self.assert_flags(
+            base + "Net income attributable to "
+            "common shareholders,999\n")
+        zh = "項目,金額\n本期淨利,200\n非控制權益淨利,30\n"
+        self.assert_clean(zh + "歸屬於母公司業主淨利,170\n")
+        self.assert_flags(zh + "歸屬於母公司業主淨利,999\n")
+        ar = ("Item,Amount\nAccounts receivable,500\n"
+              "Less: allowance for doubtful accounts,-50\n")
+        self.assert_clean(ar + '"Accounts receivable, net",450\n')
+        self.assert_flags(ar + '"Accounts receivable, net",999\n')
+        self.assert_flags(ar + "Net accounts receivable,999\n")
+        ppe = ("項目,金額\n不動產、廠房及設備成本,1000\n"
+               "累計折舊,-300\n")
+        self.assert_clean(ppe + "不動產、廠房及設備淨額,700\n")
+        self.assert_flags(ppe + "不動產、廠房及設備淨額,999\n")
+
+    def test_utf8_bom_with_invalid_bytes_exits_2(self):
+        raw = (b"\xef\xbb\xbf"
+               + "項目,金額\n甲,100\n乙,200\n總計,999\n備註,caf"
+               .encode() + b"\xe9\n")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_bytes(raw)
+            self.assertEqual(cs.main([str(p)]), 2)
+
+    def test_dangling_shared_string_exits_2(self):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="2"><c r="B2"><v>100</v></c></row>'
+                 '<row r="3"><c r="A3" t="s"><v>5</v></c>'
+                 '<c r="B3"><v>999</v></c></row>'
+                 '</sheetData></worksheet>')
+        shared = ('<sst><si><t>Total</t></si>'
+                  '<si><t>a</t></si></sst>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet, shared)
+            self.assertEqual(cs.main([str(p)]), 2)
+            self.assertEqual(
+                cs.main([str(p), "--fail-on", "error"]), 2)
+
+    def test_sep_directive_at_eof_exits_2(self):
+        for text in ("sep=;", "sep=;\r", "sep=; "):
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "e.csv"
+                p.write_text(text, encoding="utf-8")
+                self.assertEqual(cs.main([str(p)]), 2, repr(text))

@@ -4,6 +4,19 @@
 
 ### Fixed
 
+- Cash flow: `Net cash used in ... activities` accepts the
+  signed negative figure as well as the positive magnitude;
+  the exchange-rate effect on cash （匯率變動對現金之影響）
+  composes `Net increase in cash`. Attribution bottom lines
+  (`Net income attributable to common shareholders`,
+  `歸屬於母公司業主淨利`) and contra-asset net lines
+  (`Accounts receivable, net`, `不動產、廠房及設備淨額`)
+  are checked.
+- A UTF-8 BOM followed by invalid UTF-8 bytes exits 2
+  instead of guessing a legacy encoding into mojibake; a
+  dangling shared-string index exits 2 as documented
+  (a warning let `--fail-on error` pass an unread total);
+  a lone `sep=;` directive with no data exits 2.
 - SUMPRODUCT/XLOOKUP array shapes compare the explicit
   range, not the grid clamped to the used area: a range
   one row past the CSV end is Excel `#VALUE!`, not a
@@ -81,7 +94,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-466 tests.
+472 tests.
 
 ## v0.1.0 — 2026-12-26
 

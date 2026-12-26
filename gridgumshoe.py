@@ -108,8 +108,25 @@ TOTAL_LABEL = re.compile(
     # operating + investing + financing) are totals; the
     # activity lines above them are components, signed by
     # 流入/流出. Anchored, so 淨額說明 stays prose.
-    r"|^(?:[一-鿿A-Za-z]{1,12})?淨額"
+    r"|^(?:[一-鿿A-Za-z、，及]{1,16})?淨額"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
+    # Attribution bottom lines (parent/common share only; the
+    # noncontrolling share is a component, never a total) and
+    # contra-asset net lines (X, net / X (net) / Net X).
+    r"|^(?:net\s+(?:income|profit|loss)\s+attributable\s+to\s+"
+    r"(?:common\s+shareholders|shareholders|parent"
+    r"(?:\s+company)?|owners\s+of\s+the\s+parent)|"
+    r"profit\s+attributable\s+to\s+owners\s+of\s+the\s+parent|"
+    r"歸屬於母公司(?:業主)?(?:之)?(?:淨利|淨損|綜合損益)|"
+    r"归属于母公司(?:股东)?(?:的)?净利润)"
+    r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
+    r"|^[a-z][a-z', &/-]{0,60},\s*net"
+    r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$"
+    r"|^[a-z][a-z', &/-]{0,60}\s*\(\s*net\s*\)\s*[:：]?\s*$"
+    r"|^(?:net\s+(?:accounts?\s+receivable|receivables|"
+    r"inventories|inventory|"
+    r"property,?\s+plant\s+and\s+equipment|fixed\s+assets))"
+    r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$"
     r"|^(?:本期|本年度|本年)?現金(?:及約當現金)?"
     r"(?:淨)?(?:增加|減少)(?:（減少）|\(減少\))?(?:數|数)?"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
@@ -875,6 +892,17 @@ def _is_decrease_total(total_text) -> bool:
         text))
 
 
+def _used_in_activity(total_text) -> bool:
+    """Net cash used in X activities: both presentations are
+    standard -- signed negative (parentheses) and positive
+    magnitude -- so a negative figure must not be flipped
+    to the magnitude (unlike 淨減少, magnitude-only)."""
+    return bool(re.search(
+        r"cash(?:\s+flows?)?\s+used\s+in\s+"
+        r"(?:operating|investing|financing)\s+activities",
+        (total_text or "").casefold()))
+
+
 def _direction_override(total_text, row_text):
     """Contextual direction that must win over the generic
     vocabularies in both orientations: True deducts, False
@@ -890,6 +918,14 @@ def _direction_override(total_text, row_text):
     (they add in an expense list totalling to plain Total)."""
     total = (total_text or "").casefold()
     row = (row_text or "").casefold()
+    # Attribution: parent/common share = total - NCI share.
+    if re.search(r"attributable\s+to\s+(?:common\s+"
+                 r"shareholders|shareholders|parent|owners)|"
+                 r"歸屬於母公司|归属于母公司", total) \
+            and re.search(r"noncontrolling|non-controlling|"
+                          r"minority\s+interest|非控制權益|"
+                          r"少數股權|少数股东", row):
+        return True
     # Amount-owed / closing bottom lines: a payment made
     # （本期繳款/還款）, cashback （現金回饋, like English
     # cashback in _SUBTRACTIVE) and a bare 匯出 reduce what
@@ -3716,6 +3752,13 @@ def _decode_csv(raw: bytes) -> str:
     try:
         return raw.decode("utf-8-sig")
     except UnicodeDecodeError:
+        if raw.startswith(codecs.BOM_UTF8):
+            # The BOM declares UTF-8; invalid bytes after it
+            # are corruption, not a legacy encoding to guess
+            # (guessing mojibakes the total label clean).
+            raise ValueError(
+                "file declares UTF-8 (BOM) but contains "
+                "invalid UTF-8 bytes; it is corrupt")
         if b"\xff" in raw:
             # 0xFF is invalid in UTF-8 and in every legacy
             # candidate below (Big5/GB18030/Shift_JIS/EUC-KR
@@ -3903,8 +3946,9 @@ def load_csv(path: Path) -> list[Sheet]:
     # silently default to comma on a semicolon file.
     _prev_field_limit = csv.field_size_limit(MAX_FIELD_CHARS)
     # Excel "sep=;" directive line names the delimiter.
-    sep_match = re.match(r"\ufeff?\s*sep\s*=\s*(.)\s*\r?\n",
-                         text, re.IGNORECASE)
+    sep_match = re.match(
+        r"\ufeff?\s*sep\s*=\s*(.)(?:\s*\r?\n|\s*\Z)",
+        text, re.IGNORECASE)
     if sep_match:
         delimiter = sep_match.group(1)
         text = text[sep_match.end():]
@@ -7997,9 +8041,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     if _lbl not in sheet.unread_parts:
                         sheet.unread_parts.append(_lbl)
                 if cell_type == "s":
-                    # Missing/out-of-range payload: disclose
-                    # and keep checking the rest, never a
-                    # silent clean or a whole-file exit 2.
+                    # Dangling shared-string index: corrupt
+                    # workbook, exit 2 (README contract) --
+                    # a warning would let --fail-on error
+                    # pass a total label never read.
                     try:
                         idx = int(raw) if raw is not None \
                             else -1
@@ -8008,8 +8053,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     if 0 <= idx < len(shared):
                         value = shared[idx]
                     else:
-                        _payload_missing("s")
-                        value = None
+                        raise ValueError(
+                            f"cell {coord(row, col)} has "
+                            f"dangling shared-string index "
+                            f"{raw!r}; the file is corrupt")
                     is_text = True
                 elif cell_type == "inlineStr":
                     is_elem = next(iter(_children(c_elem, "is")), None)
@@ -18947,7 +18994,10 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         signed = _cf
                         percent_row = False
                 if signed and sum(signed) < 0 and (
-                        _is_decrease_total(total_label_text)
+                        (_is_decrease_total(total_label_text)
+                         and not (_used_in_activity(
+                             total_label_text)
+                             and target < 0))
                         or (target > 0 and _cashflow_activity(
                             total_label_text) and re.search(
                             r"流出|used\s+in|outflow",
@@ -19096,6 +19146,27 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                 _v = -_v
                             _acts.append(_v)
                         if len(_acts) >= 2:
+                            # IAS 7 / GAAP fourth line: the
+                            # exchange-rate effect on cash
+                            # composes the net change too.
+                            for _o in _col_slice(
+                                    col, segment_start, r):
+                                if _o.number is None or \
+                                        _o.row in total_rows:
+                                    continue
+                                _lc = label_of(_o.row)
+                                _ll = normalize_label(
+                                    _lc.value).casefold() \
+                                    if _lc else ""
+                                if re.search(
+                                        r"effect of exchange|"
+                                        r"exchange rate changes|"
+                                        r"匯率變動對現金|"
+                                        r"汇率变动对现金|"
+                                        r"匯兌.*現金|"
+                                        r"foreign exchange.*cash",
+                                        _ll):
+                                    _acts.append(_o.number)
                             _combined = _acts
                     _act = _cashflow_activity(total_label_text)
                     _prev_act = _cashflow_activity(_lt_text)
@@ -19132,8 +19203,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         _parallel = True
                 if _combined is not None:
                     if sum(_combined) < 0 and (
-                            _is_decrease_total(
+                            (_is_decrease_total(
                                 total_label_text)
+                             and not (_used_in_activity(
+                                 total_label_text)
+                                 and target < 0))
                             or (target > 0 and re.search(
                                 r"流出|used\s+in|outflow",
                                 total_label_text))):
@@ -20744,7 +20818,10 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         continue  # cumulative subtotal column
                 _single_expected = left[0]
                 if _is_decrease_total(
-                        header_text.get(c, "")):
+                        header_text.get(c, "")) and not (
+                        _used_in_activity(
+                            header_text.get(c, ""))
+                        and cell_value < 0):
                     _sh = header_text.get(
                         left_cells[0].col, "") \
                         if left_cells else ""
@@ -21335,7 +21412,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             if _row_cumulative_candidate is not None:
                 candidates = [_row_cumulative_candidate]
             if _is_decrease_total(header_text.get(c, "")) \
-                    and candidates:
+                    and candidates and not (
+                    _used_in_activity(header_text.get(c, ""))
+                    and cell_value < 0):
                 candidates = [-cand if cand < 0 else cand
                               for cand in candidates]
             _shared_scales = {
