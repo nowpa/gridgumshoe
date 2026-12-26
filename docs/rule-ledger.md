@@ -19,7 +19,7 @@ R107, R112-R118, R127, Q13, Q20).
 ## Base rulebook (51)
 
 - R001 completion before publication: applies — QUEUE.md publish-day checklist (all gates before public/tag).
-- R002 name/trademark collision check: applies — README comparison + name check recorded in QUEUE.md freeze item (PyPI/npm availability).
+- R002 name/trademark collision check: applies — 2026-12-26 checks recorded in QUEUE.md: GitHub search finds only nowpa/gridgumshoe, PyPI and npm gridgumshoe/grid-gumshoe both 404; no trademark registry search claimed.
 - R003 original code only: applies — gridgumshoe.py original single file; no third-party code (zero dependencies).
 - R004 LICENSE attribution nowpa: applies — LICENSE (MIT, nowpa).
 - R005 no secrets or personal data: applies — gitleaks history scan recorded in QUEUE.md dry-run ledger (8.30.1, 2026-12-26, no leaks; re-run at freeze); noreply-only identity checked there (Dependabot bot exemption recorded).
@@ -96,7 +96,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R073 mutation threshold: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R074 critical-path coverage: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
 - R075 SBOM/provenance verification: deferred — SBOM deferred (zero dependencies); release attestation + SHA-256 apply via .github/workflows/release.yml.
-- R076 reproducible zip: applies — release.yml draft-first `git archive` zip + .sha256 + attestation (archive + checksum verified; no byte-for-byte reproducibility claim); QUEUE.md rollback note.
+- R076 reproducible zip: deferred — no byte-for-byte reproducibility claim in v0.1.0; release.yml draft-first `git archive` zip + .sha256 + attestation only. Trigger: first user request for reproducible builds.
 - R077 yank/rollback: applies — release.yml draft-first zip + .sha256 + attestation; QUEUE.md rollback note.
 - R078 support matrix/EOL: applies — SUPPORT.md (supported versions, Python 3.9+) + README CI matrix note (3.9/3.12/3.13 tested).
 - R079 dependency age: applies — zero runtime dependencies; GitHub Actions SHA-pinned in .github/workflows/ + Dependabot (.github/dependabot.yml) with QUEUE.md SLA item.
@@ -120,7 +120,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R094 elimination criteria: applies — docs/promotion-baseline.md elimination criteria (+90d).
 - R095 north-star metric: applies — docs/promotion-baseline.md north-star metric.
 - R096 10-second demo: applies — README first-screen demo + examples/ CI step.
-- R097 one-command install: applies — README Install is clone/cd/run (three commands, not literally one) of a single file; not on PyPI/uvx yet (Q13 deferred), stated plainly so no fake pip install.
+- R097 one-command install: deferred — README Install is clone/cd/run (three commands) of a single file; not on PyPI/uvx yet (Q13 deferred), stated plainly so no fake pip install. Trigger: PyPI/uvx packaging.
 - R098 first-run experience: applies — README demo; empty file exits 2 (never clean).
 - R099 dry-run/undo: not-applicable — checker never modifies input (nothing to undo); release dry-run is in QUEUE.md.
 - R100 config precedence: not-applicable — no config file; CLI flags only (README Usage).

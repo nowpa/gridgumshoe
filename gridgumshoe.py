@@ -1069,6 +1069,8 @@ def _metric_kind(text):
     t = text.casefold()
     if "功率" in t:
         return None  # power is not a rate despite 率
+    if re.search(r"(?<![a-z])db(?![a-z])|分貝|分贝", t):
+        return "db"
     if re.search(
             r"市佔|佔有|占有|份額|market\s+share|佔比|占比", t):
         return None  # composition share: parts sum to total
@@ -1128,7 +1130,9 @@ def _metric_kind(text):
         r"(?<![a-z])(?:ratio|multiple|index|coefficient|aqi|gini|bmi|eps)(?![a-z])|"
         r"倍數|指數|係數|每股盈餘|每小時|人均|日均|月均|"
         r"(?:負債權益|師生|流動|速動|利息保障)比|"
-        r"保障倍數|相關係數")
+        r"保障倍數|相關係數|"
+        r"(?<![a-z])(?:mean|rms|iqr|quartile|decile|ph|latency|mtbf|mttr)(?![a-z])|"
+        r"均方根|四分位距|四分位數|延遲|延迟|回應時間|修復時間|平均修復")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
@@ -1198,6 +1202,12 @@ def _weighted_cols(header_text, exclude_col=None):
 
 def _metric_verdict(kind, value, parts):
     """(ok, expectation) for a KPI total against its parts."""
+    if kind == "db":
+        import math as _math
+        hi = max(parts) + 10 * _math.log10(len(parts))
+        return (max(parts) - 0.11 <= value <= hi + 0.11,
+                f"between {_fmt(max(parts))} and "
+                f"{_fmt(hi)} (logarithmic sum)")
     if kind == "suppress":
         return (True, "not a sum of its parts")
     if kind == "unique":

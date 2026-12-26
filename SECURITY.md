@@ -37,9 +37,11 @@ GridGumshoe is built to be pointed at untrusted spreadsheets:
 - `.xlsx` parts are parsed with the standard library's XML parser
   and zip reader. Input is capped (256 MiB file / decompressed
   workbook, 2M cells, 10k zip entries, 1,024 worksheets,
-  100k defined names, 8,192-character formulas) and loading
-  plus checking share a
-  55-second budget; over-cap or over-budget input exits `2`,
+  100k defined names) and loading plus checking share a
+  55-second budget; over-cap or over-budget input exits `2`.
+  Formulas over Excel's 8,192-character limit warn
+  `unresolved-reference` instead (they are disclosed, not
+  silently checked clean),
   never a truncated or partial clean. A crafted file can still
   consume memory or CPU up to those caps, so run with ordinary
   OS limits if that matters in your environment.

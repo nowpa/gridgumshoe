@@ -5036,3 +5036,21 @@ class FreezeProbe15_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe16_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_stats_log_latency(self):
+        for good, bad in [
+                ("Item,Mean\nA,10\nB,20\nTotal,15\n",
+                 "Item,Mean\nA,10\nB,20\nTotal,30\n"),
+                ("Item,pH\nA,6\nB,8\nTotal,6.3\n",
+                 "Item,pH\nA,6\nB,8\nTotal,14\n"),
+                ("Item,dB\nA,80\nB,80\nTotal,83\n",
+                 "Item,dB\nA,80\nB,80\nTotal,160\n"),
+                ("Item,Latency\nA,100\nB,300\nTotal,200\n",
+                 "Item,Latency\nA,100\nB,300\nTotal,400\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
