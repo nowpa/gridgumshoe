@@ -6764,7 +6764,11 @@ class FreezeRound20261226A(unittest.TestCase):
         start = time.monotonic()
         self.assertEqual(
             self.run_csv("\n".join(rows) + "\n"), [])
-        self.assertLess(time.monotonic() - start, 10)
+        # Budget calibrated to the slowest CI runner
+        # (macos-26-intel: suite ~258s vs ~90s ubuntu);
+        # it guards against quadratic blowups (minutes),
+        # not runner speed. See test_chain_performance.
+        self.assertLess(time.monotonic() - start, 30)
         rows[-1] = "Total,999"
         self.assertTrue(self.run_csv("\n".join(rows) + "\n"))
 
@@ -6773,7 +6777,12 @@ class FreezeRound20261226A(unittest.TestCase):
         rows = ["x,1"] + [f"x,=B{i}+1" for i in range(1, 3000)]
         start = time.monotonic()
         self.run_csv("\n".join(rows) + "\n")
-        self.assertLess(time.monotonic() - start, 10)
+        # 1.58s locally but 11.55s on macos-26-intel
+        # py3.12 CI (2026-12-27, run 52011532116, the
+        # only red job of 11): the old 10s wall-clock
+        # budget measured runner speed, not the chain.
+        # 30s still catches a quadratic regression.
+        self.assertLess(time.monotonic() - start, 30)
 
 
 class FreezeRound20261226A2(unittest.TestCase):

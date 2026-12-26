@@ -133,6 +133,33 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 05:22 found 8 new P1 (freeze
+  stays reset; 04:52 B x3 fixed this round, 531 tests,
+  pushed 7e138b4; CI 10/11 green, macos-26-intel py3.12
+  red only on test_chain_performance wall-clock budget
+  11.55s vs 10s, calibrated to 30s with measurements).
+  A x2 (mainline-verified): NPV treats blank/text/bool/
+  error entries inside a range as a 0 period instead of
+  skipping them (100/blank/100 at 10% cached 173.554
+  flagged 166.041; direct NPV(0.1,TRUE,100) and error/
+  text args likewise); RATE solver bracket capped at
+  10 (1000%/period), correct cached 19 for
+  RATE(1,-20000,1000) flagged as error, guess unused.
+  B x3 (mainline-verified): "Total equity and
+  liabilities" unchecked (reverse order ok); simplified
+  归属于母公司所有者/股东的净利润 unchecked (TW ok,
+  少数股东损益 deducts); named cost/expense subtotals
+  營業成本合計/銷售費用合計/"Total cost of sales"/
+  "Total selling expenses" unchecked （營業費用合計 ok).
+  C x3: defined names quadratic (_entity_field_spans
+  rebuilds the name set per call; 8000 names 22KB
+  32.8s, 20000 exit 2); labelled "total" rows quadratic
+  despite the CHANGELOG claim (2000 item/total pairs
+  30KB 10.0s, 6000 pairs exit 2; subtotal shape fast);
+  Excel tables cubic (_sheet_tables overlap dedup scans
+  tables x _seen_entries; 1000 tables 12.0s, 2000
+  exit 2). Next mainline theme suggestion: B batch
+  (label vocabulary) or C defined-names cache (small).
 - [ ] Probe 2026-12-27 04:52 found 9 new P1 (freeze
   stays reset; 04:22 A x3 fixed 04:52 round, 528 tests,
   pushed f435c9c; 04:52 B x3 fixed 05:22 round, 531
