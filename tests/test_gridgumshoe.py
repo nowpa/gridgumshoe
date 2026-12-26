@@ -160,7 +160,7 @@ class Cli(unittest.TestCase):
     def cli(self, *args):
         return subprocess.run(
             [sys.executable, str(ROOT / "gridgumshoe.py"), *args],
-            capture_output=True, text=True, encoding="utf-8")
+            capture_output=True, text=True, encoding="utf-8", timeout=120)
 
     def test_messy_example_exit_1(self):
         r = self.cli(str(ROOT / "examples" / "messy.csv"))
@@ -190,8 +190,6 @@ class Cli(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class WeirdFormats(unittest.TestCase):
@@ -266,7 +264,7 @@ class WeirdFormats(unittest.TestCase):
             p.write_bytes(b"not a zip at all")
             r = subprocess.run(
                 [sys.executable, str(ROOT / "gridgumshoe.py"), str(p)],
-                capture_output=True, text=True, encoding="utf-8")
+                capture_output=True, text=True, encoding="utf-8", timeout=120)
             self.assertEqual(r.returncode, 2)
             self.assertNotIn("Traceback", r.stderr)
 
@@ -331,7 +329,7 @@ class FirstContact(unittest.TestCase):
                 p.write_text(data, encoding="utf-8")
             return subprocess.run(
                 [sys.executable, str(ROOT / "gridgumshoe.py"),
-                 *args, str(p)], capture_output=True, text=True, encoding="utf-8")
+                 *args, str(p)], capture_output=True, text=True, encoding="utf-8", timeout=120)
 
     def test_empty_csv_is_not_false_clean(self):
         for data in ("", "\n\n,,\n"):
@@ -537,7 +535,7 @@ class WindowsConsole(unittest.TestCase):
         r = subprocess.run(
             [sys.executable, str(ROOT / "gridgumshoe.py"),
              str(ROOT / "examples" / "clean.csv")],
-            capture_output=True, text=True, encoding="utf-8", env=env)
+            capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("No problems found", r.stdout)
 
@@ -1076,7 +1074,7 @@ class CheckerABRound20261225(unittest.TestCase):
             p.write_text("   \n  \n", encoding="utf-8")
             r = subprocess.run(
                 [sys.executable, str(ROOT / "gridgumshoe.py"), str(p)],
-                capture_output=True, text=True, encoding="utf-8")
+                capture_output=True, text=True, encoding="utf-8", timeout=120)
             self.assertEqual(r.returncode, 2)
             self.assertIn("no cells", r.stderr)
 
@@ -1507,12 +1505,12 @@ class ProbeRound20261225Late(unittest.TestCase):
             r = subprocess.run(
                 [sys.executable, str(ROOT / "gridgumshoe.py"),
                  "--format", "json", str(p)],
-                capture_output=True, text=True, encoding="utf-8")
+                capture_output=True, text=True, encoding="utf-8", timeout=120)
             self.assertEqual(json.loads(r.stdout)["schema_version"], 1)
             r = subprocess.run(
                 [sys.executable, str(ROOT / "gridgumshoe.py"),
                  "--format", "json", "--bogus"],
-                capture_output=True, text=True, encoding="utf-8")
+                capture_output=True, text=True, encoding="utf-8", timeout=120)
             self.assertEqual(r.returncode, 2)
             self.assertEqual(json.loads(r.stdout)["schema_version"], 1)
 
@@ -6078,7 +6076,7 @@ class FreezeProbe36_20261226(unittest.TestCase):
         import subprocess
         out = subprocess.run(
             [sys.executable, str(ROOT / "gridgumshoe.py"),
-             "--help"], capture_output=True, text=True)
+             "--help"], capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual(out.returncode, 0)
         for needle in ("the .csv, .xlsx or .xlsm file to check",
                        "report format", "Exit codes:",
@@ -6196,7 +6194,7 @@ class FreezeProbe39_20261226(unittest.TestCase):
         wrap = str(ROOT / "gridgumshoe_precommit.py")
         with tempfile.TemporaryDirectory() as d:
             Path(d, "-budget.csv").write_text(
-                "item,amount\na,10\nTotal,10\n", encoding="utf-8")
+                "item,amount\na,10\nTotal,10\n")
             for argv, want in ((["-budget.csv"], 0),
                                (["--f", "json", "-budget.csv"], 2),
                                (["--bogus", "-budget.csv"], 2),
@@ -6204,7 +6202,7 @@ class FreezeProbe39_20261226(unittest.TestCase):
                                  "-budget.csv"], 0)):
                 r = subprocess.run(
                     [sys.executable, wrap, *argv], cwd=d,
-                    capture_output=True, text=True)
+                    capture_output=True, text=True, encoding="utf-8", timeout=120)
                 self.assertEqual(r.returncode, want, argv)
 
 
@@ -6298,7 +6296,7 @@ class FreezeProbe40_20261226(unittest.TestCase):
                        "found at the faulty cell"):
             self.assertIn(needle, readme)
         baseline = (ROOT / "docs" / "promotion-baseline.md"
-                    ).read_text(encoding="utf-8")
+                   ).read_text(encoding="utf-8")
         for needle in ("+7, +14, +21 and +30 days",
                        "requires push access",
                        "views/clones for\n  GridGumshoe only"):
@@ -7149,7 +7147,7 @@ class FreezeRound20261226B4(unittest.TestCase):
             r = _sp.run(
                 [sys.executable,
                  str(ROOT / "gridgumshoe_precommit.py"),
-                 *args], capture_output=True, text=True)
+                 *args], capture_output=True, text=True, encoding="utf-8", timeout=120)
             self.assertEqual(r.returncode, 2, args)
             data = json.loads(r.stdout)
             self.assertEqual(data["schema_version"], 1)
@@ -7160,7 +7158,7 @@ class FreezeRound20261226B4(unittest.TestCase):
              str(ROOT / "gridgumshoe_precommit.py"),
              "--format", "json",
              str(ROOT / "examples" / "clean.csv")],
-            capture_output=True, text=True)
+            capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["findings"],
                          [])
@@ -8899,3 +8897,93 @@ class FreezeRound20261226Batch2(unittest.TestCase):
                 if x.code == "unresolved-reference"]
         self.assertTrue(any("more cell" in m for m in msgs),
                         msgs)
+
+
+class FreezeRound20261226Professional(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_professional_bounded(self):
+        clean = [
+            "Office,Realization %\nA,80%\nB,90%\nTotal,85%\n",
+            "分所,每合夥人客戶數\n台北,10\n高雄,20\n合計,15\n",
+            "Office,Days to Close\nA,10\nB,20\nTotal,15\n",
+        ]
+        cheat = [
+            "Office,Realization %\nA,80%\nB,90%\nTotal,170%\n",
+            "分所,每合夥人客戶數\n台北,10\n高雄,20\n合計,30\n",
+        ]
+        for text in clean:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in cheat:
+            self.assertIn("total-mismatch",
+                          {f.code for f in self.run_csv(text)},
+                          text)
+
+
+class FreezeRound20261226PropertyText(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_property_bounded(self):
+        clean = [
+            "Building,Vacancy %\nA,8%\nB,6%\nTotal,7%\n",
+            "大樓,出租%\nA,92%\nB,94%\n總計,93%\n",
+            "大樓,租金（元/坪）\nA,1000\nB,1200\n總計,1100\n",
+        ]
+        cheat = [
+            "Building,Vacancy %\nA,8%\nB,6%\nTotal,14%\n",
+            "大樓,出租%\nA,92%\nB,94%\n總計,186%\n",
+        ]
+        for text in clean:
+            self.assertEqual(self.run_csv(text), [], text)
+        for text in cheat:
+            self.assertIn("total-mismatch",
+                          {f.code for f in self.run_csv(text)},
+                          text)
+
+    def test_text_case_mapping_and_substitute(self):
+        f = self.run_csv('a,b\nstraße,"=UPPER(A2)"\n')
+        self.assertIn("unresolved-reference",
+                      {x.code for x in f})
+        f = self.run_csv(
+            'a,b\nabc,"=SUBSTITUTE(A2,\"\"\"\",\"\"x\"\",0)"\n')
+        self.assertIn("formula-error", {x.code for x in f})
+        self.assertEqual(
+            cs._magic_numbers('TEXTBEFORE(A1,"-",2)'), [])
+
+    def test_logic_info_and_lookup_ties(self):
+        # ISFORMULA/ISNONTEXT/T re-evaluate; IF over a
+        # blank is 0, not unverified.
+        f = self.run_csv(
+            'a,1\nb,"=ISNONTEXT(1/0)"\n')
+        self.assertNotIn("division-by-zero",
+                         {x.code for x in f})
+        self.assertEqual(
+            {x.code for x in self.run_csv(
+                'a,1\nb,\nc,"=IF(TRUE,B2,9)"\n')},
+            {"hardcoded-in-formula"})
+        # XMATCH approximate tie follows search direction.
+        sheets_text = "x\n1\n1\n2\n"
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            import pathlib as _pl
+            path = _pl.Path(d) / "t.csv"
+            path.write_text(sheets_text)
+            sheet = cs.load(path)[0]
+        self.assertEqual(cs._eval_formula(
+            "XMATCH(1,A2:A4,-1,1)", sheet, [], {}, {})[0],
+            1.0)
+        self.assertEqual(cs._eval_formula(
+            "XMATCH(1,A2:A4,-1,-1)", sheet, [], {}, {})[0],
+            2.0)
+        self.assertEqual(
+            cs._magic_numbers("XMATCH(A1,B1:B9,-1,-1)"), [])
+        # Auto KPI bare-% bounded.
+        self.assertEqual(self.run_csv(
+            "店,成交%\nA,30%\nB,50%\n總計,40%\n"), [])
+        self.assertIn("total-mismatch", {x.code for x in
+            self.run_csv(
+                "店,成交%\nA,30%\nB,50%\n總計,80%\n")})
+
+
+if __name__ == "__main__":
+    unittest.main()

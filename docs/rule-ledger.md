@@ -40,7 +40,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R020 flaky root-cause fix: applies — tests/test_gridgumshoe.py paired regression tests; no retry-masking in ci.yml.
 - R021 rename synchronisation: applies — dash naming decision in README/QUEUE.md (gridgumshoe vs grid-gumshoe).
 - R022 documentation staleness sweep: applies — README/CHANGELOG/QUEUE/skill truth sync; freeze grep list in QUEUE.md.
-- R023 performance budget: applies — caps in gridgumshoe.py (256 MiB, 2M cells/fields, 10k zip entries, 1,024 sheets, 100k names, 55s budget; formulas over 8,192 chars warn unresolved, not exit 2).
+- R023 performance budget: applies — caps in gridgumshoe.py (256 MiB, 2M cells/fields, 10k zip entries, 1,024 sheets, 100k names, 8M XML elements / 512 XML depth, 32,767-char string cap, streaming zip reads, 55s budget; formulas over 8,192 chars warn unresolved, not exit 2).
 - R024 resource caps: applies — same caps as R023; over-cap input and the 55s budget exit 2, never truncated clean; over-long formulas warn unresolved.
 - R025 path safety: applies — read-only input, no writes; zip/XML guards in load_xlsx (DOCTYPE/ENTITY refused).
 - R026 atomic output: applies — checker never writes input; report to stdout only (README Usage).
@@ -134,7 +134,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R108 date/timezone: applies — serial-60/date handling in gridgumshoe.py; Asia/Taipei dates in QUEUE.md.
 - R109 number/currency formats: applies — parse_number money formats + README real-world files.
 - R110 Unicode normalization: applies — load_csv encodings/delimiters; normalize_label in gridgumshoe.py.
-- R111 large-file streaming: not-applicable — no streaming; input is capped (256 MiB / 2M cells) and over-cap exits 2, never a truncated clean. Revisit only if real files hit the cap.
+- R111 large-file streaming: applies — zip parts are read streaming against the 256 MiB decompressed budget and CSV is read under the cell cap; over-cap exits 2, never a truncated clean.
 - R112 concurrency locks: not-applicable — single-file, single-run; no shared state to lock.
 - R113 cache invalidation: not-applicable — no persistent/cross-run cache; in-process lru_cache only, nothing to invalidate.
 - R114 browser matrix: not-applicable — no web surface; CI matrix is OS/Python (.github/workflows/ci.yml).
@@ -208,9 +208,9 @@ Numbering matches the memory PDF 24-item queue exactly
 - Q11 CapOrClean PR sticky comment: coordinator/other-project.
 - Q12 false-positive benchmark: deferred — trigger: first batch of external false-positive reports or a competitor comparison run; paired must-flag/clean tests meanwhile.
 - Q13 PyPI/uvx: deferred — post-v0.1.0 thin-packaging evaluation (QUEUE.md).
-- Q14 Homebrew/Docker: deferred — post-v0.1.0 (QUEUE.md).
-- Q15 MCP wrapper: deferred — post-v0.1.0 (QUEUE.md).
-- Q16 VS Code extension evaluation: deferred — post-v0.1.0 (QUEUE.md).
+- Q14 Homebrew/Docker: deferred — post-v0.1.0 (docs/rule-applicability.md roadmap).
+- Q15 MCP wrapper: deferred — post-v0.1.0 (docs/rule-applicability.md roadmap).
+- Q16 VS Code extension evaluation: deferred — post-v0.1.0 (docs/rule-applicability.md roadmap).
 - Q17 examples CI: applies — demo step in ci.yml (messy exit 1, clean exit 0).
 - Q18 roadmap/elimination criteria: applies — QUEUE.md roadmap + docs/promotion-baseline.md elimination criteria.
 - Q19 promotion: deferred — after public release; nowpa timing/accounts pending.

@@ -53,6 +53,9 @@ ERROR_TOKENS = ("#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!",
                 "#VALEUR!", "#NOM?", "#RÉF!", "#WERT!", "#BEZUG!",
                 "#VALOR!", "#NOMBRE?", "#¡DIV/0!", "#NOME?",
                 "#VALORE!", "#WAARDE!", "#NAAM?", "#VERW!")
+_ERROR_TOKEN_RE = re.compile(
+    "|".join(re.escape(t) for t in ERROR_TOKENS),
+    re.IGNORECASE)
 # Real sheets rarely label a total with the bare word "Total":
 # "Total:", "Total Amount", "Grand Total ($)" and "Amount Total"
 # are at least as common, and missing the label means a wrong
@@ -416,7 +419,7 @@ _ID_HEADER = re.compile(
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
-    r"會員|会员|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
+    r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
     r"班級|病歷號|床號|航班|座位|區碼|條碼", re.IGNORECASE)
 _EXCL_TAX = re.compile(
@@ -1492,7 +1495,9 @@ def _metric_kind(text):
             r"unit\s+(?:cost|price)|單位成本|單價|"
             r"房價|坪效|severity|每(?:筆|單|客|件|戶|車|店|坪|房|晚)|"
             r"[件單筆客車店戶]均|ticket|每(?:位|名|人)|"
-            r"人均|戶均|户均|(?<![a-z])per(?![a-z])", t):
+            r"人均|戶均|户均|(?<![a-z])per(?![a-z])|"
+            r"每(?:律師|律师|合夥人|合伙人|會計師|会计师|"
+            r"員工|员工)|/(?:律師|律师|合夥人|合伙人)", t):
         return None  # additive count/amount, not a rate
     if re.search(r"vo2\s*max|peak\s+flow|"
                  r"cumulative\s+layout\s+shift", t):
@@ -1522,6 +1527,31 @@ def _metric_kind(text):
     if re.search(r"time\s+to\s+fill|hourly\s+(?:wage|pay)|"
                  r"時薪|时薪|日薪|招募天數|招募天数", t):
         return "bounded"
+    if re.search(r"(?:續會|续会|回訪|回访|滿班|满班|爽約|"
+                 r"爽约|退會|退会|退費|退费|體驗轉換|"
+                 r"体验转换|滲透|渗透|場地使用|场地使用|"
+                 r"出席|會員留存|会员留存)\s*%|"
+                 r"(?:penetration|usage)\s*%|"
+                 r"(?:回訪客|回访客|PT\s*會員|PT\s*会员|續約|"
+                 r"续约)占比|/(?:教練|教练|教室|會員|会员)", t):
+        return "bounded"
+    if re.search(r"(?:vacancy|collection|cap|lease\s+expiry)"
+                 r"\s*(?:%|rate)|"
+                 r"(?:出租|租賃|租赁|空置|收繳|收缴|續租|续租)"
+                 r"\s*(?:%|率)|/(?:坪|車位|车位)|"
+                 r"租期|修繕天數|修缮天数|lease\s+term|"
+                 r"租約到期占比|租约到期占比|"
+                 r"repair\s+days", t):
+        return "bounded"
+    if re.search(r"(?:realization|win|renewal|收款|勝訴|"
+                 r"胜诉|續約|续约|壞帳|坏账)\s*%|"
+                 r"每(?:律師|律师|合夥人|合伙人|會計師|"
+                 r"会计师|員工|员工)|"
+                 r"/(?:律師|律师|合夥人|合伙人|會計師|"
+                 r"会计师|員工|员工)|"
+                 r"(?:結案|结案|收款|回款)天數|"
+                 r"days\s+to\s+close|勝訴占比|胜诉占比", t):
+        return "bounded"
     if re.search(r"單次.{0,4}成本|单次.{0,4}成本|"
                  r"千次.{0,4}成本|"
                  r"(?:點擊|点击|觀看|观看|轉換|转换|互動|互动|"
@@ -1541,6 +1571,45 @@ def _metric_kind(text):
                  r"價格\s*[（(]元/|价格\s*[（(]元/|"
                  r"(?:on[- ]time\s+delivery|otd|cost\s+saving|"
                  r"stockout|supplier\s+return)\s*%", t):
+        return "bounded"
+    if re.search(r"(?:試駕成交|试驾成交|回廠|回厂|"
+                 r"車間利用|车间利用|保固索賠|保固索赔|"
+                 r"成交|續保|续保)\s*%|"
+                 r"(?:customer\s+return|first\s+time\s+fix|"
+                 r"closing)\s*%|days\s+supply|庫存天數|"
+                 r"库存天数|庫存供應天數|库存供应天数|"
+                 r"finance\s+penetration|"
+                 r"per[- ]salesperson|每位顧問|每位顾问|"
+                 r"(?<![a-z])ftfr(?![a-z])|零件周轉|零件周转|"
+                 r"周轉次數|周转次数|一次修復|一次修复", t):
+        return "bounded"
+    if re.search(r"(?:food\s+cost|labor|labour|waste|"
+                 r"delivery|franchised|complaint|repeat)"
+                 r"\s*%|(?:食材成本|外送|加盟|投訴|投诉|"
+                 r"回頭客|回头客)(?:%|占比|佔比|比例)|"
+                 r"每(?:座位|席).{0,4}(?:營收|营收|收入)|"
+                 r"座位營收|座位营收|revenue\s*/\s*seat|"
+                 r"(?<![a-z])(?:revpash|sssg)(?![a-z])|"
+                 r"翻桌次數|翻桌次数|table\s+turns|"
+                 r"wait\s+time|等位時間|等位时间|"
+                 r"出餐時間|出餐时间", t):
+        return "bounded"
+    if re.search(r"(?:會員|会员|促銷|促销|退貨|退货|"
+                 r"缺貨|缺货|斷貨|断货|盤損|盘损|毛利|"
+                 r"折扣|外送|加盟).{0,4}(?:占比|佔比|比例)|"
+                 r"(?:member|promo|promotion)\s+"
+                 r"(?:sales\s+)?share|"
+                 r"(?:shrinkage|sell[- ]through|return|"
+                 r"comp\s+sales|oos|markdown)\s*%|"
+                 r"(?:盤損|盘损|缺貨|缺货|售罄|退貨|退货)"
+                 r"\s*%|(?<![a-z])(?:atv|upt|sss|dioh)"
+                 r"(?![a-z])|same\s+store\s+sales\s*%|"
+                 r"進店轉換|进店转换|件單比|件单比|"
+                 r"basket\s+size|客單金額|客单金额|"
+                 r"每平方公尺|每平方米|員工均|员工均|"
+                 r"days\s+of\s+inventory|周轉日數|周转日数|"
+                 r"售罄進度|售罄进度|會員貢獻度|会员贡献度",
+                 t):
         return "bounded"
     if re.search(
             r"市佔|佔有|占有|份額|market\s+share|佔比|占比", t):
@@ -1704,7 +1773,8 @@ def _metric_kind(text):
         return "rate-stack"
     if re.search(_bounded, t) or _rate:
         return "bounded"
-    if re.search(r"minimum|(?<![a-z])min(?![a-z])|trough|最小值|最低", t):
+    if re.search(r"minimum|(?<![a-z])min(?![a-z])|trough|最小值|最低",
+                 re.sub(r"\(\s*min\s*\)", "", t)):
         return "trough"
     if re.search(
             r"cumulative|累計|累计|(?<![a-z])ytd(?![a-z])|"
@@ -3302,6 +3372,73 @@ def _find(elem, name: str):
 
 
 
+def _unguarded_fault(scrubbed):
+    """True when a CF/DV formula has an unguarded error
+    literal or literal division by zero. Guarded spans
+    (ISERROR/IFERROR/ISNA/... arguments) and the dead
+    branch of a literal IF cannot fault at runtime."""
+    scan = scrubbed
+    for match in list(re.finditer(
+            r"\b(?:ISERROR|ISERR|IFERROR|IFNA|ISNA|ISNUMBER|"
+            r"ISTEXT|ISBLANK|ISLOGICAL|ISREF|ISNONTEXT|"
+            r"ISFORMULA|ERROR\.TYPE|TYPE)\s*\(",
+            scan, re.IGNORECASE)):
+        depth, end = 0, None
+        for i in range(match.end() - 1, len(scan)):
+            if scan[i] == "(":
+                depth += 1
+            elif scan[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end is not None:
+            scan = scan[:match.start()] + " " * (
+                end - match.start() + 1) + scan[end + 1:]
+    for match in list(re.finditer(
+            r"\bIF\s*\(\s*(TRUE|FALSE|[+-]?\d+(?:\.\d*)?)"
+            r"\s*,", scan, re.IGNORECASE)):
+        depth, end = 0, None
+        open_at = scan.index("(", match.start())
+        for i in range(open_at, len(scan)):
+            if scan[i] == "(":
+                depth += 1
+            elif scan[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    end = i
+                    break
+        if end is None:
+            continue
+        args = _split_args(scan[match.end():end])
+        if len(args) < 2:
+            continue
+        cond = match.group(1).upper()
+        truthy = cond == "TRUE" or (
+            cond not in ("TRUE", "FALSE")
+            and float(cond) != 0)
+        # args[0] is the remainder after "cond," split:
+        # rebuild full arg list from the opening paren.
+        full = _split_args(
+            scan[scan.index("(", match.start()) + 1:end])
+        dead = 2 if truthy else 1
+        if dead >= len(full):
+            continue
+        cursor = scan.index("(", match.start()) + 1
+        for j, arg in enumerate(full):
+            pos = scan.find(arg, cursor, end) if arg else -1
+            if pos < 0:
+                continue
+            cursor = pos + len(arg)
+            if j == dead:
+                scan = scan[:pos] + " " * len(arg) + \
+                    scan[pos + len(arg):]
+    if any(tok in scan.upper() for tok in ERROR_TOKENS):
+        return True
+    scan = _ERROR_TOKEN_RE.sub(" ", scan)
+    return bool(re.search(
+        r"/\s*0(?:\.0+)?(?![\d.])", scan))
+
 def _scrub_strings(formula: str) -> str:
     """Blank out "..." string literals (with "" escapes).
 
@@ -3635,6 +3772,13 @@ _EXCEL_FUNCTIONS = {
     "IMEXP", "IMLN", "IMLOG10", "IMLOG2", "IMPOWER",
     "IMPRODUCT", "IMREAL", "IMSEC", "IMSECH", "IMSIN",
     "IMSINH", "IMSQRT", "IMSUB", "IMSUM", "IMTAN",
+    "ARRAYTOTEXT", "VALUETOTEXT", "REGEXTEST",
+    "REGEXEXTRACT", "REGEXREPLACE", "UNICODE", "UNICHAR",
+    "NUMBERVALUE", "DOLLAR", "REPLACEB", "LEFTB", "RIGHTB",
+    "MIDB", "LENB", "BAHTTEXT", "PHONETIC", "ASC", "JIS",
+    "DBCS", "TEXTBEFORE", "TEXTAFTER", "FIXED",
+    "DAYS360", "ISOWEEKNUM", "WORKDAY.INTL",
+    "NETWORKDAYS.INTL",
     "BIN2DEC", "BIN2HEX", "BIN2OCT", "DEC2BIN", "DEC2HEX",
     "DEC2OCT", "HEX2BIN", "HEX2DEC", "HEX2OCT", "OCT2BIN",
     "OCT2DEC", "OCT2HEX", "DELTA", "GESTEP",
@@ -3659,6 +3803,7 @@ _REEVALUATED_FUNCTIONS = {
     "DATEDIF", "WORKDAY", "CHAR", "CODE", "TEXT", "NA",
     "ISERROR", "ISERR", "ISNA", "ISBLANK", "ISNUMBER",
     "ISTEXT", "ISLOGICAL", "ISREF", "TYPE", "ERROR.TYPE",
+    "ISFORMULA", "ISNONTEXT", "T",
     "N", "TRUE", "FALSE",
     "PMT", "PV", "FV", "NPER", "IPMT", "PPMT", "NPV",
     "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2",
@@ -3671,9 +3816,12 @@ _REEVALUATED_FUNCTIONS = {
     "TRIM", "SUBSTITUTE", "REPLACE", "CONCATENATE",
     "CONCAT", "TEXTJOIN", "FIND", "SEARCH", "HOUR",
     "XMATCH", "LOOKUP", "XOR", "MROUND", "CEILING",
+    "QUOTIENT", "SUMSQ", "SERIESSUM", "MULTINOMIAL",
     "FLOOR", "CEILING.MATH", "FLOOR.MATH",
     "CEILING.PRECISE", "FLOOR.PRECISE", "ISO.CEILING",
     "MINUTE", "SECOND", "WEEKNUM", "YEARFRAC",
+    "ISOWEEKNUM", "DAYS360", "WORKDAY.INTL",
+    "NETWORKDAYS.INTL", "DATEVALUE", "TIMEVALUE",
     "MEDIAN", "MODE", "MODE.SNGL", "STDEV", "STDEV.S",
     "STDEV.P", "VAR", "VAR.S", "VAR.P", "LARGE", "SMALL",
     "PERCENTILE", "PERCENTILE.INC", "PERCENTILE.EXC",
@@ -5354,11 +5502,8 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 qualified=sheet.qualified_names) or \
                                 _volatile_via_names(
                                     _ft, sheet.defined_names) or \
-                                any(tok in _scrub.upper()
-                               for tok in ERROR_TOKENS) \
-                                or re.search(
-                                r"/\s*0(?:\.0+)?(?![\d.])",
-                                _scrub, re.IGNORECASE) or any(
+                                _unguarded_fault(_scrub) \
+                                or any(
                                 (q.group(1) or q.group(2)
                                  ).replace("''", "'").casefold()
                                 not in {n.casefold()
@@ -5788,14 +5933,13 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         sheet.tables,
                         qualified=sheet.qualified_names) \
                         or _volatile_via_names(
-                        text, sheet.defined_names) or any(
-                        tok in _scrub.upper()
-                        for tok in ERROR_TOKENS) \
+                        text, sheet.defined_names) \
+                        or _unguarded_fault(_scrub) \
                         or re.search(
                         r"\b(?:INDIRECT|OFFSET)\s*\(|"
                         r"\[(?:\d+|[^\]]*\."
                         r"(?:xlsx|xlsm|xlsb|xls|csv|xltx|xltm|"
-                        r"xlam))\]|/\s*0(?:\.0+)?(?![\d.])",
+                        r"xlam))\]",
                         _scrub, re.IGNORECASE)
                     if not bad and "[" in text:
                         # Table1[Amount] is fine only if the
@@ -6124,14 +6268,19 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                         raise ValueError(
                             f"cell {coord(row, col)} has invalid "
                             f"date value {raw!r}; the file is corrupt")
+                    if when.tzinfo is not None:
+                        # Convert to UTC; dropping the offset
+                        # would give one instant two serials.
+                        when = when.astimezone(
+                            datetime.timezone.utc).replace(
+                                tzinfo=None)
                     epoch = datetime.datetime(1904, 1, 1) \
                         if date1904 else datetime.datetime(
                             1899, 12, 30)
-                    value = (when.replace(tzinfo=None) - epoch
+                    value = (when - epoch
                              ).total_seconds() / 86400.0
-                    if not date1904 and when.replace(
-                            tzinfo=None) < datetime.datetime(
-                                1900, 3, 1):
+                    if not date1904 and when < \
+                            datetime.datetime(1900, 3, 1):
                         value -= 1  # fictitious 1900-02-29
                 elif raw is not None:
                     if raw.strip().lower() in (
@@ -6505,13 +6654,22 @@ _STRUCTURAL_ARGS = {
     "HEX2OCT": {1}, "OCT2BIN": {1}, "OCT2HEX": {1},
     "BITLSHIFT": {1}, "BITRSHIFT": {1},
     "BESSELI": {1}, "BESSELJ": {1}, "BESSELK": {1},
-    "BESSELY": {1}, "IMPOWER": {1}, "GESTEP": {1}, "TRIMMEAN": {1}, "COLUMN": set(),
+    "BESSELY": {1}, "IMPOWER": {1}, "GESTEP": {1},
+    "TEXTBEFORE": {2, 3, 4}, "TEXTAFTER": {2, 3, 4},
+    "REGEXEXTRACT": {2, 3}, "REGEXREPLACE": {3, 4},
+    "UNICHAR": {0}, "FIXED": {1}, "DOLLAR": {1},
+    "LEFTB": {1}, "RIGHTB": {1}, "MIDB": {1, 2},
+    "REPLACEB": {1, 2}, "YEARFRAC": {2},
+    "WORKDAY.INTL": {1, 2}, "NETWORKDAYS.INTL": {2},
+    "DAYS360": {2}, "TRIMMEAN": {1}, "COLUMN": set(),
     "ROW": set(), "TAKE": {1, 2}, "DROP": {1, 2},
     "POWER": {1}, "EDATE": {1}, "EOMONTH": {1},
     "QUARTILE": {1}, "QUARTILE.INC": {1}, "QUARTILE.EXC": {1},
     "WEEKNUM": {1}, "REPLACE": {1, 2}, "SUBSTITUTE": {3},
     "BASE": {1, 2}, "LOG": {1},
     "SEQUENCE": {0, 1, 2, 3}, "RANDARRAY": {0, 1, 2, 3, 4},
+    "XMATCH": {2, 3}, "EXPAND": {1, 2}, "TOCOL": {1, 2},
+    "TOROW": {1, 2}, "WRAPROWS": {1}, "WRAPCOLS": {1},
     "SORT": {1, 2}, "SORTBY": set(), "UNIQUE": {1, 2},
 }
 _FUNC_CALL = re.compile(r"\b([A-Z][A-Z0-9.]*)\s*\(", re.IGNORECASE)
@@ -6953,7 +7111,7 @@ def _blank_iferror(formula: str) -> str:
     chars = list(result)
     for match in re.finditer(
             r"\b(?:ISERROR|ISERR|ISNA|ISNUMBER|ISTEXT|"
-            r"ISBLANK|ISLOGICAL|ISREF|ERROR\.TYPE|TYPE)"
+            r"ISBLANK|ISLOGICAL|ISREF|ISNONTEXT|ISFORMULA|ERROR\.TYPE|TYPE)"
             r"\s*\(", result, re.IGNORECASE):
         depth = 0
         for i in range(match.end() - 1, len(result)):
@@ -7112,7 +7270,7 @@ class _Parser:
             return ("error", text.upper())
         if kind in ("ref", "range"):
             if kind == "ref" and self.peek() == ("op", "("):
-                self.pos -= 1
+                # LOG10( is a function, not cell LOG10.
                 kind, text = "name", text
             else:
                 return ("ref", text.replace(" ", ""), None)
@@ -8246,7 +8404,8 @@ class _Evaluator:
                 raise _KnownError(f"{fn} arity")
             return fn == "TRUE"
         if fn in ("ISERROR", "ISERR", "ISNA", "ISBLANK",
-                  "ISNUMBER", "ISTEXT", "ISLOGICAL"):
+                  "ISNUMBER", "ISTEXT", "ISLOGICAL",
+                  "ISNONTEXT"):
             if len(args) != 1:
                 raise _KnownError(f"{fn} arity")
             try:
@@ -8258,14 +8417,36 @@ class _Evaluator:
                     return exc.kind != "na"
                 if fn == "ISNA":
                     return exc.kind == "na"
-                return False  # ISNUMBER/ISTEXT/... of an error
+                # ISNONTEXT of an error is TRUE; the rest
+                # are FALSE.
+                return fn == "ISNONTEXT"
             return {
                 "ISERROR": False, "ISERR": False, "ISNA": False,
                 "ISBLANK": value is None,
                 "ISNUMBER": isinstance(value, (int, float))
                 and not isinstance(value, bool),
                 "ISTEXT": isinstance(value, str),
-                "ISLOGICAL": isinstance(value, bool)}[fn]
+                "ISLOGICAL": isinstance(value, bool),
+                "ISNONTEXT": not isinstance(value, str)}[fn]
+        if fn == "ISFORMULA":
+            if len(args) != 1:
+                raise _KnownError("ISFORMULA arity")
+            try:
+                raw = self.eval(args[0])
+            except _KnownError:
+                return False
+            if isinstance(raw, _Range):
+                r1, r2, c1, c2 = raw.bounds
+                if r1 != r2 or c1 != c2:
+                    return False
+                cell = self.sheet.cells.get((r1, c1))
+                return bool(cell is not None and cell.formula)
+            return False
+        if fn == "T":
+            if len(args) != 1:
+                raise _KnownError("T arity")
+            value = self.scalar(self.eval(args[0]))
+            return value if isinstance(value, str) else ""
         if fn in ("TYPE", "ERROR.TYPE", "ISREF", "N"):
             if len(args) != 1:
                 raise _KnownError(f"{fn} arity")
@@ -8721,7 +8902,8 @@ class _Evaluator:
                     raise _KnownError("error in lookup table")
                 key = self.cell_scalar(key_cell)
                 if exact:
-                    if _exact_match(key_cell, lookup, self.sheet.all_text):
+                    if _exact_match(key_cell, lookup, self.sheet.all_text,
+                                 self.cell_scalar(key_cell)):
                         chosen = row
                         break
                 elif _compare("<=", key, lookup):
@@ -8822,7 +9004,8 @@ class _Evaluator:
             chosen = None
             for i, cell in enumerate(cells, start=1):
                 if match_type == 0:
-                    if _exact_match(cell, lookup, self.sheet.all_text):
+                    if _exact_match(cell, lookup, self.sheet.all_text,
+                                 self.cell_scalar(cell)):
                         return float(i)
                 elif match_type > 0:
                     key = self.cell_scalar(cell)
@@ -9026,12 +9209,16 @@ class _Evaluator:
                   "DEGREES", "LOG", "LN", "LOG10", "EXP",
                   "FACT", "FACTDOUBLE", "COMBIN", "COMBINA",
                   "PERMUT", "PERMUTATIONA", "GCD", "LCM",
-                  "EVEN", "ODD", "SQRTPI",
+                  "EVEN", "ODD", "SQRTPI", "QUOTIENT", "SUMSQ",
+                  "SERIESSUM", "MULTINOMIAL",
                   "LEFT", "RIGHT", "MID", "UPPER", "LOWER",
                   "PROPER", "TRIM", "SUBSTITUTE", "REPLACE",
                   "CONCATENATE", "CONCAT", "TEXTJOIN",
                   "FIND", "SEARCH", "HOUR", "MINUTE",
                   "SECOND", "WEEKNUM", "YEARFRAC",
+                  "ISOWEEKNUM", "DAYS360", "WORKDAY.INTL",
+                  "NETWORKDAYS.INTL", "DATEVALUE",
+                  "TIMEVALUE",
                   "MROUND", "CEILING", "FLOOR",
                   "CEILING.MATH", "FLOOR.MATH",
                   "CEILING.PRECISE", "FLOOR.PRECISE",
@@ -9124,7 +9311,8 @@ class _Evaluator:
                             "*", "~*").replace("?", "~?") \
                             if isinstance(lookup, str) \
                             else lookup
-                        matched = _exact_match(cell, criteria, self.sheet.all_text)
+                        matched = _exact_match(cell, criteria, self.sheet.all_text,
+                                     self.cell_scalar(cell))
                     else:
                         matched = isinstance(lookup, str) and \
                             cell is not None and isinstance(
@@ -9141,12 +9329,12 @@ class _Evaluator:
                     if match_mode == -1 and _compare(
                             "<=", key, probe):
                         if best is None or _compare(
-                                ">=", key, best[1]):
+                                ">", key, best[1]):
                             best = (i, key)
                     if match_mode == 1 and _compare(
                             ">=", key, probe):
                         if best is None or _compare(
-                                "<=", key, best[1]):
+                                "<", key, best[1]):
                             best = (i, key)
                 if best is None:
                     raise _KnownError("XMATCH not found",
@@ -9231,7 +9419,8 @@ class _Evaluator:
                         # XLOOKUP exact mode has no wildcards:
                         # pass the escaped criteria so a literal
                         # * in the lookup stays literal.
-                        matched = _exact_match(key_cell, criteria, self.sheet.all_text)
+                        matched = _exact_match(key_cell, criteria, self.sheet.all_text,
+                                     self.cell_scalar(key_cell))
                     else:
                         # Wildcard mode: the lookup is a text
                         # pattern, never a criteria operator
@@ -9377,13 +9566,77 @@ class _Evaluator:
                 if x <= 0 or base <= 0 or base == 1:
                     raise _KnownError("LOG domain")
                 return math.log(x, base)
+            if fn == "QUOTIENT":
+                arity(2)
+                if num(1) == 0:
+                    raise _KnownError("QUOTIENT by zero")
+                return float(int(float(
+                    f"{num(0) / num(1):.15g}")))
+            if fn == "SUMSQ":
+                total = 0.0
+                for a in args:
+                    v = self.eval(a)
+                    if isinstance(v, _Range):
+                        for c in self.range_cells(v.bounds,
+                                                  sheet=v.sheet):
+                            n = self.cell_number(c)
+                            if n is not None:
+                                total += n * n
+                    else:
+                        n = self.number(v)
+                        total += n * n
+                return total
+            if fn == "MULTINOMIAL":
+                vals = []
+                for a in args:
+                    v = self.eval(a)
+                    if isinstance(v, _Range):
+                        vals += [self.cell_number(c)
+                                 for c in self.range_cells(
+                                     v.bounds, sheet=v.sheet)]
+                    else:
+                        vals.append(self.number(v))
+                vals = [int(float(f"{v:.15g}")) for v in vals
+                        if v is not None]
+                if any(v < 0 for v in vals):
+                    raise _KnownError("MULTINOMIAL domain")
+                total_n = sum(vals)
+                if total_n > 170:
+                    raise _KnownError("MULTINOMIAL overflow")
+                result = math.factorial(total_n)
+                for v in vals:
+                    result //= math.factorial(v)
+                return float(result)
+            if fn == "SERIESSUM":
+                arity(4)
+                x, n0, m = num(0), num(1), num(2)
+                coeffs = self.eval(args[3])
+                if isinstance(coeffs, _Range):
+                    cs_ = [self.cell_number(c) for c in
+                           self.range_cells(coeffs.bounds,
+                                            sheet=coeffs.sheet)]
+                else:
+                    cs_ = [self.number(coeffs)]
+                return sum((c or 0.0) * x ** (n0 + i * m)
+                           for i, c in enumerate(cs_))
             if fn in ("COMBIN", "COMBINA", "PERMUT",
                       "PERMUTATIONA", "GCD", "LCM"):
                 arity(2) if fn != "GCD" and fn != "LCM" \
                     else arity(1, 255)
                 if fn in ("GCD", "LCM"):
-                    vals = [int(self.number(self.eval(a)))
-                            for a in args]
+                    vals = []
+                    for a in args:
+                        v = self.eval(a)
+                        if isinstance(v, _Range):
+                            vals += [
+                                int(float(f"{n:.15g}"))
+                                for c in self.range_cells(
+                                    v.bounds, sheet=v.sheet)
+                                if (n := self.cell_number(c))
+                                is not None]
+                        else:
+                            vals.append(int(float(
+                                f"{self.number(v):.15g}")))
                     if any(v < 0 for v in vals):
                         raise _KnownError(f"{fn} domain")
                     if fn == "GCD":
@@ -9393,13 +9646,20 @@ class _Evaluator:
                         if v == 0:
                             return 0.0
                         result = result // math.gcd(result, v) * v
-                        if result > 10 ** 308:
+                        if result > 2 ** 1024:
                             raise _KnownError("LCM overflow")
                     return float(result)
-                n, k = int(num(0)), int(num(1))
-                if n < 0 or k < 0 or (fn != "COMBINA"
-                                      and k > n):
+                if num(0) < 0 or num(1) < 0:
                     raise _KnownError(f"{fn} domain")
+                n = int(float(f"{num(0):.15g}"))
+                k = int(float(f"{num(1):.15g}"))
+                if fn not in ("COMBINA", "PERMUTATIONA") \
+                        and k > n:
+                    raise _KnownError(f"{fn} domain")
+                if fn == "COMBIN" and k in (0, n):
+                    return 1.0
+                if fn == "COMBIN" and k == 1:
+                    return float(n)
                 # Bound before building big integers: a tiny
                 # CSV must not hang the checker (FACT(1e7)).
                 if fn == "PERMUTATIONA":
@@ -9435,9 +9695,9 @@ class _Evaluator:
                     raise _KnownError("EXP overflow")
                 return math.exp(x)
             if fn in ("FACT", "FACTDOUBLE"):
-                n = int(x)
-                if n < 0:
+                if x < 0:
                     raise _KnownError("FACT domain")
+                n = int(float(f"{x:.15g}"))
                 if fn == "FACT":
                     if n > 170:
                         raise _KnownError("FACT overflow")
@@ -9496,7 +9756,10 @@ class _Evaluator:
                   "ISO.CEILING": (1, 2),
                   "HOUR": (1, 1), "MINUTE": (1, 1),
                   "SECOND": (1, 1), "WEEKNUM": (1, 2),
-                  "YEARFRAC": (2, 3)}
+                  "YEARFRAC": (2, 3), "ISOWEEKNUM": (1, 1),
+                  "DAYS360": (2, 3), "WORKDAY.INTL": (2, 4),
+                  "NETWORKDAYS.INTL": (2, 4),
+                  "DATEVALUE": (1, 1), "TIMEVALUE": (1, 1)}
         if fn in _arity and not (
                 _arity[fn][0] <= len(args) <= _arity[fn][1]):
             raise _KnownError(f"{fn} arity")
@@ -9509,7 +9772,8 @@ class _Evaluator:
                   "DEGREES", "LOG", "LN", "LOG10", "EXP",
                   "FACT", "FACTDOUBLE", "COMBIN", "COMBINA",
                   "PERMUT", "PERMUTATIONA", "GCD", "LCM",
-                  "EVEN", "ODD", "SQRTPI"):
+                  "EVEN", "ODD", "SQRTPI", "QUOTIENT",
+                  "SUMSQ", "SERIESSUM", "MULTINOMIAL"):
             return self._math_fn(fn, args)
         if fn == "TEXT":
             value = self.scalar(self.eval(args[0]))
@@ -9578,10 +9842,18 @@ class _Evaluator:
                     if count else []))
             if fn in ("UPPER", "LOWER", "PROPER", "TRIM"):
                 text = arg_text(0)
-                if fn == "UPPER":
-                    return checked(text.upper())
-                if fn == "LOWER":
-                    return checked(text.lower())
+                if fn in ("UPPER", "LOWER"):
+                    _mapped = text.upper() if fn == "UPPER" \
+                        else text.lower()
+                    if len(_mapped) != len(text) or any(
+                            len(ch.upper()) != 1
+                            or len(ch.lower()) != 1
+                            for ch in text):
+                        # Excel maps 1:1 (ß stays ß); Python
+                        # full mapping expands. Disclose.
+                        raise _Unknown(
+                            f"{fn} full case mapping")
+                    return checked(_mapped)
                 if fn == "TRIM":
                     # Excel TRIM: ASCII spaces only.
                     return checked(re.sub(
@@ -9593,13 +9865,14 @@ class _Evaluator:
             if fn == "SUBSTITUTE":
                 text, old_t, new_t = (arg_text(0), arg_text(1),
                                       arg_text(2))
-                if not old_t:
-                    return checked(text)
                 if len(args) > 3:
                     instance = int(self.number(
                         self.eval(args[3])))
                     if instance < 1:
                         raise _KnownError("SUBSTITUTE instance")
+                if not old_t:
+                    return checked(text)
+                if len(args) > 3:
                     seen = [0]
 
                     def _sub(m):
@@ -9847,7 +10120,9 @@ class _Evaluator:
         if fn in ("YEAR", "MONTH", "DAY", "WEEKDAY", "EDATE",
                   "EOMONTH", "NETWORKDAYS", "DATEDIF", "WORKDAY",
                   "HOUR", "MINUTE", "SECOND", "WEEKNUM",
-                  "YEARFRAC"):
+                  "YEARFRAC", "ISOWEEKNUM", "DAYS360",
+                  "WORKDAY.INTL", "NETWORKDAYS.INTL",
+                  "DATEVALUE", "TIMEVALUE"):
             import calendar
             import datetime
             epoch = datetime.date(1904, 1, 1) \
@@ -9930,6 +10205,69 @@ class _Evaluator:
                 if fn == "MINUTE":
                     return float(total % 3600 // 60)
                 return float(total % 60)
+            if fn in ("DATEVALUE", "TIMEVALUE"):
+                text = str(self.scalar(
+                    self.eval(args[0]))).strip()
+                if fn == "TIMEVALUE":
+                    m = re.fullmatch(
+                        r"(\d{1,2}):(\d{2})(?::(\d{2}))?"
+                        r"\s*([AaPp][Mm])?", text)
+                    if not m:
+                        if re.search(r"[A-Za-z]{3,}", text):
+                            raise _Unknown(
+                                "TIMEVALUE locale")
+                        raise _KnownError("TIMEVALUE parse")
+                    hh, mm, ss = (int(m.group(1)),
+                                  int(m.group(2)),
+                                  int(m.group(3) or 0))
+                    if m.group(4):
+                        if hh == 12:
+                            hh = 0
+                        if m.group(4).casefold() == "pm":
+                            hh += 12
+                    if hh > 23 or mm > 59 or ss > 59:
+                        raise _KnownError("TIMEVALUE range")
+                    return (hh * 3600 + mm * 60 + ss) / 86400
+                m = re.fullmatch(
+                    r"(\d{4})[-/](\d{1,2})[-/](\d{1,2})"
+                    r"(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?", text)
+                if not m:
+                    if re.search(r"[A-Za-z]{3,}|\d{1,2}/\d{1,2}/",
+                                 text):
+                        raise _Unknown("DATEVALUE locale")
+                    raise _KnownError("DATEVALUE parse")
+                return serial_ymd(int(m.group(1)),
+                                  int(m.group(2)),
+                                  int(m.group(3)))
+            if fn == "ISOWEEKNUM":
+                serial = serial_of(self.eval(args[0]))
+                if fictitious and serial <= 60:
+                    raise _Unknown("ISO week at leap bug")
+                when = epoch + datetime.timedelta(days=serial)
+                return float(when.isocalendar()[1])
+            if fn == "DAYS360":
+                start = serial_of(self.eval(args[0]))
+                end = serial_of(self.eval(args[1]))
+                european = bool(self.boolean(
+                    self.eval(args[2]))) if len(args) > 2 \
+                    else False
+                y1, m1, d1 = ymd(start)
+                y2, m2, d2 = ymd(end)
+                if european:
+                    d1 = min(d1, 30)
+                    d2 = min(d2, 30)
+                else:
+                    if d1 == 31:
+                        d1 = 30
+                    if d2 == 31 and d1 >= 30:
+                        d2 = 30
+                    if m1 == 2 and d1 == month_last(y1, 2):
+                        d1 = 30
+                    if m2 == 2 and d2 == month_last(y2, 2) \
+                            and m1 == 2 and d1 == 30:
+                        d2 = 30
+                return float((y2 - y1) * 360
+                             + (m2 - m1) * 30 + (d2 - d1))
             if fn == "WEEKNUM":
                 serial = serial_of(self.eval(args[0]))
                 return_type = int(self.number(
@@ -10064,11 +10402,37 @@ class _Evaluator:
                     return serials
                 return {serial_of(value)}
 
-            if fn == "WORKDAY":
+            def weekend_set(index):
+                if fn in ("WORKDAY", "NETWORKDAYS"):
+                    return {6, 7}
+                if len(args) <= index:
+                    return {6, 7}
+                value = self.scalar(self.eval(args[index]))
+                if isinstance(value, str) and re.fullmatch(
+                        r"[01]{7}", value.strip()):
+                    days_off = {i + 1 for i, ch in enumerate(
+                        value.strip()) if ch == "1"}
+                    if len(days_off) == 7:
+                        raise _KnownError(
+                            "weekend is every day")
+                    return days_off
+                code = int(self.number(value))
+                table = {1: {6, 7}, 2: {7, 1}, 3: {1, 2},
+                         4: {2, 3}, 5: {3, 4}, 6: {4, 5},
+                         7: {5, 6}, 11: {7}, 12: {1},
+                         13: {2}, 14: {3}, 15: {4},
+                         16: {5}, 17: {6}}
+                if code not in table:
+                    raise _KnownError("weekend code")
+                return table[code]
+
+            if fn in ("WORKDAY", "WORKDAY.INTL"):
                 days = int(self.number(self.eval(args[1])))
                 if abs(days) > 36500:
                     raise _Unknown("WORKDAY offset too large")
-                hol = holiday_serials(2)
+                hol = holiday_serials(
+                    3 if fn == "WORKDAY.INTL" else 2)
+                weekend = weekend_set(2)
                 step = 1 if days >= 0 else -1
                 remaining = abs(days)
                 serial = start_serial
@@ -10077,22 +10441,24 @@ class _Evaluator:
                     if serial < 0 or serial > max_serial:
                         raise _KnownError(
                             "WORKDAY out of range")
-                    if iso_weekday(serial) < 6 \
+                    if iso_weekday(serial) not in weekend \
                             and serial not in hol:
                         remaining -= 1
                 if serial < 0 or serial > max_serial:
                     raise _KnownError("WORKDAY out of range")
                 return float(serial)
             end_serial = serial_of(self.eval(args[1]))
-            if fn == "NETWORKDAYS":
+            if fn in ("NETWORKDAYS", "NETWORKDAYS.INTL"):
                 if abs(end_serial - start_serial) > 36500:
                     raise _Unknown("NETWORKDAYS span too large")
                 lo, hi = sorted((start_serial, end_serial))
                 sign = -1 if end_serial < start_serial else 1
-                hol = holiday_serials(2)
+                hol = holiday_serials(
+                    3 if fn == "NETWORKDAYS.INTL" else 2)
+                weekend = weekend_set(2)
                 count = sum(
                     1 for serial in range(lo, hi + 1)
-                    if iso_weekday(serial) < 6
+                    if iso_weekday(serial) not in weekend
                     and serial not in hol)
                 return float(sign * count)
             # DATEDIF
@@ -10130,7 +10496,7 @@ class _Evaluator:
                 anchor = serial_ymd(anchor_year, anchor_month,
                                     s_day)
                 return float(end_serial - anchor)
-            raise _Unknown("DATEDIF unit")
+            raise _KnownError("DATEDIF unit")
         if fn == "CHAR":
             code = int(self.number(self.eval(args[0])))
             if not 1 <= code <= 255:
@@ -10165,13 +10531,16 @@ class _Evaluator:
             sig = self.number(self.eval(args[1])) \
                 if len(args) > 1 else 1.0
             if sig == 0:
-                if fn == "MROUND":
-                    return 0.0
-                raise _KnownError(f"{fn} significance zero")
+                if fn == "FLOOR":
+                    raise _KnownError("FLOOR significance zero")
+                return 0.0
             legacy = fn in ("CEILING", "FLOOR", "MROUND")
-            if legacy and x != 0 and (x < 0) != (sig < 0):
+            if legacy and x != 0 and sig < 0 and x > 0:
                 raise _KnownError(
                     f"{fn} sign mismatch")
+            if fn == "MROUND" and x != 0 and \
+                    (x < 0) != (sig < 0):
+                raise _KnownError("MROUND sign mismatch")
             step = abs(sig)
             quotient = float(f"{x / step:.15g}")
             if fn == "MROUND":
@@ -10183,14 +10552,20 @@ class _Evaluator:
                     fn == "ISO.CEILING":
                 mode = self.number(self.eval(args[2])) \
                     if len(args) > 2 else 0
-                if x < 0 and mode:
+                if x < 0 and (mode or (fn == "CEILING"
+                                       and sig < 0)):
+                    # Legacy CEILING with both negative
+                    # rounds away from zero.
                     rounded = math.floor(quotient)
                 else:
                     rounded = math.ceil(quotient)
             else:
                 mode = self.number(self.eval(args[2])) \
                     if len(args) > 2 else 0
-                if x < 0 and mode:
+                if x < 0 and (mode or (fn == "FLOOR"
+                                       and sig < 0)):
+                    # Legacy FLOOR with both negative
+                    # rounds toward zero.
                     rounded = math.ceil(quotient)
                 else:
                     rounded = math.floor(quotient)
@@ -10373,7 +10748,11 @@ def _wildcard_match(pattern: str, value: str) -> bool:
     return p == len(tokens)
 
 
-def _exact_match(cell, criteria, csv=False) -> bool:
+_UNSET = object()
+
+
+def _exact_match(cell, criteria, csv=False,
+                 resolved=_UNSET) -> bool:
     """Exact lookup (VLOOKUP/MATCH/XLOOKUP mode 0) does not
     coerce types: text "5" does not match number 5.
     COUNTIF criteria do coerce and keep _criteria_match."""
@@ -10382,6 +10761,11 @@ def _exact_match(cell, criteria, csv=False) -> bool:
     if cell.is_error:
         return False  # error cells are not text matches
     value = cell.value
+    if value is None and cell.formula and resolved is not _UNSET:
+        # Uncached formula key: match on its re-evaluated
+        # value, not on the missing cache (which would
+        # also make a blank lookup hit it).
+        value = resolved
     if isinstance(criteria, bool) or isinstance(value, bool):
         return type(value) is type(criteria) and value == criteria
     if isinstance(criteria, (int, float)):
@@ -10679,7 +11063,12 @@ def _criteria_match(cell, criteria, date1904=False) -> bool:
             return matched
         if op == "<>":
             return not matched
-        return _compare(op, str(value).casefold(), rest.casefold())
+        if not isinstance(value, str):
+            # Text comparison criteria ("<m") match text
+            # cells only; numbers/booleans are not "<m"
+            # by dictionary order of their string form.
+            return False
+        return _compare(op, value.casefold(), rest.casefold())
     if value is None:
         return False
     if isinstance(criteria, bool) or isinstance(value, bool):
@@ -11017,6 +11406,8 @@ def _eval_formula(formula, sheet, ordered, by_col, by_row, row=None):
                                 by_row, row=row).scalar(result)
             if result is None:
                 result = 0.0  # =B9 over a blank cell is 0
+        if result is None:
+            return 0.0, False  # IF/CHOOSE over a blank is 0
         if isinstance(result, bool):
             return result, False
         if isinstance(result, (int, float)) and math.isfinite(result):
@@ -12130,15 +12521,13 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         # guarded ISERROR/ISERR/IFNA argument, or the dead
         # branch of IF(TRUE,...,1/0) / IF(FALSE,1/0,...).
         _div_scan = scrubbed
-        for _tok in ERROR_TOKENS:
-            _div_scan = re.sub(re.escape(_tok), " ", _div_scan,
-                               flags=re.IGNORECASE)
+        _div_scan = _ERROR_TOKEN_RE.sub(" ", _div_scan)
         _div_scan = re.sub(
             r"[A-Za-z_一-鿿][A-Za-z0-9_.一-鿿]*"
             r"\[(?:[^\[\]]|\[[^\]]*\])*\]", " ", _div_scan)
         for _gm in list(re.finditer(
                 r"\b(?:ISERROR|ISERR|IFERROR|ISNA|ISNUMBER|"
-                r"ISTEXT|ISBLANK|ISLOGICAL|ISREF|"
+                r"ISTEXT|ISBLANK|ISLOGICAL|ISREF|ISNONTEXT|ISFORMULA|"
                 r"ERROR\.TYPE|TYPE)\s*\(",
                 _div_scan, re.IGNORECASE)):
             _depth, _end = 0, None
@@ -12385,14 +12774,16 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         own = re.sub(
             r"(?:'" + re.escape(sheet.name.replace("'", "''")) +
             r"'|" + re.escape(sheet.name) + r")!",
-            "", scrubbed, flags=re.IGNORECASE)
+            "", scrubbed, flags=re.IGNORECASE) \
+            if "!" in scrubbed else scrubbed
         # References qualified with another sheet's name point
         # elsewhere even when the coordinates match this cell:
         # ='Other 2024'!A2 in A2 is not circular.
-        own = re.sub(
-            r"(?:'(?:[^']|'')+'|[^\s!]+)!"
-            r"\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?",
-            " ", own, flags=re.IGNORECASE)
+        if "!" in own:
+            own = re.sub(
+                r"(?:'(?:[^']|'')+'|[^\s!]+)!"
+                r"\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?",
+                " ", own, flags=re.IGNORECASE)
         circular = any(
             r_lo <= cell.row <= r_hi and c_lo <= cell.col <= c_hi
             for r_lo, r_hi, c_lo, c_hi in
@@ -12513,9 +12904,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             r"(?:[^'!]*!)?[A-Za-z_\u4e00-\u9fff]"
             r"[A-Za-z0-9_.\u4e00-\u9fff]*(?:\[[^\]]*\])?",
             " ", _scan)
-        for _tok in ERROR_TOKENS:
-            _scan = re.sub(re.escape(_tok), " ", _scan,
-                           flags=re.IGNORECASE)
+        _scan = _ERROR_TOKEN_RE.sub(" ", _scan)
         # Sheet-qualified defined name (Data!LocalRate): the
         # name is local to that sheet, not undefined here.
         def _qualified_name(_m):
@@ -13120,6 +13509,23 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         aggregate_option = int(opt_value)
             for arg in _split_args(args_text):
                 bounds = _arg_bounds(arg, sheet)
+                if bounds is None and fn == "SUMPRODUCT":
+                    for _rm in _REF_TOKEN.finditer(arg):
+                        _rb = _ref_bounds(_rm)
+                        if _rb and any(
+                                _rb[0] <= o.row <= _rb[1]
+                                for _hc, _hcs in
+                                _hidden_any_by_col.items()
+                                if _rb[2] <= _hc <= _rb[3]
+                                for o in _hcs):
+                            add("warning",
+                                "hidden-in-aggregate",
+                                cell.ref,
+                                f"SUMPRODUCT({arg}) "
+                                "includes hidden "
+                                "row(s)/column(s); hidden "
+                                "values still count")
+                            break
                 if bounds is None:
                     if fn in ("SUM", "AVERAGE", "COUNT", "MIN", "MAX",
                               "PRODUCT") and arg.upper() not in (
@@ -13154,7 +13560,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 _hidden_src = (_hidden_any_by_col if fn in (
                     "COUNTIF", "COUNTIFS", "COUNTA",
                     "COUNTBLANK", "AVERAGEA", "MAXA",
-                    "MINA") else _hidden_by_col)
+                    "MINA", "SUMIF", "SUMIFS", "AVERAGEIF",
+                    "AVERAGEIFS", "MAXIFS", "MINIFS",
+                    "SUMPRODUCT") else _hidden_by_col)
                 hidden = any(
                     r_lo <= o.row <= r_hi
                     and not (fn == "SUBTOTAL"
@@ -13394,7 +13802,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             continue
         _f = _normalize_double_qualified(cell.formula)
         if not re.search(
-                r"\b(?:SUM|SUBTOTAL|AGGREGATE|AVERAGE|PRODUCT|"
+                r"\b(?:SUMIFS|SUMIF|AVERAGEIFS|AVERAGEIF|MAXIFS|MINIFS|SUM|SUBTOTAL|AGGREGATE|AVERAGE|PRODUCT|"
                 r"SUMPRODUCT|MIN|MAX)\s*\(|[A-Za-z]{1,3}\d+\s*"
                 r"[+\-]\s*\$?[A-Za-z]{1,3}\d+",
                 _scrub_strings(_f), re.IGNORECASE):
@@ -14332,16 +14740,29 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                 if _n is None or _d is None \
                                         or _n.number is None \
                                         or _d.number in (
-                                            None, 0):
+                                            None, 0) \
+                                        or _n.is_percent_format \
+                                        or _d.is_percent_format \
+                                        or (isinstance(
+                                            _n.value, str)
+                                            and _n.value.strip()
+                                            .endswith("%")) \
+                                        or (isinstance(
+                                            _d.value, str)
+                                            and _d.value.strip()
+                                            .endswith("%")):
                                     _ok_w = False
                                     break
                                 _ratio = _n.number / _d.number
                                 if not (
                                         abs(_o.number - _ratio)
-                                        <= 0.011
+                                        <= 0.0011
+                                        + 0.001 * abs(_ratio)
                                         or abs(_o.number
                                                - _ratio * 100)
-                                        <= 1.1):
+                                        <= 0.11
+                                        + 0.001 * abs(
+                                            _ratio * 100)):
                                     _ok_w = False
                                     break
                                 _pairs_w.append(
@@ -17431,7 +17852,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             # rate / Total OEE / 總不良率 is a bounded total
             # even though the metric name is not listed.
             if header and re.match(
-                    r"(?:total|average|overall|總|平均)",
+                    r"(?:total|overall|總)",
                     t, re.IGNORECASE):
                 return _metric_kind(t)
             return None

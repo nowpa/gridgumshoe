@@ -32,12 +32,16 @@ GridGumshoe is built to be pointed at untrusted spreadsheets:
 
 - It makes no network requests, collects no telemetry, and never
   writes to the input file.
-- `.xlsm` macros are ignored and never executed; external links
+- `.xlsm` macros are ignored, reported as unread
+  content, and never executed; external links
   are reported, never followed.
 - `.xlsx` parts are parsed with the standard library's XML parser
   and zip reader. Input is capped (256 MiB file / decompressed
   workbook, 2M cells, 10k zip entries, 1,024 worksheets,
-  100k defined names) and loading plus checking share a
+  100k defined names, 8M XML elements / 512 XML depth
+  with DOCTYPE rejected, 32,767-character string cap,
+  streaming zip reads against the decompressed budget)
+  and loading plus checking share a
   55-second budget; over-cap or over-budget input exits `2`.
   Formulas over Excel's 8,192-character limit warn
   `unresolved-reference` instead (they are disclosed, not

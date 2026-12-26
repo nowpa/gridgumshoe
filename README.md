@@ -94,7 +94,8 @@ of following `main`, in either of two ways:
    ```
 
    On Windows PowerShell: `Expand-Archive
-   gridgumshoe-v0.1.0.zip`, then `cd gridgumshoe-0.1.0` and
+   gridgumshoe-v0.1.0.zip -DestinationPath .`, then
+   `cd gridgumshoe-0.1.0` and
    `py -3 gridgumshoe.py --version`.
 
 `gridgumshoe.py` can also be copied on its own to wherever you
@@ -210,7 +211,9 @@ formula string (`="see #REF!"`) is not mistaken for a formula.
 Corrupt workbooks (dangling shared-string index, duplicate
 cell, non-finite value, out-of-grid reference) exit `2`
 instead of reporting clean, and input is capped so an
-untrusted file cannot exhaust memory: 256 MiB file /
+untrusted file is bounded by caps (peak memory can
+still exceed the decompressed size by the XML-tree
+amplification factor; see SECURITY.md): 256 MiB file /
 decompressed workbook, 2M cells (the 2M cap also
 bounds shared strings, merged-range area and row
 elements), 10k zip entries, 1,024
@@ -231,7 +234,7 @@ the shape of each tool is what matters.
 
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
-| Stars (2026-12-26) | new | 15 | 0 |
+| Stars (2026-12-26) | 0 (new) | 15 | 0 |
 | Install | `git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
@@ -242,7 +245,7 @@ the shape of each tool is what matters.
 Pick spreadsheet-auditor for a deep financial-model audit,
 formulint for formula-pattern linting inside Excel workbooks, and
 GridGumshoe when you want a zero-dependency tripwire that
-runs anywhere Python does and fails CI, with Big5/UTF-16 CSV
+runs anywhere Python 3.9+ does and fails CI, with Big5/UTF-16 CSV
 decoding and decimal-comma handling.
 
 ## Use it as a GitHub Action or pre-commit hook
@@ -325,9 +328,13 @@ The short version first — the detail follows below:
   file exits `2` as unreadable.
 - **Cross-sheet references resolve within the workbook.**
   Aggregates and arithmetic over another sheet's cells are
-  re-evaluated; a stale cached value behind an unsupported
-  function can still check clean (unresolvable references
-  warn instead of passing silently).
+  re-evaluated; structural checks (hidden-in-aggregate,
+  double-counted subtotals, mixed currency) apply to
+  same-sheet ranges only, so a cross-sheet aggregate over
+  hidden or subtotal rows is not flagged for those.
+  Iterative-calculation models (calcPr iterate) are not
+  modelled: a deliberate circular reference reports as
+  circular.
 - **There is no config file and no suppression mechanism**
   (no per-cell or per-code ignore list). To live with a false
   alarm, label the row/column plainly so the checker reads it
@@ -419,7 +426,9 @@ Honest list, not fine print:
 - Re-evaluation covers aggregates, `PRODUCT`/`SUMPRODUCT`, the
   `*IF`/`*IFS` family, logic (`IF`/`IFERROR`/`IFNA`/`CHOOSE`/
   `LET` and the `IS*`/`TYPE` family), common lookups
-  (`VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`INDEX`/`MATCH`), `SUBTOTAL`/
+  (`VLOOKUP`/`HLOOKUP`/`XLOOKUP`/`XMATCH`/`LOOKUP`/`INDEX`/
+  `MATCH`), database functions (`DSUM`…`DGET`), `XOR`,
+  `SUBTOTAL`/
   `AGGREGATE`, scalar math and trig/log/factorial functions,
   closed-form finance (`PMT`/`PV`/`FV`/`NPER`/`IPMT`/`PPMT`/
   `NPV`), text functions (`LEFT`/`MID`/`FIND`/`SEARCH`/
@@ -544,7 +553,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 372 tests (repo only;
+python3 -m unittest discover -s tests   # 376 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

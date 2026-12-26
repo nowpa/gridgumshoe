@@ -5,7 +5,8 @@
 公式裡寫死的 magic number、被 `SUM` 默默算進去的隱藏列、以及
 連到其他活頁簿的外部連結。共 20 項檢查，含總計／合計／小計
 標籤（含營業/投資/籌資活動現金流量；淨流出/淨減少為正值幅度）、
-Big5/CP950、GB18030、Shift_JIS、EUC-KR 與 UTF-16（需 BOM）CSV、
+UTF-8（含 BOM）、UTF-16/UTF-32（需 BOM）、Big5/CP950、
+GB18030、Shift_JIS、EUC-KR、cp1252 等編碼 CSV、
 歐式小數逗號、`NT$1,200`/`NTD` 等貨幣格式、中文數字金額。
 
 零相依：Python 3.9+ 標準函式庫（CI 測 3.9/3.12/3.13）、
@@ -15,6 +16,8 @@ telemetry、不需帳號，檔案不會離開你的機器，工具也永遠不�
 
 需先安裝 Git（macOS 內建 git 可能是 Command Line Tools
 stub）與真正的 Python 3.9+。
+
+## 安裝與使用
 
 ```bash
 git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
@@ -28,14 +31,16 @@ Windows 請把 `python3` 換成 `py -3`（Store stub 不能跑），
 需先裝 python.org 的 Python 3.9+；安裝釘版與更新方式見英文版
 Install 章節（[README.md#install](README.md#install)）。
 
+## Exit code
+
 Exit code：`0` 乾淨或低於 `--fail-on` 門檻、`1` 有達到
-`--fail-on` 嚴重度的發現、`2` 檔案讀不了或參數錯誤——可直接
+`--fail-on` 嚴重度的發現、`2` 檔案讀不了、參數錯誤或檔案無任何儲存格——可直接
 放進 CI 或 pre-commit hook。乾淨僅代表 20 項檢查未觸發，
 不證明數字正確（clean is not an audit）。
 
 限制摘要：加密／密碼保護的活頁簿 exit `2`；無 config 或
 suppression 機制，誤報無法在檔內抑制；不讀 `.xls` 或
-Google Sheets。完整限制見英文版 Known limitations。
+Google Sheets。完整限制見英文版 [Known limitations](README.md#known-limitations)。
 
 完整文件（20 項檢查表、已知限制、競品比較、安全模型）以英文版
 [README.md](README.md) 為準；本頁為摘要，如有出入以英文版為準。

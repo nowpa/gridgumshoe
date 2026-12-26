@@ -77,3 +77,14 @@ GitHub (read-only) rather than left silently stale, and the
 README will say so; the MIT licence lets anyone fork and
 continue it. A successor maintainer, if one is appointed,
 will be named here and in the README before any transfer.
+
+
+## Commit messages and history
+
+History is linear (no merge commits on `main`). Commit
+subjects are descriptive, imperative, and name the area
+touched, e.g. `Database functions, P0 caps, HR KPIs` or
+`QUEUE: pre-public assertions, slip rule`. No prefix
+taxonomy is required; the subject must say what changed
+and why it is safe, and the body records test counts and
+evidence when behaviour changes.

@@ -216,7 +216,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (372 tests at the current freeze-round
+  rounds since (376 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
@@ -255,16 +255,20 @@ result, zip allowlist and gitleaks version/command here.
       recorded by the earlier of that PR or 7 days after
       going public. Never claim a green that was not run.
       Pending: that post-public URL (repo still private).
-- [ ] Freeze: CHANGELOG `## Unreleased` →
-      `## v0.1.0 — <assigned date>`; CITATION.cff version
-      0.1.0 and `date-released` set to the same date
-      (Asia/Taipei calendar date). Refresh the competitor
+- [ ] Freeze: CHANGELOG `## v0.1.0 — <assigned date>`
+      and CITATION.cff version 0.1.0 / `date-released`
+      all carry the actual tag date (Asia/Taipei); on a
+      slip/re-freeze bump all three before tagging. Refresh the competitor
       table and promotion baseline on the assigned date
       before freezing; star counts are dated evidence.
       Grep out staging wording that expires on publication
       (`private staging`, `prepared but`, `still private`,
       `while private`, `waived pre-publication`,
-      `no private conduct-report inbox yet`, `Unreleased`,
+      `no private conduct-report inbox yet`,
+      `## Unreleased` heading in CHANGELOG.md only
+      (CONTRIBUTING's instruction to create one for
+      future changes and rule-applicability's staging
+      history are permanent text, not hits),
       `private until`)
       from README.md, README.zh-TW.md, SECURITY.md,
       CONTRIBUTING.md, CODE_OF_CONDUCT.md, SUPPORT.md,
@@ -362,24 +366,51 @@ result, zip allowlist and gitleaks version/command here.
   Release, by 20:00.
 
   Slip decision (single rule): if exact CI 11/11 is not
-  green by 18:20, or CodeQL is not clean by 19:15, the
-  release slips to the next day's slot -- no public-only
-  partial publication, because going public without the
-  Release burns the day's one-publication slot and the
-  empty window. Warn nowpa at the missed gate, not at
-  20:00.
+  green by 18:20, do not go public at all; the whole
+  release slips to the next day's slot and 2026-12-26
+  publishes nothing. CodeQL can only run after going
+  public (18:45), so if it is not clean by 19:15 the
+  repo is already public: that public step consumes the
+  2026-12-26 slot, the tag/Release slips to the
+  2026-12-27 slot (displacing the sixth-project decision
+  that day), and the repo is NOT made private again.
+  Fix the alerts first. Any tag on a later date is a
+  re-freeze, code fix or not: CHANGELOG / CITATION.cff
+  dates bumped to the actual tag date (never ship a
+  stale 2026-12-26 date), new FINAL_SHA, exact CI 11/11
+  and freeze-check rerun on the new SHA. The slipped
+  day reuses the same gates shifted: 17:00 content
+  freeze, 18:00 freeze push, 18:20 exact CI, 18:45
+  settings/CodeQL (already public), 19:15 CodeQL clean,
+  19:35 tag. The go-public script asserts the clock:
+  tagging after 19:35 Asia/Taipei on the assigned date
+  aborts instead of silently overrunning. Warn nowpa at
+  the missed gate, not at 20:00.
 
-  Blocking list (the only unchecked boxes that block
-  publication; everything else unchecked in this file is
-  roadmap): exact CI 11/11 on the freeze commit (Billing),
-  freeze-check.sh PASS incl. gitleaks + fresh-clone + zip
-  allowlist, the four evidence boxes below, and the
-  manual social-preview/PVR steps after going public.
+  Billing canary, executable form: push one trivial
+  docs-only commit to branch `canary/billing-<date>`,
+  open a PR, capture the CI run id for that branch
+  (`gh run list --branch canary/billing-<date>
+  --workflow CI --json databaseId -q '.[0].databaseId'`),
+  wait at most 10 minutes; Billing is proven only when
+  that run has jobs with steps > 0 / startedAt set.
+  Then close the PR and delete the branch. Never re-run
+  a main CI run as the canary: that pollutes exact-CI
+  evidence for the freeze commit.
+
+  Blocking list (publication blockers; the Go-public /
+  Tag checklists below are the executable form of these
+  same blockers, not additional ones, and every other
+  unchecked box in this file is roadmap): exact CI 11/11
+  on the freeze commit (Billing), freeze-check.sh PASS
+  incl. gitleaks + fresh-clone + zip allowlist, the four
+  evidence boxes above, and the manual
+  social-preview/PVR steps after going public.
 
   Freeze evidence is external, never committed into the
   tagged tree (writing evidence would move the commit):
-  run `../freeze-check.sh <FINAL_SHA>` from outside the
-  repo; it writes manifest/logs/CI JSON/zip SHA256SUMS
+  run `~/workspace/github-first-project/freeze-check.sh
+  <FINAL_SHA>` (it resolves its own paths); it writes manifest/logs/CI JSON/zip SHA256SUMS
   to `../gridgumshoe-freeze-evidence/<FINAL_SHA>/` and
   exits nonzero on any FAIL. PASS requires
   manifest.final = HEAD = origin/main = CI headSha =

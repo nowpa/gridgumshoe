@@ -65,7 +65,15 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   approximate lookups, HR/procurement/ads bounded KPIs,
   string-amplification and zip-streaming caps, interval/
   merge/array linearisation, and collapsed-warning counts.
-  372 tests.
+  Professional/property/fitness bounded KPIs, text-function
+  recognition, UPPER/LOWER full-mapping disclosure,
+  INTL/DAYS360/ISOWEEKNUM/DATEVALUE/TIMEVALUE re-evaluation.
+  ISFORMULA/ISNONTEXT/T, IF-over-blank, XMATCH tie-breaks,
+  uncached-formula lookup keys, CF/DV guarded divisions,
+  text-comparison criteria over numbers, legacy
+  CEILING/FLOOR negative directions, LOG10/QUOTIENT/SUMSQ/
+  SERIESSUM/MULTINOMIAL, and auto/retail/F&B bounded KPIs.
+  376 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary
