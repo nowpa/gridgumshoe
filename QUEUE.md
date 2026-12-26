@@ -113,6 +113,27 @@ the billing-blocked private CI decision (nowpa).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
+- [ ] Probe 2026-12-27 00:22 found 9 new P1 (freeze
+  stays reset). A: timestamp text coercion (=A1+0 /
+  TIMEVALUE / HOUR on "2024-02-29 12:00" error instead
+  of 45351.5/0.5); D-family bare text criteria are
+  begins-with, not exact (DSUM "ap" cached 30 recomputes
+  0; "???" likewise); text comparison uses codepoint
+  order, not Excel locale collation ("é"<"f" cached TRUE
+  recomputes 0; COUNTIF/MATCH likewise; downgrade to
+  unresolved if locale unknown). B: Sales/Purchase
+  discounts do not deduct (Net sales 950 false-alarms
+  1050; Net purchases likewise); simplified-Chinese
+  bottom lines unrecognised (营业利润/净利润/归母净利润/
+  负债和所有者权益总计 missed, 营业外支出 not deducted;
+  normalize 净->淨 kills the 净利润 pattern; README.zh-TW
+  claims simplified support); impairment-loss reversal
+  deducts instead of adding (en + 資產減損迴轉利益).
+  C (perf, timeout 70, no exit 2): styles xf loop x long
+  formatCode uncached/no deadline (2KB); nested
+  <drawing> subtree rescan quadratic (14KB); nested
+  <dataValidation> subtree rescan quadratic (21KB).
+  Watch: package .rels 1M relationships 65s, no deadline.
 - [x] Probe 2026-12-26 23:52 C-line 3 P1 fixed
   2026-12-27 night (linear CSV run scan; <col> styles
   resolved once per column; merge overlap neighbour
@@ -391,7 +412,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (496 tests at the current freeze-round
+  rounds since (499 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
