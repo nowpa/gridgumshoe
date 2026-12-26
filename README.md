@@ -22,10 +22,27 @@ never leaves your machine, and the checker never modifies it.
 
 ## See it in 10 seconds
 
+Prerequisites: Git and a real Python 3.9+ (from
+[python.org](https://www.python.org/downloads/) or your package
+manager — not the Windows Store / macOS CLT `python3` stub,
+which only opens an installer prompt).
+
+macOS / Linux:
+
 ```bash
-git clone https://github.com/nowpa/gridgumshoe.git
+git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 python3 gridgumshoe.py examples/messy.csv
+```
+
+Windows (PowerShell; `py -3` is the Python launcher installed
+by python.org — plain `python3` is usually the Store stub, and
+`python` works only if you ticked "Add python.exe to PATH"):
+
+```powershell
+git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
+cd gridgumshoe
+py -3 gridgumshoe.py examples\messy.csv
 ```
 
 ```text
@@ -50,6 +67,33 @@ when clean, and `2` on unreadable input or bad arguments
 spreadsheets out of your repo. `examples/clean.csv` exits `0` with
 `No problems found. ✅ (20 checks across 1 sheet(s), 15 cell(s))`.
 
+## Install
+
+There is nothing to build and no package to install — the
+checker is the single file `gridgumshoe.py`, standard library
+only, and it is **not on PyPI** (do not `pip install
+gridgumshoe` from an unrelated source). Pin a release instead
+of following `main`, in either of two ways:
+
+1. **Clone the tag** (as in the demo above):
+   `git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git`
+2. **Download the release zip**
+   (`gridgumshoe-v0.1.0.zip` plus its `.zip.sha256`) from the
+   GitHub Release, verify it before running anything —
+   `sha256sum -c gridgumshoe-v0.1.0.zip.sha256` on macOS/Linux,
+   or on Windows PowerShell compare
+   `(Get-FileHash gridgumshoe-v0.1.0.zip).Hash` with the
+   `.zip.sha256` contents — then unzip it anywhere.
+
+`gridgumshoe.py` can also be copied on its own to wherever you
+need it; confirm which copy you have with
+`python3 gridgumshoe.py --version` (Windows: `py -3
+gridgumshoe.py --version`), which prints `gridgumshoe 0.1.0`
+for this release. To update, check out the newer tag
+(`git fetch --tags && git checkout vX.Y.Z`), or download the
+newer release zip and replace the file — there is no
+self-updater and no background check.
+
 ## Usage
 
 ```bash
@@ -58,6 +102,9 @@ python3 gridgumshoe.py budget.csv --format json    # machine-readable
 python3 gridgumshoe.py budget.xlsx --fail-on error # warnings don't fail
 python3 gridgumshoe.py --version
 ```
+
+On Windows, replace `python3` with `py -3` in every command
+in this README (see the demo above).
 
 JSON output has one finding object per problem (excerpt — the
 messy example produces four findings):
@@ -248,6 +295,33 @@ Both spellings are intentional and neither is a typo to
 
 ## Known limitations
 
+The short version first — the detail follows below:
+
+- **Clean is not an audit.** A clean report means none of the
+  20 checks fired; it does not prove the numbers are right.
+- **Only `.csv` and `.xlsx`/`.xlsm` are read.** No `.xls`, no
+  Google Sheets import, and password-protected (encrypted)
+  workbooks are not supported — decrypt a copy first, or the
+  file exits `2` as unreadable.
+- **Cross-sheet formulas are not recomputed.** A stale cached
+  value behind a cross-sheet range or an unsupported function
+  can still check clean (unresolvable references warn instead
+  of passing silently).
+- **There is no config file and no suppression mechanism**
+  (no per-cell or per-code ignore list). To live with a false
+  alarm, label the row/column plainly so the checker reads it
+  as intended, gate CI on errors only with `--fail-on error`,
+  or filter the JSON findings by `code` in your own pipeline —
+  and please report the false alarm so the vocabulary improves.
+- **Macros are never executed** and unread workbook parts
+  (pivot caches, charts, comments, …) are disclosed, not
+  checked.
+- **Label vocabulary is finite.** Totals/deductions in
+  unrecognised wording can false-alarm or pass; the recognised
+  set is listed below.
+- **Oversized input exits `2`** (size/cell/time caps below)
+  rather than reporting a partial clean.
+
 Honest list, not fine print:
 
 - Only `.csv` and `.xlsx`/`.xlsm` are read. No `.xls`, no Google
@@ -437,7 +511,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 263 tests (repo only;
+python3 -m unittest discover -s tests   # 264 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

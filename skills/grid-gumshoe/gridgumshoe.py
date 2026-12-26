@@ -148,6 +148,15 @@ TOTAL_LABEL = re.compile(
     r"|^(?:합계|총계|소계|총액|합계금액|총금액|총합계|소계금액|합계액|"
     r"합계\s*금액|소계\s*금액|총\s*금액)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
+    r"|^(?:المجموع|الإجمالي|المبلغ\s+المستحق|"
+    r"סך\s+הכל|סה[\"״]כ|סכום\s+לתשלום|"
+    r"कुल\s+योग|कुल\s+राशि|"
+    r"সর্বমোট|মোট|উপমোট|"
+    r"மொத்தம்|மொத்த\s+தொகை|துணை\s+மொத்தம்|"
+    r"razem|do\s+zapłaty|celkem|k\s+úhradě|mezisoučet|"
+    r"összesen|végösszeg|fizetendő|részösszeg|"
+    r"osszesen|vegosszeg|fizetendo|reszosszeg)"
+    r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     # 應付金額/實領薪資/金額合計 are sums (net of the deduction
     # rows above them). 期末餘額/closing balance is handled by
     # _CLOSING_LABEL below: it reconciles only with a same-kind
@@ -232,7 +241,7 @@ _SUBTRACTIVE = re.compile(
     r"bonificación|devolución|remboursement|rückgabe|"
     r"desconto|sconto|korting|скидк|купон|ส่วนลด|คูปอง|"
     r"giảm\s+giá|chiết\s+khấu|diskon|diskaun|potongan|"
-    r"diskwento|bawas|"
+    r"diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|"
     r"erstattung|retour|gutschrift|"
     r"扣薪|勞退自提|自提|已執行|已使用|已支出|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|回扣|耗損|盤虧|"
@@ -259,7 +268,7 @@ _RATE_WORDS = re.compile(
     r"割引|値引き|クーポン|할인|쿠폰|"
     r"remise|rabatt|descuento|desconto|sconto|korting|"
     r"скидк|купон|ส่วนลด|คูปอง|giảm\s+giá|chiết\s+khấu|"
-    r"diskon|diskaun|potongan|diskwento|bawas|"
+    r"diskon|diskaun|potongan|diskwento|bawas|خصم|تخفيض|הנחה|छूट|ছাড়|தள்ளுபடி|rabat|upust|zniżk|slev|kedvezmény|kedvezmeny|"
     r"réduction|nachlass|tva|mwst|iva|btw|"
     r"mehrwertsteuer", re.IGNORECASE)
 _TAX_LIKE = re.compile(

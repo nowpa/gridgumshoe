@@ -66,6 +66,22 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   pre-commit entry accepts dash-leading spreadsheet
   filenames, rejects ambiguous option abbreviations,
   and requires Python 3.9+ explicitly.
+  Arabic/Hebrew/Hindi/Bengali/Tamil/Polish/Czech/
+  Hungarian deductions and totals
+  (خصم/تخفيض/المجموع/الإجمالي/المبلغ المستحق,
+  הנחה/סך הכל/סה"כ/סכום לתשלום, छूट/कुल योग/कुल राशि,
+  ছাড়/সর্বমোট/মোট/উপমোট, தள்ளுபடி/மொத்தம்/மொத்த தொகை/
+  துணை மொத்தம்) deduct in amount and percent shapes, and
+  the README leads with Windows (`py -3`) commands and
+  prerequisites, a pinned Install section (tag clone or
+  verified release zip, `--version` check, update path), and
+  a limitations summary up front (clean ≠ audit, encrypted
+  workbooks unsupported, cross-sheet stale values, no
+  config/suppression). Polish/Czech/Hungarian totals
+  (Razem/Do zapłaty, Celkem/K úhradě/Mezisoučet,
+  Összesen/Végösszeg/Fizetendő/Részösszeg plus unaccented
+  spellings) and discounts (Rabat/Upust/Zniżka, Sleva,
+  Kedvezmény) compose in amount and percent shapes.
 - Freeze probe rounds continued (A/B/C, 2026-12-26): rate +
   amount pairs (tax/discount/interest) no longer double-count,
   ID/coordinate columns (統編/緯度) are non-amount, Chinese

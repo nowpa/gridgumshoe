@@ -6168,3 +6168,91 @@ class FreezeProbe39_20261226(unittest.TestCase):
                     [sys.executable, wrap, *argv], cwd=d,
                     capture_output=True, text=True)
                 self.assertEqual(r.returncode, want, argv)
+
+
+class FreezeProbe40_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_ar_he_hi_bn_ta_vocab_and_readme(self):
+        pairs = [
+            ("item,amount\nA,100\nخصم,10\nالمجموع,90\n",
+             "item,amount\nA,100\nخصم,10\nالمجموع,999\n"),
+            ("item,amount\nA,100\nتخفيض,10\nالإجمالي,90\n",
+             "item,amount\nA,100\nتخفيض,10\nالإجمالي,999\n"),
+            ("item,amount\nA,100\nخصم,10\nالمبلغ المستحق,90\n",
+             "item,amount\nA,100\nخصم,10\nالمبلغ المستحق,999\n"),
+            ("item,amount\nA,100\nהנחה,10\nסך הכל,90\n",
+             "item,amount\nA,100\nהנחה,10\nסך הכל,999\n"),
+            ('item,amount\nA,100\nהנחה,10\nסה"כ,90\n',
+             'item,amount\nA,100\nהנחה,10\nסה"כ,999\n'),
+            ("item,amount\nA,100\nהנחה,10\nסכום לתשלום,90\n",
+             "item,amount\nA,100\nהנחה,10\nסכום לתשלום,999\n"),
+            ("item,amount\nA,1000\nछूट,100\nकुल योग,900\n",
+             "item,amount\nA,1000\nछूट,100\nकुल योग,999\n"),
+            ("item,amount\nA,1000\nछूट,100\nकुल राशि,900\n",
+             "item,amount\nA,1000\nछूट,100\nकुल राशि,999\n"),
+            ("item,amount\nA,1000\nছাড়,100\nসর্বমোট,900\n",
+             "item,amount\nA,1000\nছাড়,100\nসর্বমোট,999\n"),
+            ("item,amount\nA,1000\nছাড়,100\nমোট,900\n",
+             "item,amount\nA,1000\nছাড়,100\nমোট,999\n"),
+            ("item,amount\nA,100\nB,50\nউপমোট,150\n",
+             "item,amount\nA,100\nB,50\nউপমোট,999\n"),
+            ("item,amount\nA,1000\nதள்ளுபடி,100\nமொத்தம்,900\n",
+             "item,amount\nA,1000\nதள்ளுபடி,100\nமொத்தம்,999\n"),
+            ("item,amount\nA,1000\nதள்ளுபடி,100\nமொத்த தொகை,900\n",
+             "item,amount\nA,1000\nதள்ளுபடி,100\nமொத்த தொகை,999\n"),
+            ("item,amount\nA,100\nB,50\nதுணை மொத்தம்,150\n",
+             "item,amount\nA,100\nB,50\nதுணை மொத்தம்,999\n"),
+            # Percent discounts enter the rate branch too.
+            ("item,amt\nSubtotal,100\nخصم,10%\nTotal,90\n",
+             "item,amt\nSubtotal,100\nخصم,10%\nTotal,999\n"),
+            ("item,amt\nSubtotal,100\nהנחה,10%\nTotal,90\n",
+             "item,amt\nSubtotal,100\nהנחה,10%\nTotal,999\n"),
+            ("item,amt\nSubtotal,1000\nछूट,10%\nTotal,900\n",
+             "item,amt\nSubtotal,1000\nछूट,10%\nTotal,999\n"),
+            ("item,amt\nSubtotal,1000\nছাড়,10%\nTotal,900\n",
+             "item,amt\nSubtotal,1000\nছাড়,10%\nTotal,999\n"),
+            ("item,amt\nSubtotal,1000\nதள்ளுபடி,10%\nTotal,900\n",
+             "item,amt\nSubtotal,1000\nதள்ளுபடி,10%\nTotal,999\n"),
+            ("price,خصم%,Total\n100,10%,90\n",
+             "price,خصم%,Total\n100,10%,999\n"),
+            ("price,הנחה%,Total\n100,10%,90\n",
+             "price,הנחה%,Total\n100,10%,999\n"),
+            ("Towar,kwota\nTowar,100\nRabat,10\nSuma,90\n",
+             "Towar,kwota\nTowar,100\nRabat,10\nSuma,999\n"),
+            ("Towar,kwota\nTowar,100\nUpust,10\nRazem,90\n",
+             "Towar,kwota\nTowar,100\nUpust,10\nRazem,999\n"),
+            ("Towar,kwota\nTowar,100\nZniżka,10\nDo zapłaty,90\n",
+             "Towar,kwota\nTowar,100\nZniżka,10\nDo zapłaty,999\n"),
+            ("Zboží,částka\nZboží,100\nSleva,10\nCelkem,90\n",
+             "Zboží,částka\nZboží,100\nSleva,10\nCelkem,999\n"),
+            ("Zboží,částka\nZboží,100\nSleva,10\nK úhradě,90\n",
+             "Zboží,částka\nZboží,100\nSleva,10\nK úhradě,999\n"),
+            ("item,amt\nA,100\nB,50\nMezisoučet,150\n",
+             "item,amt\nA,100\nB,50\nMezisoučet,999\n"),
+            ("Áru,összeg\nÁru,100\nKedvezmény,10\nVégösszeg,90\n",
+             "Áru,összeg\nÁru,100\nKedvezmény,10\nVégösszeg,999\n"),
+            ("Áru,összeg\nÁru,100\nKedvezmény,10\nÖsszesen,90\n",
+             "Áru,összeg\nÁru,100\nKedvezmény,10\nÖsszesen,999\n"),
+            ("Áru,összeg\nÁru,100\nKedvezmény,10\nFizetendő,90\n",
+             "Áru,összeg\nÁru,100\nKedvezmény,10\nFizetendő,999\n"),
+            ("item,amt\nA,100\nB,50\nRészösszeg,150\n",
+             "item,amt\nA,100\nB,50\nRészösszeg,999\n"),
+            ("Aru,osszeg\nAru,100\nKedvezmeny,10\nVegosszeg,90\n",
+             "Aru,osszeg\nAru,100\nKedvezmeny,10\nVegosszeg,999\n"),
+            ("item,amt\nSubtotal,100\nRabat,10%\nTotal,90\n",
+             "item,amt\nSubtotal,100\nRabat,10%\nTotal,999\n"),
+            ("item,amt\nSubtotal,100\nSleva,10%\nTotal,90\n",
+             "item,amt\nSubtotal,100\nSleva,10%\nTotal,999\n"),
+            ("item,amt\nSubtotal,100\nKedvezmény,10%\nTotal,90\n",
+             "item,amt\nSubtotal,100\nKedvezmény,10%\nTotal,999\n")]
+        for good, bad in pairs:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        for needle in ("py -3 gridgumshoe.py", "## Install",
+                       "--branch v0.1.0", "Get-FileHash",
+                       "password-protected",
+                       "no config file and no suppression"):
+            self.assertIn(needle, readme)

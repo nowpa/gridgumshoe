@@ -14,12 +14,16 @@ telemetry、不需帳號，檔案不會離開你的機器，工具也永遠不�
 輸入檔。
 
 ```bash
-git clone https://github.com/nowpa/gridgumshoe.git
+git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 python3 gridgumshoe.py examples/messy.csv   # exit 1：3 errors、1 warning
 python3 gridgumshoe.py examples/clean.csv   # exit 0
 python3 gridgumshoe.py budget.xlsx --format json
 ```
+
+Windows 請把 `python3` 換成 `py -3`（Store stub 不能跑），
+需先裝 python.org 的 Python 3.9+；安裝釘版與更新方式見英文版
+Install 章節。
 
 Exit code：`0` 乾淨、`1` 有達到 `--fail-on` 嚴重度的發現、
 `2` 檔案讀不了或參數錯誤——可直接放進 CI 或 pre-commit hook。
