@@ -348,8 +348,11 @@ result, zip allowlist and gitleaks version/command here.
   slips — never force-publish. Exact CI 11/11 is a hard
   gate at every time point.
 
-  Reverse timeline: 17:00 Billing canary (a trivial push
-  proves jobs start; if they do not, warn nowpa at once);
+  Reverse timeline: 17:00 Billing canary (push a trivial
+  commit to a throwaway branch and open a PR, or re-run
+  the latest CI run: jobs starting proves Billing; never
+  push main for the canary, that would move the freeze
+  HEAD. If jobs do not start, warn nowpa at once);
   18:00 final freeze push; 18:20 exact CI 11/11 plus
   local evidence complete; 18:45 go public, PVR and
   settings, start CodeQL; 19:15 CodeQL first run done
@@ -357,6 +360,21 @@ result, zip allowlist and gitleaks version/command here.
   and Release; 15 min verification; 20:00 done. Going
   public after 18:45 can only guarantee public, not the
   Release, by 20:00.
+
+  Slip decision (single rule): if exact CI 11/11 is not
+  green by 18:20, or CodeQL is not clean by 19:15, the
+  release slips to the next day's slot -- no public-only
+  partial publication, because going public without the
+  Release burns the day's one-publication slot and the
+  empty window. Warn nowpa at the missed gate, not at
+  20:00.
+
+  Blocking list (the only unchecked boxes that block
+  publication; everything else unchecked in this file is
+  roadmap): exact CI 11/11 on the freeze commit (Billing),
+  freeze-check.sh PASS incl. gitleaks + fresh-clone + zip
+  allowlist, the four evidence boxes below, and the
+  manual social-preview/PVR steps after going public.
 
   Freeze evidence is external, never committed into the
   tagged tree (writing evidence would move the commit):
@@ -516,12 +534,33 @@ R=nowpa/gridgumshoe
 # content freeze, pasted here by hand -- never derived
 # from HEAD, or the tag assertion below is vacuous.
 FREEZE=<paste-full-freeze-sha-from-ledger>
+# 0. Pre-public assertions: nothing below may run until
+# every one passes. The placeholder above fails the hex
+# check, so an unedited script can never go public.
+case "$FREEZE" in *[!0-9a-f]*|"") echo "FREEZE not set"; exit 1;; esac
+test "${#FREEZE}" -eq 40
+test "$(git rev-parse HEAD)" = "$FREEZE"
+test -z "$(git status --porcelain)"
+git fetch origin main
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+# Exact-commit CI 11/11 while still private (same lock as
+# the tag step; re-checked there after CodeQL).
+RUN_ID=$(gh run list --repo $R --workflow CI --branch main \
+  --commit "$FREEZE" --json databaseId,event,headSha \
+  --jq -e ".[0] | select(.event==\"push\" and
+    .headSha==\"$FREEZE\") | .databaseId")
+gh run view --repo $R "$RUN_ID" --json conclusion,jobs \
+  --jq -e '.conclusion == "success" and
+    ([.jobs[] | select(.conclusion=="success")] | length) == 11'
+# Freeze evidence PASS (external, see Time gates):
+../freeze-check.sh "$FREEZE"
 # 1. Make public, then PVR first
 gh api -X PATCH repos/$R -f visibility=public
 gh api -X PUT repos/$R/private-vulnerability-reporting
 gh api repos/$R/private-vulnerability-reporting \
   --jq -e '.enabled == true'
 # Unauthenticated clone + dead-link check right after PVR:
+rm -rf /tmp/gg-pub
 git clone --depth 1 https://github.com/$R.git /tmp/gg-pub
 # 2. Branch protection (9 required checks, strict)
 gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
