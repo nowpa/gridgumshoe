@@ -256,11 +256,11 @@ TOTAL_LABEL = re.compile(
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
     r"銷售總額|收入總計|支出總計|總數量|总数量|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
-    r"淨營收|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
+    r"淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
 
-    r"net\s+(?:sales|revenue|income|profit)|淨利|淨收入|"
+    r"net\s+(?:sales|revenue|income|profit|gmv)|淨利|淨收入|"
     r"free\s+cash\s+flow|net\s+new(?:\s+(?:users?|customers?|"
     r"subscribers?|arr|mrr))?|total\s+(?:mrr|arr)|"
     r"total\s+headcount|"
@@ -1043,13 +1043,15 @@ def _direction_override(total_text, row_text):
     if re.search(r"toward\s+degree|畢業總學分", total) and \
             re.search(r"earned|transfer|取得|抵免", row):
         return False  # earned + transfer compose the degree
-    if re.search(r"^net\b|淨營收|net\s+(?:income|revenue)|"
+    if re.search(r"^net\b|淨營收|淨gmv|實收|net\s+(?:income|revenue|gmv)|"
                  r"淨利", total) and re.search(
             r"cancelled|cancellations?|platform\s+fee|"
             r"marketplace\s+commission|commission|fees?|"
             r"advertising|ad\s+spend|marketing|"
+            r"shipping\s+subsidy|take\s+rate\s+amount|"
             r"^(?:income\s+)?tax(?:\s+expense)?$|"
-            r"取消訂單|平台費|佣金|抽成|廣告費|廣告支出|投放",
+            r"取消訂單|取消金額|金流手續費|運費補貼|"
+            r"逆物流費|平台費|佣金|抽成|廣告費|廣告支出|投放",
             row):
         return True  # GMV - refunds/cancelled/fees/ads
     if re.search(r"stock|inventory|庫存|存貨", total) \
@@ -1610,6 +1612,17 @@ def _metric_kind(text):
                  r"days\s+of\s+inventory|周轉日數|周转日数|"
                  r"售罄進度|售罄进度|會員貢獻度|会员贡献度",
                  t):
+        return "bounded"
+    if re.search(r"(?:廣告花費|广告花费|自然流量|"
+                 r"回購|回购).{0,4}(?:占比|佔比|比例)|"
+                 r"(?:organic\s+traffic|ad\s+spend|"
+                 r"repeat\s+customer)\s+share|"
+                 r"(?:抽成|準時出貨|准时出货|購物車放棄|"
+                 r"购物车放弃|結帳完成|结帐完成|回購|回购)"
+                 r"\s*(?:%|比例)|(?<![a-z])take\s*%|"
+                 r"平台抽成|客服回覆時間|客服回复时间|"
+                 r"配送天數|配送天数|delivery\s+days|"
+                 r"每訪客|每访客|客單(?![價价])", t):
         return "bounded"
     if re.search(
             r"市佔|佔有|占有|份額|market\s+share|佔比|占比", t):

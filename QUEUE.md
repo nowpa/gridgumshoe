@@ -564,12 +564,15 @@ R=nowpa/gridgumshoe
 # FREEZE is the full SHA recorded in the ledger at
 # content freeze, pasted here by hand -- never derived
 # from HEAD, or the tag assertion below is vacuous.
-FREEZE=<paste-full-freeze-sha-from-ledger>
+FREEZE=''  # paste full freeze SHA from ledger
 # 0. Pre-public assertions: nothing below may run until
 # every one passes. The placeholder above fails the hex
 # check, so an unedited script can never go public.
 case "$FREEZE" in *[!0-9a-f]*|"") echo "FREEZE not set"; exit 1;; esac
 test "${#FREEZE}" -eq 40
+# Clock gate: tagging after 19:35 Asia/Taipei on the
+# assigned date aborts (slip rule), never overruns.
+test "$(TZ=Asia/Taipei date +%H%M)" -le 1935
 test "$(git rev-parse HEAD)" = "$FREEZE"
 test -z "$(git status --porcelain)"
 git fetch origin main
@@ -587,12 +590,15 @@ gh run view --repo $R "$RUN_ID" --json conclusion,jobs \
 ../freeze-check.sh "$FREEZE"
 # 1. Make public, then PVR first
 gh api -X PATCH repos/$R -f visibility=public
+gh api repos/$R --jq -e '.visibility == "public"' 
 gh api -X PUT repos/$R/private-vulnerability-reporting
 gh api repos/$R/private-vulnerability-reporting \
   --jq -e '.enabled == true'
 # Unauthenticated clone + dead-link check right after PVR:
 rm -rf /tmp/gg-pub
-git clone --depth 1 https://github.com/$R.git /tmp/gg-pub
+GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone \
+  --depth 1 https://github.com/$R.git /tmp/gg-pub
+test "$(git -C /tmp/gg-pub rev-parse HEAD)" = "$FREEZE"
 # 2. Branch protection (9 required checks, strict)
 gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
 {"required_status_checks":{"strict":true,"contexts":[
@@ -704,18 +710,32 @@ gh run view --repo $R "$RUN_ID" --json conclusion,jobs \
       "test (windows-latest, 3.12)",
       "test (windows-latest, 3.13)",
       "test (windows-latest, 3.9)"] | sort)'
-git tag -a v0.1.0 "$FREEZE" -m "GridGumshoe v0.1.0"
-test "$(git rev-parse v0.1.0^{commit})" = "$FREEZE"
-git push origin v0.1.0
+if git rev-parse v0.1.0 >/dev/null 2>&1; then
+  test "$(git rev-parse v0.1.0^{commit})" = "$FREEZE"
+else
+  git tag -a v0.1.0 "$FREEZE" -m "GridGumshoe v0.1.0"
+  test "$(git rev-parse v0.1.0^{commit})" = "$FREEZE"
+  git push origin v0.1.0
+fi
 # Undo: do NOT delete the draft first; fix the cause and
 # `gh run rerun <run-id>`. Deleting draft/tag is the last
 # resort and requires deleting the tag ruleset first.
-# 8. Verify the Release
-gh release download v0.1.0 --repo $R \
-  --pattern 'gridgumshoe-v0.1.0.zip*'
-shasum -a 256 -c gridgumshoe-v0.1.0.zip.sha256
-gh attestation verify gridgumshoe-v0.1.0.zip --repo $R
-unzip -l gridgumshoe-v0.1.0.zip   # 19-file allowlist only
+# 8. Verify the Release (poll: the release workflow is
+#    asynchronous; download into a temp dir so the repo
+#    stays clean for re-runs)
+REL=$(mktemp -d)
+for i in $(seq 1 40); do
+  if gh release download v0.1.0 --repo $R \
+       --pattern 'gridgumshoe-v0.1.0.zip*' \
+       --dir "$REL" 2>/dev/null; then break; fi
+  sleep 30
+done
+test -f "$REL/gridgumshoe-v0.1.0.zip"
+(cd "$REL" && shasum -a 256 -c \
+  gridgumshoe-v0.1.0.zip.sha256)
+gh attestation verify "$REL/gridgumshoe-v0.1.0.zip" --repo $R
+test "$(unzip -Z1 "$REL/gridgumshoe-v0.1.0.zip" | \
+  grep -vc '/$')" = 19
 # Manual steps not in this script (tick them in the
 # prose checklist above): social preview upload +
 # og:image check, Discussions/Wiki/Projects off,
