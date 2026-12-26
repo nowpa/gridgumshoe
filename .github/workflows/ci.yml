@@ -357,6 +357,7 @@ jobs:
               "security.txt", "examples/clean.csv",
               "examples/messy.csv",
               "skills/grid-gumshoe/SKILL.md",
+              "skills/grid-gumshoe/LICENSE",
               "skills/grid-gumshoe/gridgumshoe.py"]
           prefix = f"gridgumshoe-{version}/"
           with zipfile.ZipFile("/tmp/gg.zip") as z:

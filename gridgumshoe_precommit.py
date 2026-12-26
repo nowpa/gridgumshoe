@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 nowpa
+# SPDX-License-Identifier: MIT
 """pre-commit entry point for GridGumshoe.
 
 pre-commit passes every staged spreadsheet in one invocation,

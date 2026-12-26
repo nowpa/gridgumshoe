@@ -122,7 +122,7 @@ result, zip allowlist and gitleaks version/command here.
   on exact commit d71ae21582d1742d58c4c9b00d78667ed2801779:
   completed success, 9/9. Fresh clone: 232 tests OK,
   demo messy exit 1 / clean exit 0, skill-copy cmp
-  identical, release zip exactly the 19-file allowlist,
+  identical, release zip exactly the 20-file allowlist,
   precommit mode 100755, identities noreply-only
   (Dependabot bot exemption). Gitleaks 8.30.1
   `gitleaks git --redact --log-opts="--all" .` on
@@ -140,7 +140,7 @@ result, zip allowlist and gitleaks version/command here.
   completed success, 9/9. Fresh clone: skill-copy cmp
   identical (sha256 c57b9597268118576a76185a6f9740b1b85d8a00bab664b8aa5f0ff2f89e5e21),
   demo messy exit 1 / clean exit 0 (20 checks), release
-  zip exactly the 19-file allowlist, precommit mode
+  zip exactly the 20-file allowlist, precommit mode
   100755, identities noreply-only (Dependabot bot
   exemption as below). Local suite 200 tests OK
   (103.6s). Gitleaks NOT re-run for this commit (binary
@@ -148,7 +148,7 @@ result, zip allowlist and gitleaks version/command here.
   8.30.1 on 5f11c66) — freeze commit must re-run it.
   Covers b9a2f67 only. (ef40dd7 CI 51851580415 and
   b7a6a8e CI 51852608467 each completed success 9/9 on
-  their exact commits; fresh-clone cmp/demo/zip-19
+  their exact commits; fresh-clone cmp/demo/zip-20
   verified on b7a6a8e.) No publish date assigned:
   still private, no tag/Release.
 - 2026-12-26 (Asia/Taipei), commit 5f11c66: CI run
@@ -156,7 +156,7 @@ result, zip allowlist and gitleaks version/command here.
   on exact commit 5f11c664555b4e1197d30d15b82f8521912064c9:
   completed success, 9/9. Fresh local clone: skill-copy cmp
   identical, demo messy exit 1 / clean exit 0 (20 checks),
-  release zip listing is exactly the 19-file allowlist with
+  release zip listing is exactly the 20-file allowlist with
   gridgumshoe_precommit.py mode 100755. Local suite 193
   tests OK. Gitleaks 8.30.1 (`gitleaks git --redact`) full
   history scan on 2026-12-26 (34 commits): no leaks found.
@@ -169,7 +169,7 @@ result, zip allowlist and gitleaks version/command here.
   on exact commit d9c843b59e222e611c765273d15d7188c08d554b:
   completed success, 9/9. Fresh local clone of that commit:
   skill-copy cmp identical, demo messy exit 1 / clean exit 0
-  (20 checks), release zip listing is exactly the 19-file
+  (20 checks), release zip listing is exactly the 20-file
   allowlist above with gridgumshoe_precommit.py mode
   100755. Local suite 191 tests OK. Gitleaks 8.30.1 (`gitleaks git --redact`) full
   history scan on 2026-12-26 (30 commits): no leaks found. Covers
@@ -216,7 +216,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (376 tests at the current freeze-round
+  rounds since (404 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

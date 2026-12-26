@@ -9680,6 +9680,22 @@ class FreezeRound20261226Stats(unittest.TestCase):
                     f"Item,Value\nA,10\nB,20\nC,30\n"
                     f"{lab},999\n")}, lab)
 
+class FreezeRound20261226Funeral(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    paired = FreezeRound20261226Kpi.paired
+
+    def test_funeral(self):
+        for label, a, b, clean, cheat in [
+                ("案均收入", 100, 200, 150, 300),
+                ("火化%", 40, 60, 50, 100),
+                ("案件數", 100, 200, 300, 150)]:
+            self.paired(label, a, b, clean, cheat)
+        self.assertEqual([], self.run_csv(
+            "Case No,金額\n001,100\n002,200\n總計,300\n"))
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                "館,案件數\nA,100\nB,200\n總案件數,999\n")})
+
 
 if __name__ == "__main__":
     unittest.main()

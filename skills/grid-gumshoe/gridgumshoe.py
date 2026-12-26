@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 nowpa
+# SPDX-License-Identifier: MIT
 """GridGumshoe — spreadsheet health checks with zero dependencies.
 
 Reads .csv, .xlsx and .xlsm files (Python standard library only) and reports:
@@ -419,13 +421,13 @@ _ID_HEADER = re.compile(
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
     r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
-    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|case|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
-    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|寵物編號|宠物编号|住民號|住民号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
+    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|寵物編號|宠物编号|住民號|住民号|案號|案号|案件號|案件号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
     r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
@@ -1471,6 +1473,12 @@ def _metric_kind(text):
             r"(?:收費|收费|費用|费用)|"
             r"resident\s+monthly\s+charge", t) \
             and not re.search(r"收入|總額|总额|revenue", t):
+        return "bounded"
+    if re.search(
+            r"案均|單(?:件|案)(?:收入|營收|金额|金額|成本|價格|价格)|"
+            r"/(?:件|案)\s*$|per[-_\s]case|"
+            r"(?:火化|火葬)(?:%|百分比)|cremation\s*(?:%|pct)|"
+            r"使用%|hall\s+usage", t):
         return "bounded"
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
@@ -3142,6 +3150,11 @@ def is_total_label(text) -> bool:
     label = re.sub(r"\s*【([^】]+)】\s*$", r" (\1)", label)
     label = re.sub(r"\s*[-–—]\s*(?=[A-Za-z%])", " ", label)
     if TOTAL_LABEL.match(label):
+        return True
+    if re.fullmatch(
+            r"(?i)(?:total\s+cases|cases\s+total|case\s+total|"
+            r"總案件數|案件總數|件數總計|總件數)",
+            label.strip()):
         return True
     if re.fullmatch(
             r"(?i)(?:mode|眾數|众数|stdev|std\s*dev|"
