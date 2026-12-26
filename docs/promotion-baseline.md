@@ -5,10 +5,10 @@ can be measured against a fixed starting point. Only verified
 numbers are recorded; anything unverified is left out rather
 than estimated.
 
-## Baseline (2026-12-26, at first publication)
+## Baseline (2026-12-26, pre-publication; re-record at publish)
 
 - GridGumshoe: 0 stars, 0 forks, 0 watchers, 0 views,
-  0 clones (recorded immediately before first publication).
+  0 clones (pre-publication values; re-record on publish day).
 - Competitors (verified via the GitHub API on 2026-12-26):
   - petehottelet/spreadsheet-auditor: 15 stars, 2 forks,
     pushed 2026-12-16. SARIF/HTML/annotated outputs and a
@@ -47,14 +47,30 @@ more than a star: it is the product working as intended.
   label (false-positive vs false-negative).
 - No promotion claim may cite a number that was not
   measured at one of these points.
+- How to measure: `gh api repos/nowpa/gridgumshoe` fields
+  `stargazers_count`, `forks_count`, `subscribers_count`
+  (true watchers; `watchers_count` is a stars alias, do
+  not use it); traffic via
+  `gh api repos/nowpa/gridgumshoe/traffic/clones` and
+  `.../traffic/views` (`count`/`uniques` per day).
+  Competitors: stars/forks only, same repo endpoint.
+- Weekly unique cloners proxy: the maximum daily
+  `uniques` in that week (daily uniques cannot be summed
+  into a weekly unique); 5+ means that maximum is 5+.
+- Snapshots stop at +30; traffic between +30 and the +90
+  decision is not retained and will not be reconstructed.
+  The +90 decision uses the first-30-day snapshots plus
+  stars/issues at +90.
 
 ## Elimination / continuation criteria
 
 Decide at +90 days after publication (record the date
 here when published): continue active development if any
-of — 10+ stars, 5+ weekly unique cloners in any measured
-week, or 3+ genuine external issues (false positive/
-negative reports count double). Below all three, move to
+of — 10+ stars, 5+ weekly unique cloners (proxy above)
+in any measured week, or a weighted external-issue
+score of 3+ (external = opened by someone other than
+nowpa; false-positive/false-negative reports weight 2,
+other genuine issues weight 1). Below all three, move to
 maintenance-only (security/correctness fixes, Dependabot)
 and re-decide at +180 days; archiving is a nowpa decision,
 never automatic.

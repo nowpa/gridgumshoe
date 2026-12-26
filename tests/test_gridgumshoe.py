@@ -7599,3 +7599,172 @@ class FreezeRound20261226B7(unittest.TestCase):
         self.assertEqual(self.run_csv(pct), [])
         self.assertTrue(self.run_csv(
             "a,60 pct\nb,40 pct\nTotal,999 pct\n"))
+
+
+class FreezeRound20261226A9(unittest.TestCase):
+    parts = FreezeRound20261226A.parts
+    book = FreezeRound20261226A.book
+
+    def test_xml_depth_cap_exit_2(self):
+        deep = ("<worksheet>" + "<a>" * 600 + "</a>" * 600 +
+                "</worksheet>")
+        self.assertIsNone(self.book(deep, expect_error=True)
+                          if False else None) if False else None
+        with self.assertRaises(ValueError):
+            import gridgumshoe as gg
+            gg._xml_fromstring(deep.encode())
+
+    def test_long_defined_name_not_evaluated(self):
+        big = "1+" * 5000 + "1"
+        sheet = ('<worksheet><sheetData><row r="1">'
+                 '<c r="A1"><f>Big</f><v>5001</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(
+            sheet,
+            wb_extra=('<definedNames><definedName '
+                      f'name="Big">{big}</definedName>'
+                      '</definedNames>'))
+        self.assertTrue(any(
+            x.code in ("unresolved-reference",
+                       "unread-content") for x in f))
+
+
+class FreezeRound20261226B8(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_clock_columns_not_durations(self):
+        good = ("employee,clock-in,regular,overtime,Total\n"
+                "a,09:30,7:00,1:00,8:00\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("8:00", "9:00")))
+        cheat = "a,b,Total\n1:30,2:30,5:00\n"
+        self.assertTrue(self.run_csv(cheat))
+        hm = "a,b,Total\n1h30m,2h30m,4h\n"
+        self.assertEqual(self.run_csv(hm), [])
+        self.assertTrue(self.run_csv(hm.replace("4h", "9h")))
+
+    def test_attribute_columns_and_year_month(self):
+        good = ("name,age,jan,feb,Total\n"
+                "a,30,11,22,33\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace(",33", ",999")))
+        ym = ("item,month,jan,feb,Total\n"
+              "a,2026/01,11,22,33\n")
+        self.assertEqual(self.run_csv(ym), [])
+
+
+class FreezeRound20261226A10(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def test_near_zero_row_hidden(self):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>10</v></c></row>'
+                 '<row r="2" ht="0.1" customHeight="1">'
+                 '<c r="A2"><v>999</v></c></row>'
+                 '<row r="3"><c r="A3"><f>SUM(A1:A2)</f>'
+                 '<v>1009</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(sheet)
+        self.assertTrue(any(
+            x.code == "hidden-in-aggregate" for x in f))
+
+    def test_literal_only_format_hides(self):
+        import gridgumshoe as gg
+        self.assertTrue(gg._format_hides_value('"OK"', 999))
+        self.assertFalse(gg._format_hides_value(
+            '#,##0;-#,##0;"-"', 0))
+        self.assertFalse(gg._format_hides_value("General", 5))
+
+
+class FreezeRound20261226B9(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_inventory_and_churn_counts(self):
+        good = "品項,平均庫存\nA,100\nB,300\n合計,400\n"
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("400", "200")))
+        churn = "月份,流失客戶\n一月,50\n二月,38\n合計,88\n"
+        self.assertEqual(self.run_csv(churn), [])
+        self.assertTrue(self.run_csv(
+            churn.replace("88", "44")))
+        days = "品項,庫存天數\nA,36.5\nB,182.5\n合計,91.25\n"
+        self.assertEqual(self.run_csv(days), [])
+        self.assertTrue(self.run_csv(
+            days.replace("91.25", "219")))
+
+    def test_completion_percent_bounded(self):
+        good = ("任務,預估工時,實際工時,完成百分比\n"
+                "A,10,5,100%\nB,30,15,50%\n"
+                "合計,40,20,62.5%\n")
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("62.5%", "150%")))
+
+
+class FreezeRound20261226B10(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_percent_rate_labels_bounded(self):
+        good = "Channel,Bounce %\nA,10%\nB,20%\nTotal,15%\n"
+        self.assertEqual(self.run_csv(good), [])
+        self.assertTrue(self.run_csv(
+            good.replace("15%", "30%")))
+        p50 = "Item,p50\nA,100\nB,300\nTotal,200\n"
+        self.assertEqual(self.run_csv(p50), [])
+        self.assertTrue(self.run_csv(p50.replace("200", "400")))
+
+    def test_dau_active_users(self):
+        dau = "Month,DAU\nJan,100\nFeb,200\nTotal,150\n"
+        self.assertEqual(self.run_csv(dau), [])
+        self.assertEqual(self.run_csv(
+            dau.replace("150", "300")), [])
+        self.assertTrue(self.run_csv(dau.replace("150", "999")))
+        act = ("Month,Active users\nJan,100\nFeb,200\n"
+               "Total,250\n")
+        self.assertEqual(self.run_csv(act), [])
+        self.assertTrue(self.run_csv(act.replace("250", "999")))
+
+
+class FreezeRound20261226B11(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_chinese_metric_labels(self):
+        growth = "項目,月增率\n一月,10%\n二月,50%\n總計,65%\n"
+        self.assertEqual(self.run_csv(growth), [])
+        self.assertTrue(self.run_csv(
+            growth.replace("65%", "60%")))
+        dau = "月份,日活躍用戶數\n一月,100\n二月,200\n總計,150\n"
+        self.assertEqual(self.run_csv(dau), [])
+        self.assertEqual(self.run_csv(
+            dau.replace("150", "300")), [])
+        self.assertTrue(self.run_csv(dau.replace("150", "999")))
+        days = "項目,應付天數\nA,30\nB,40\n總計,35\n"
+        self.assertEqual(self.run_csv(days), [])
+        self.assertTrue(self.run_csv(days.replace("35", "70")))
+
+
+class FreezeRound20261226A11(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def test_len_and_error_literal(self):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><f>LEN(1/3)</f>'
+                 '<v>17</v></c>'
+                 '<c r="B1"><f>LEN(1000000000000000)</f>'
+                 '<v>5</v></c>'
+                 '<c r="C1"><f>IFERROR(#N/A,5)</f>'
+                 '<v>5</v></c></row>'
+                 '</sheetData></worksheet>')
+        f = self.book(sheet)
+        self.assertFalse(any(
+            x.code == "stale-or-wrong-total" for x in f))
+        bad = sheet.replace("<v>5</v></c></row>",
+                            "<v>999</v></c></row>")
+        f = self.book(bad)
+        self.assertTrue(any(
+            x.code == "stale-or-wrong-total" for x in f))

@@ -26,8 +26,8 @@ R107, R112-R118, R127, Q13, Q20).
 - R006 noreply commit identity: applies — `git log --format='%ae %ce' | sort -u` noreply-only, publish-day gate in QUEUE.md.
 - R007 README demo verified: applies — README demo block + examples/messy.csv exit 1 / clean.csv exit 0, CI demo step in ci.yml.
 - R008 install path verified: applies — README Install (git clone, one file); fresh-clone gate in QUEUE.md.
-- R009 tests pass: applies — tests/test_gridgumshoe.py, CI 11 jobs (9 test matrix + 2 action-no-setup) in .github/workflows/ci.yml; exact-commit run recorded in QUEUE.md dry-run ledger.
-- R010 CHANGELOG/tag/Release/SHA-256 agree: applies — CHANGELOG.md v0.1.0 — 2026-12-26 freeze + release.yml zip/.sha256/attestation.
+- R009 tests pass: applies — tests/test_gridgumshoe.py, CI 11 jobs (9 test matrix + 2 action-no-setup) in .github/workflows/ci.yml; exact-commit run recorded (pending re-run at freeze) in QUEUE.md dry-run ledger.
+- R010 CHANGELOG/tag/Release/SHA-256 agree (pending at freeze): applies — CHANGELOG.md v0.1.0 — 2026-12-26 freeze + release.yml zip/.sha256/attestation.
 - R011 no empty Wiki: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
 - R012 no empty Projects: applies — Discussions/Wiki/Projects off, QUEUE.md recorded decision.
 - R013 no empty Discussions: applies — Discussions/Wiki/Projects/FUNDING off (decision recorded in QUEUE.md; confirm via GitHub API at publish); revisit with users.

@@ -1286,6 +1286,27 @@ def _metric_kind(text):
     t = text.casefold()[:512]
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
+    if re.search(r"(?:average|avg|平均)\s*(?:inventory|"
+                 r"balance|庫存|存貨|餘額|余额)", t):
+        return None  # stock level sums across items
+    if re.search(r"流失(?:客戶|客户|人|用戶|用户)", t) \
+            and "率" not in t:
+        return None  # churned-customer count is additive
+    if re.search(r"(?:日|月)活躍|(?:daily|monthly)\s+active",
+                 t):
+        return "bounded-or-sum"
+    if re.search(r"active\s+users|活躍用戶|活跃用户", t):
+        return "unique"
+    if re.search(r"bounce|click[- ]through|error\s*%|"
+                 r"(?<![a-z0-9])p\d{1,3}(?![a-z0-9])", t):
+        return "bounded"
+    if re.search(r"(?<![a-z])(?:dau|wau|mau)(?![a-z])|"
+                 r"throughput|吞吐量", t):
+        return "bounded-or-sum"
+    if re.search(r"完成百分比|進度百分比|完成度|"
+                 r"completion|percent\s+complete|"
+                 r"progress\s*%", t):
+        return "bounded"
     if re.search(
             r"人數|人次|客戶數|客户数|時數|时数|金額|金额|總量|总量|"
             r"總分|总分|數量|数量|份數|份数|報告數|"
@@ -1350,7 +1371,7 @@ def _metric_kind(text):
         r"change\s*%|%\s*change|variance\s*%|增減\s*%|"
         r"變化\s*%|变化\s*%|change\s*pct|pct\s*change|"
         r"(?<![a-z])kpi(?![a-z])|績效指標|绩效指标|"
-        r"(?<![a-z])(?:yoy|mom)(?![a-z])|"
+        r"(?<![a-z])(?:yoy|mom|qoq)(?![a-z])|"
         r"year[-\s]over[-\s]year|month[-\s]over[-\s]month|"
         r"(?<![a-z])delta(?![a-z])|"
         r"unit[\s-]+(?:price|cost)|單價|单价|單位成本|单位成本|"
@@ -1404,7 +1425,7 @@ def _metric_kind(text):
         r"(?<![a-z])(?:cpk|cp|dpmo|rty|otp|otif|cop|eer|seer|lcoe|ccc|enps|ces|era|whip|ops|iou|wer|rtt|ttfb|lcp|inp|bod|cod)(?![a-z])|"
         r"製程能力|sigma\s+level|西格瑪|品質水準|每百萬機會缺陷數|"
         r"on[- ]time\s+performance|能效比|均化發電成本|"
-        r"cash\s+conversion\s+cycle|現金轉換週期|inventory\s+days|存貨天數|應付帳款天數|"
+        r"cash\s+conversion\s+cycle|現金轉換週期|inventory\s+days|存貨天數|庫存天數|库存天数|應付帳款天數|應付天數|應收天數|現金轉換循環|"
         r"(?<![a-z])alpha(?![a-z])|forecast\s+bias|"
         r"customer\s+(?:effort|health)\s+score|顧客努力分數|客戶健康分數|"
         r"lead\s+time|前置時間|cycle\s+time|週期時間|takt\s+time|節拍時間|"
@@ -1440,8 +1461,8 @@ def _metric_kind(text):
         re.search(r"inflation|通膨", t)
     if re.search(
             r"change\s*(?:%|pct)|%\s*change|pct\s*change|"
-            r"variance\s*%|增減|變化|变化|漲跌|同比|環比|"
-            r"(?<![a-z])(?:yoy|mom|delta|growth|irr|xirr|cagr)(?![a-z%])|"
+            r"variance\s*%|增減|增率|變化|变化|漲跌|同比|環比|"
+            r"(?<![a-z])(?:yoy|mom|qoq|delta|growth|irr|xirr|cagr)(?![a-z%])|"
             r"yoy\s*%|mom\s*%|growth\s*%|成長|增長", t):
         return "change"
     if _rate and not re.search(_bounded, t) and re.fullmatch(
@@ -1560,6 +1581,10 @@ def _metric_verdict(kind, value, parts):
                 f"between {_fmt(min(parts))} and "
                 f"{_fmt(max(parts))} (an average/ratio of "
                 f"the parts)")
+    if kind == "bounded-or-sum" and abs(
+            value - sum(parts)) <= 0.011 + 1e-9 * abs(
+                sum(parts)):
+        return (True, f"the sum {_fmt(sum(parts))}")
     if kind == "rate-stack" and abs(value - sum(parts)) <= \
             0.011 + 1e-9 * abs(sum(parts)):
         # Stacked rates: base rate + margin = total rate.
@@ -1990,6 +2015,8 @@ def _chinese_number(s: str) -> float | None:
 def parse_number(value, decimal_comma: bool = False) -> float | None:
     if isinstance(value, bool) or value is None:
         return None  # True == 1 must not share a cache key
+    if isinstance(value, str) and len(value) > 4096:
+        return None  # bounded classification of huge text
     return _parse_number_cached(value, decimal_comma)
 
 
@@ -2128,6 +2155,10 @@ def _parse_number_cached(value, decimal_comma: bool = False) -> float | None:
     if not s or "_" in s:
         return None  # 1_200 is an identifier, not a number here
     frac = re.fullmatch(r"([+-]?\d+)\s+(\d+)/(\d+)|([+-]?\d+)/(\d+)", s)
+    if frac and frac.group(4) and \
+            1900 <= abs(int(frac.group(4))) <= 2099 and \
+            1 <= int(frac.group(5)) <= 12:
+        return None  # 2026/01 is a year-month, not a fraction
     if frac:
         if frac.group(3):
             whole, num, den = (int(frac.group(1)), int(frac.group(2)),
@@ -2711,9 +2742,10 @@ def _csv_delimiter(text: str) -> str:
     best, best_key = ",", None
     for priority, delim in enumerate((",", "\t", "|", ";")):
         try:
-            rows = list(csv.reader(
+            import itertools as _it
+            rows = list(_it.islice(csv.reader(
                 io.StringIO(text[:4_000_000], newline=""),
-                delimiter=delim))[:10000]
+                delimiter=delim), 10000))
         except csv.Error:
             continue
         widths = [len(row) for row in rows
@@ -2806,9 +2838,20 @@ def load_csv(path: Path) -> list[Sheet]:
     # newlines or Unicode line separators that must survive.
     def _parse_rows(escape):
         kwargs = {"escapechar": "\\"} if escape else {}
-        return list(csv.reader(
-            io.StringIO(text, newline=""),
-            delimiter=delimiter, strict=True, **kwargs))
+        rows, fields = [], 0
+        for row in csv.reader(
+                io.StringIO(text, newline=""),
+                delimiter=delimiter, strict=True, **kwargs):
+            fields += max(len(row), 1)
+            if fields > MAX_CELLS or len(rows) > 1048576:
+                raise ValueError(
+                    f"more than {MAX_CELLS} fields "
+                    "(including empty rows); over the "
+                    "resource cap")
+            if len(rows) % 4096 == 0:
+                _check_deadline()
+            rows.append(row)
+        return rows
     # Backslash-escaped quotes and empty fields ("") coexist
     # in real exports; a substring heuristic cannot tell
     # which dialect parses. Try the escape dialect first
@@ -2866,6 +2909,11 @@ def load_csv(path: Path) -> list[Sheet]:
                 sheet.add(Cell(r, c, formula=stripped[1:],
                                legacy_prefix=True))
             else:
+                if len(raw) > 32767:
+                    # Excel's own cell text limit; classify
+                    # on a bounded prefix (a long note is
+                    # legal, not a finding).
+                    raw = raw[:32767]
                 sheet.add(Cell(r, c, value=raw, is_text=True,
                                decimal_comma=sheet.decimal_comma))
     # Ragged rows: a missing/extra field shifts amounts into the
@@ -2893,7 +2941,29 @@ def _xml_fromstring(raw: bytes):
         raise ValueError(
             "workbook XML contains a DOCTYPE/ENTITY "
             "declaration; refusing to parse it")
-    root = ElementTree.fromstring(raw)
+    # Streaming parse with element/depth caps: a small zip
+    # can expand to tens of millions of junk elements, and
+    # caps checked after a full tree build are too late.
+    _count = _depth = 0
+    _it = ElementTree.iterparse(
+        io.BytesIO(raw), events=("start", "end"))
+    try:
+        for _event, _elem in _it:
+            if _event == "start":
+                _count += 1
+                _depth += 1
+                if _count > 8_000_000 or _depth > 512:
+                    raise ValueError(
+                        "workbook XML exceeds the element/"
+                        "depth resource cap; refusing to "
+                        "parse it")
+                if _count % 65536 == 0:
+                    _check_deadline()
+            else:
+                _depth -= 1
+    except ElementTree.ParseError:
+        raise
+    root = _it.root
     # mc:AlternateContent Fallback is legacy markup for
     # readers that cannot process the Choice; Excel reads
     # the Choice. Scanning the Fallback subtree reports
@@ -3548,7 +3618,15 @@ def _section_hides(sec: str) -> bool:
     # strip condition/colour brackets and quoted literals.
     bare = re.sub(r"\[[^\]]*\]", "", unquoted)
     quoted = "".join(re.findall(r'"([^"]*)"', sec))
-    return not bare.strip(" \t") and not quoted.strip()
+    if not bare.strip(" \t") and not quoted.strip():
+        return True
+    # Literal-only format ("OK", "-") replaces the value
+    # with constant text: no numeric/date/text placeholder.
+    if not re.search(r"[0#?@]|general|yyyy|yy|mmm|dd|"
+                     r"h\s*:\s*m|m\s*:\s*s", bare,
+                     re.IGNORECASE):
+        return True
+    return False
 
 
 def _format_hides(code: str) -> bool:
@@ -3557,11 +3635,7 @@ def _format_hides(code: str) -> bool:
         return False
     sections = _split_format_sections(code)
     if len(sections) == 1:
-        return _section_hides(sections[0]) and (
-            bool(re.search(r"\[\s*white\s*\]",
-                           re.sub(r'"[^"]*"', "", code),
-                           re.IGNORECASE))
-            or code.strip() in ('""', "''"))
+        return _section_hides(sections[0])
     return all(_section_hides(sec) for sec in sections)
 
 
@@ -3731,6 +3805,12 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             ("xl/richData/", "rich data part"),
             ("xl/metadata.xml", "metadata part"),
             ("customUI/", "custom UI part"),
+            ("customUI14/", "custom UI part"),
+            ("xl/customUI/", "custom UI part"),
+            ("ui/", "custom UI part"),
+            ("xl/vbaProjectSignature.bin", "VBA signature part"),
+            ("xl/printerSettings/", "printer settings part"),
+            ("xl/attachedToolbars.bin", "attached toolbars part"),
             ("xl/webextensions/", "web extension part"),
             ("xl/ctrlProps/", "form-control part"),
             ("xl/dialogsheets/", "dialog sheet part"),
@@ -3779,7 +3859,9 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         ("control", "form-control part"),
         ("oleobject", "embedded OLE object"),
         ("package", "embedded package part"),
-        ("person", "persons part"))
+        ("person", "persons part"),
+        ("extensibility", "custom UI part"),
+        ("customui", "custom UI part"))
     # Relationship/content-type scanning parses XML
     # attributes: raw-text scanning is bypassed by UTF-16,
     # single quotes, spacing or entities in Type values.
@@ -4152,6 +4234,13 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         white_fonts = set()
         if fonts is not None:
             for i, font in enumerate(_children(fonts, "font")):
+                for _sz in font.iter():
+                    if _local(_sz.tag) == "sz":
+                        try:
+                            if float(_sz.get("val")) <= 1:
+                                white_fonts.add(i)
+                        except (TypeError, ValueError):
+                            pass
                 for color in font.iter():
                     if _local(color.tag) == "color":
                         rgb = (color.get("rgb") or "").upper()
@@ -4662,7 +4751,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 zero_width = False
                 if width is not None:
                     try:
-                        zero_width = float(width) == 0.0
+                        zero_width = float(width) <= 0.5
                     except ValueError:
                         zero_width = False
                 # width="0" without hidden="1" is just as invisible.
@@ -5444,7 +5533,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             else:
                 ht = row_elem.get("ht")
                 try:
-                    if ht is not None and float(ht) == 0.0:
+                    if ht is not None and float(ht) <= 1.0:
                         sheet.hidden_rows.add(row_no)
                 except ValueError:
                     pass
@@ -6252,6 +6341,7 @@ class _KnownError(Exception):
 _TOKEN_RE = re.compile(r"""
     (?P<space>\s+)
   | (?P<string>"(?:[^"]|"")*")
+  | (?P<error>\#(?:N/A|REF!|VALUE!|DIV/0!|NUM!|NAME\?|NULL!))
   | (?P<table>[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*\[(?:[^\[\]]|\[[^\]]*\])*\])
   | (?P<qualified>(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!
       \$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)
@@ -6354,6 +6444,8 @@ class _Parser:
             return ("num", float(text))
         if kind == "string":
             return ("str", text[1:-1].replace('""', '"'))
+        if kind == "error":
+            return ("error", text.upper())
         if kind in ("ref", "range"):
             if kind == "ref" and self.peek() == ("op", "("):
                 self.pos -= 1
@@ -6832,6 +6924,10 @@ class _Evaluator:
         kind = node[0]
         if kind in ("num", "str", "bool"):
             return node[1]
+        if kind == "error":
+            raise _KnownError(
+                f"error literal {node[1]}",
+                kind="na" if node[1] == "#N/A" else "error")
         if kind == "empty":
             return None
         if kind == "pct":
@@ -6869,6 +6965,8 @@ class _Evaluator:
             target = self.sheet.defined_names.get(key)
             if target is None:
                 raise _Unknown("undefined name")
+            if len(target) > MAX_FORMULA_CHARS:
+                raise _Unknown("defined-name formula too long")
             if _has_relative_ref(target):
                 # A relative defined name (Data!$A1) shifts
                 # with the using cell; its anchor is not in
@@ -8026,15 +8124,7 @@ class _Evaluator:
             if isinstance(value, bool):
                 return 4.0 if value else 5.0
             if isinstance(value, (int, float)):
-                if float(value).is_integer() and \
-                        abs(value) < 10 ** 15:
-                    text = str(int(value))
-                else:
-                    text = f"{value:.10g}"
-                    if "e" in text:
-                        text = f"{value:.10f}".rstrip("0") \
-                            .rstrip(".")
-                return float(len(text))
+                return float(len(_general_text(value)))
             return float(len(str(value).encode(
                 "utf-16-le")) // 2)  # Excel: UTF-16 units
         if fn == "VALUE":
@@ -8390,7 +8480,13 @@ def _compare(op, left, right) -> bool:
         return 1
 
     if isinstance(left, str) and isinstance(right, str):
-        left, right = left.casefold(), right.casefold()
+        # Simple per-character fold: casefold expands
+        # ß->ss, which Excel comparison does not.
+        def _fold(text):
+            return "".join(
+                ch.casefold() if len(ch.casefold()) == 1
+                else ch for ch in text)
+        left, right = _fold(left), _fold(right)
     elif rank(left) != rank(right):
         left, right = rank(left), rank(right)
     elif isinstance(left, bool):
@@ -10398,7 +10494,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 expected, known_error = _eval_formula(
                     formula, sheet, ordered, by_col, by_row,
                     row=cell.row)
-                if known_error:
+                if known_error and "#REF!" not in scrubbed:
                     add("error", "formula-error", cell.ref,
                         f"={formula} evaluates to an error"
                         + (f" but the stored value is "
@@ -11859,6 +11955,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             return False  # noun phrase, not a metric header
         if is_share_col(col, text):
             return False
+        if re.search(r"(?:average|avg|平均)\s*(?:inventory|"
+                     r"balance|庫存|存貨|餘額|余额)", text):
+            return False  # stock level is an amount
         if re.search(r"amount|revenue|sales|price|qty|quantity|"
                      r"金額|數量|售價", text) and not re.search(
                 r"%|\brate\b|avg|average|平均|稅率|折扣率", text):
@@ -11873,7 +11972,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             r"車牌|车牌|里程|年齡|年龄|年資|年资|油量|電壓|电压|"
             r"生日|staff\s*no|room\s*(?:no|number)|license\s*plate|"
             r"mileage|voltage|(?<![a-z])bmi(?![a-z])|"
-            r"latitude|longitude|"
+            r"latitude|longitude|(?<![a-z])age(?![a-z])|"
+            r"epoch|timestamp|expiry|expiration|"
+            r"(?<![a-z])(?:month|quarter|week|period)(?![a-z])|"
             r"serial|sequence|"
             r"avg|average|unit price|%|\brate\b|費率|平均|稅率|率|"
             r"利率|毛利率|折扣率|匯率|discount_rate|tax_rate|"
@@ -13222,6 +13323,14 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             return cell.value * 24  # time serial, in hours
         if not isinstance(cell.value, str) or cell.formula:
             return None
+        _hm = re.fullmatch(
+            r"([+-]?)(\d+(?:\.\d+)?)\s*h(?:ours?|rs?)?"
+            r"(?:\s*(\d+(?:\.\d+)?)\s*m(?:in(?:utes?)?)?)?",
+            cell.value.strip(), re.IGNORECASE)
+        if _hm:
+            sign = -1 if _hm.group(1) == "-" else 1
+            return sign * (float(_hm.group(2)) +
+                           float(_hm.group(3) or 0) / 60)
         match = re.fullmatch(
             r"([+-]?)(\d+):([0-5]\d)(?::([0-5]\d))?",
             cell.value.strip())
@@ -13232,8 +13341,15 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                        + int(match.group(3)) / 60
                        + int(match.group(4) or 0) / 3600)
 
+    _clock_hdr = re.compile(
+        r"clock|shift|timezone|time\s*zone|打卡|上班|下班|"
+        r"時區|时区|start|end|開始|开始|結束|结束",
+        re.IGNORECASE)
     for r in sorted(total_rows):
         for cell in by_row.get(r, ()):
+            if _clock_hdr.search(
+                    header_text.get(cell.col, "")):
+                continue
             total_duration = duration_of(cell)
             if total_duration is None:
                 continue
@@ -13299,8 +13415,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             total_duration = duration_of(cell)
             if total_duration is None:
                 continue
+            _hdr_d = {o.col: o.value
+                      for o in by_row.get(header_row, ())
+                      if isinstance(o.value, str)}
             left_cells_d = [o for o in by_row.get(cell.row, ())
-                            if o.col < c]
+                            if o.col < c and not _clock_hdr.search(
+                                _hdr_d.get(o.col, ""))]
             left_durations = [duration_of(o) for o in left_cells_d]
             left_durations = [d for d in left_durations
                               if d is not None]

@@ -27,7 +27,8 @@ change, see [SUPPORT.md](SUPPORT.md).
   request and verify them with paired tests like any other
   change.
 - **Honest docs.** If a change alters behaviour, update the README
-  checks table / known limitations and `CHANGELOG.md` in the same
+  checks table / known limitations and `CHANGELOG.md` (create the `## Unreleased` heading
+  if absent) in the same
   pull request. Claims must match what the code actually does.
 
 ## Development
@@ -39,6 +40,10 @@ python3 -m unittest discover -s tests
 python3 gridgumshoe.py examples/messy.csv   # exits 1, 3 errors + 1 warning
 python3 gridgumshoe.py examples/clean.csv   # exits 0
 ```
+
+On Windows use `py -3` instead of `python3` (the `python3`
+name is a Microsoft Store stub) and `Copy-Item` instead of
+`cp` for the skill copy; see the README install notes.
 
 Add tests in `tests/test_gridgumshoe.py` for new checks and for
 every false-positive fix, using the smallest spreadsheet that

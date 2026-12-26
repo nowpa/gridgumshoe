@@ -58,7 +58,12 @@ in `.gitattributes`, along with `tests/`, `.github/` and
   Both intentional; do not rename either.
 - [x] GitHub Action Marketplace: not listed in v0.1.0
       (decision 2026-12-26; reference by repo and tag).
-      Listing deferred to a later version. OpenSSF Scorecard: run/badge only after
+      Listing deferred to a later version. Marketplace
+      prerequisites (unverified): the name GridGumshoe
+      must not conflict with an existing action, user or
+      category; listing requires drafting a release with
+      Publish to Marketplace checked, a category, and
+      accepting the Marketplace terms. OpenSSF Scorecard: run/badge only after
       going public (private run would not publish a score);
       SHA-pinned actions align; the release workflow
       holds write permissions at job level and branch
@@ -211,13 +216,14 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (301 tests at the current freeze-round
+  rounds since (331 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
   account billing / spending-limit annotation, not a test
   failure; last green exact CI is 118d72a run 51881046761
-  9/9. CI now has 11 jobs (9 test matrix + 2
+  9/9 (old 9-job shape; does not cover fresh-clone,
+  zip or gitleaks for any later commit). CI now has 11 jobs (9 test matrix + 2
   action-no-setup); the release guard asserts that exact
   name set. nowpa must fix Billing, then re-run exact CI,
   fresh-clone, gitleaks and zip allowlist on the final
@@ -331,6 +337,15 @@ result, zip allowlist and gitleaks version/command here.
       or bad arguments; JSON carries `schema_version: 1`
       with symmetric `error`/`findings`/`summary` keys.
 
+### Time gates (Asia/Taipei, 2026-12-26)
+
+- 17:00 freeze; if exact CI has not started by then
+  (Billing), warn nowpa and do not public/tag.
+- 18:00 freeze push target.
+- 20:00 publication target; thresholds all pass or it
+  slips — never force-publish. Exact CI 11/11 is a hard
+  gate at every time point.
+
 ### Go public, then immediately apply settings
 
 - [ ] Make the repo public.
@@ -443,20 +458,89 @@ result, zip allowlist and gitleaks version/command here.
       version, never yanked or rewritten.
 - [ ] Tag `v0.1.0`; release workflow builds the zip,
       `.sha256` and attestation, draft-first.
-- [ ] Verify the published Release: zip contents (no
-      QUEUE/tests/.github/docs), `sha256sum -c`,
-      `gh attestation verify`, homepage link resolves.
-- [ ] Re-record promotion baseline (stars/forks/watchers/
-      views/clones, competitor stars via GitHub API) in
-      `docs/promotion-baseline.md` via a post-release PR
-      (branch protection requires PRs).
-- [ ] Promotion snapshots at publish+7/+14/+21/+30 days
-      (fill actual dates once publish day is fixed; traffic
-      data is kept only 14 days, a missed snapshot is
-      unrecoverable) and the +90-day keep/retire decision,
-      per docs/promotion-baseline.md.
+- [ ] Verify the published Release (commands below):
+      zip contents (no QUEUE/tests/.github/docs),
+      checksum, attestation, homepage link resolves.
+- [ ] Send only the repo URL to nowpa (immediately after
+      verification, before any long-term items).
 - [ ] Announcement (only after PVR and the Release are
       live): disclose authorship, cite only numbers
       measured in docs/promotion-baseline.md, and link the
       known limitations; no announcement before then.
-- [ ] Send only the repo URL to nowpa.
+- [ ] Re-record promotion baseline (stars/forks/watchers/
+      views/clones, competitor stars via GitHub API) in
+      `docs/promotion-baseline.md` via a post-release PR
+      (branch protection requires PRs).
+- [ ] Long-term: promotion snapshots at
+      publish+7/+14/+21/+30 days (fill actual dates once
+      publish day is fixed; traffic data is kept only 14
+      days, a missed snapshot is unrecoverable) and the
+      +90-day keep/retire decision, per
+      docs/promotion-baseline.md.
+
+### Executable publish commands (dry-run verified shape)
+
+Run in order; verify each with the GET shown. `R=nowpa/gridgumshoe`.
+
+```bash
+R=nowpa/gridgumshoe
+# 1. Make public, then PVR first
+gh api -X PATCH repos/$R -f visibility=public
+gh api -X PUT repos/$R/private-vulnerability-reporting
+gh api repos/$R/private-vulnerability-reporting
+# 2. Branch protection (9 required checks, strict)
+gh api -X PUT repos/$R/branches/main/protection --input - <<'JSON'
+{"required_status_checks":{"strict":true,"contexts":[
+ "test (ubuntu-24.04, 3.9)","test (ubuntu-24.04, 3.12)",
+ "test (ubuntu-24.04, 3.13)","test (windows-latest, 3.9)",
+ "test (windows-latest, 3.12)","test (windows-latest, 3.13)",
+ "test (macos-latest, 3.9)","test (macos-latest, 3.12)",
+ "test (macos-latest, 3.13)"]},
+ "enforce_admins":false,
+ "required_pull_request_reviews":
+  {"required_approving_review_count":0},
+ "restrictions":null,
+ "required_linear_history":true,
+ "required_conversation_resolution":true,
+ "allow_force_pushes":false,"allow_deletions":false}
+JSON
+gh api repos/$R/branches/main/protection
+# 3. Tag ruleset (no creation rule)
+gh api -X POST repos/$R/rulesets --input - <<'JSON'
+{"name":"protect release tags","target":"tag",
+ "enforcement":"active","bypass_actors":[],
+ "conditions":{"ref_name":{"include":["refs/tags/v*"],
+  "exclude":[]}},
+ "rules":[{"type":"deletion"},{"type":"update"},
+  {"type":"non_fast_forward"}]}
+JSON
+gh api repos/$R/rulesets
+# 4. Secret scanning + push protection
+gh api -X PATCH repos/$R --input - <<'JSON'
+{"security_and_analysis":{
+ "secret_scanning":{"status":"enabled"},
+ "secret_scanning_push_protection":{"status":"enabled"}}}
+JSON
+gh api repos/$R --jq .security_and_analysis
+# 5. CodeQL default setup; poll first run up to 30 min,
+#    timeout or high/critical alert blocks tagging
+gh api -X PATCH repos/$R/code-scanning/default-setup \
+  -f state=configured -f query_suite=default \
+  -F 'languages[]=python' -F 'languages[]=actions'
+gh api repos/$R/code-scanning/default-setup
+# 6. Immutable releases verify
+gh api repos/$R/immutable-releases
+# 7. Tag exactly the freeze commit (assert before push)
+FREEZE=$(git rev-parse HEAD)
+git tag -a v0.1.0 "$FREEZE" -m "GridGumshoe v0.1.0"
+test "$(git rev-parse v0.1.0^{commit})" = "$FREEZE"
+git push origin v0.1.0
+# Undo: do NOT delete the draft first; fix the cause and
+# `gh run rerun <run-id>`. Deleting draft/tag is the last
+# resort and requires deleting the tag ruleset first.
+# 8. Verify the Release
+gh release download v0.1.0 --repo $R \
+  --pattern 'gridgumshoe-v0.1.0.zip*'
+sha256sum -c gridgumshoe-v0.1.0.zip.sha256
+gh attestation verify gridgumshoe-v0.1.0.zip --repo $R
+```

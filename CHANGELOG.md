@@ -45,7 +45,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   dot-decimal CSVs, metadata/comment rows and stacked
   rates pass; M/B, Japanese △/▲ negatives and
   ‰/bps/ppm/pct scales parse; Markdown output escapes
-  backslash and emphasis characters. 319 tests.
+  backslash and emphasis characters. 331 tests.
 
 - Freeze round (A/B/C, 2026-12-26): repeated-subtotal and
   per-formula scans are indexed (24k-row subtotal sheet and

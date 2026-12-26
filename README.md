@@ -61,8 +61,8 @@ py -3 gridgumshoe.py examples\messy.csv
 Exit code is `1` when anything at or above the `--fail-on`
 severity is found (by default, any finding; `--fail-on error`
 lets warnings pass and `--fail-on never` never exits `1` —
-unreadable input still exits `2`), `0`
-when clean, and `2` on unreadable input or bad arguments
+unreadable input still exits `2`), `0` when no findings are at or above
+the `--fail-on` threshold, and `2` on unreadable input or bad arguments
 (including a file with no cells, so nothing was actually checked) — drop it in CI or a pre-commit hook to keep bad
 spreadsheets out of your repo. `examples/clean.csv` exits `0` with
 `No problems found. ✅ (20 checks across 1 sheet(s), 15 cell(s))`.
@@ -258,7 +258,10 @@ steps:
     run: echo "exit-code=${{ steps.gridgumshoe.outputs.exit-code }}"
 ```
 
-It exposes an `exit-code` output and fails the step on the
+Inputs: `file` (required), `format` (`markdown` default
+or `json`), `fail-on` (`warning` default, `error` or
+`never`), `python-executable` (`python3` default). It
+exposes an `exit-code` output and fails the step on the
 same 0/1/2 contract as the CLI. On Windows runners without
 `python3`, the default falls back to `python`.
 
@@ -287,7 +290,9 @@ repos:
 
 ## Use it as an agent skill
 
-`skills/grid-gumshoe/SKILL.md` wraps the CLI for AI coding agents,
+Copy `skills/grid-gumshoe/` into your agent's skills
+directory to install it. `skills/grid-gumshoe/SKILL.md`
+wraps the CLI for AI coding agents,
 so an agent can health-check a spreadsheet before trusting its
 numbers. Naming decision (recorded 2026-12-26): the product,
 repo and file are `gridgumshoe` (one word); the bundled skill
@@ -513,7 +518,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 319 tests (repo only;
+python3 -m unittest discover -s tests   # 331 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

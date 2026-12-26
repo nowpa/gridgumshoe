@@ -98,9 +98,13 @@ recorded below with reasons, not silently skipped.
 - ADR/postmortem: start when the first architectural
   reversal or incident happens.
 - Export/import, API quota alerts, feature flags/canary,
-  A/B tests, user-research consent, translation glossary,
-  status page, governance: no service, no accounts, no
-  users yet; revisit if a hosted version ever exists.
+  A/B tests, user-research consent, status page: no
+  service, no accounts, no users yet; revisit if a hosted
+  version ever exists.
+- Translation glossary: trigger is a second locale or an
+  external translator. Governance: trigger is a second
+  maintainer. (R090/R091/R139 are recorded in the ledger
+  with the same triggers.)
 - Discussions/docs site/Sponsor/FUNDING/web scanner/paid
   tier: only with users and an explicit decision; not
   opened empty.
