@@ -134,8 +134,9 @@ the billing-blocked private CI decision (nowpa).
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
 - [ ] Probe 2026-12-27 04:52 found 9 new P1 (freeze
-  stays reset; 04:22 A x3 fixed this round, 528 tests,
-  pushed f435c9c). A x3: DSUM/DCOUNT computed criteria
+  stays reset; 04:22 A x3 fixed 04:52 round, 528 tests,
+  pushed f435c9c; 04:52 B x3 fixed 05:22 round, 531
+  tests). A x3: DSUM/DCOUNT computed criteria
   (criteria header not a database field + formula
   =B2>15, cache 50/2) flagged as error instead of
   per-record evaluation or unresolved; calcPr
@@ -639,7 +640,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (528 tests at the current freeze-round
+  rounds since (531 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

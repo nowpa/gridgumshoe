@@ -13013,3 +13013,57 @@ class ProbeRound20261227Night0452A(unittest.TestCase):
             rows, 'MOD(1125899999999,1)', 0)))
         self.assertIn("stale-or-wrong-total", self.errors(
             self.formula(rows, 'MOD(1125900000000,1)', 0)))
+
+
+class ProbeRound20261227Night0452B(unittest.TestCase):
+    """04:52 probe B-line P1s: zh X淨額 detail rows misread
+    as totals, simplified 所得税收益 deducted instead of
+    adding, simplified 流动/非流动资产/负债合计 unchecked
+    (动 missing from the simplified fold)."""
+
+    run_csv = ProbeRound20261227Night0022B.run_csv
+    assert_clean = ProbeRound20261227Night0022B.assert_clean
+    assert_flags = ProbeRound20261227Night0022B.assert_flags
+
+    def test_zh_net_detail_rows_compose(self):
+        base = ("項目,金額\n現金及約當現金,100\n"
+                "應收帳款淨額,200\n存貨淨額,300\n"
+                "不動產、廠房及設備淨額,400\n")
+        self.assert_clean(base + "資產總計,1000\n")
+        self.assert_flags(base + "資產總計,9999\n")
+        simp = ("项目,金额\n货币资金,100\n应收账款净额,200\n"
+                "存货净额,300\n资产总计,600\n")
+        self.assert_clean(simp)
+        self.assert_flags(simp.replace("资产总计,600",
+                                       "资产总计,9999"))
+        # With gross/contra above, X淨額 stays a checked
+        # total (existing contra cases keep working).
+        contra = ("項目,金額\n應收帳款,200\n備抵呆帳,20\n"
+                  "應收帳款淨額,180\n")
+        self.assert_clean(contra)
+        self.assert_flags(contra.replace("淨額,180",
+                                         "淨額,999"))
+
+    def test_simplified_tax_benefit_adds(self):
+        base = "项目,金额\n利润总额,230\n所得税收益,20\n"
+        self.assert_clean(base + "净利润,250\n")
+        self.assert_flags(base + "净利润,210\n")
+        trad = "項目,金額\n稅前淨利,230\n所得稅收益,20\n"
+        self.assert_clean(trad + "本期淨利,250\n")
+        self.assert_flags(trad + "本期淨利,210\n")
+
+    def test_simplified_current_subtotals_checked(self):
+        base = ("项目,金额\n货币资金,100\n应收账款,200\n"
+                "流动资产合计,300\n固定资产,500\n"
+                "非流动资产合计,500\n短期借款,50\n"
+                "应付账款,70\n流动负债合计,120\n"
+                "长期借款,80\n非流动负债合计,80\n")
+        self.assert_clean(base)
+        self.assert_flags(base.replace("流动资产合计,300",
+                                       "流动资产合计,999"))
+        self.assert_flags(base.replace("流动负债合计,120",
+                                       "流动负债合计,999"))
+        self.assert_flags(base.replace("非流动资产合计,500",
+                                       "非流动资产合计,999"))
+        self.assert_flags(base.replace("非流动负债合计,80",
+                                       "非流动负债合计,999"))

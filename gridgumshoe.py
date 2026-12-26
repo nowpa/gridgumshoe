@@ -1514,7 +1514,7 @@ def _expense_deducts(total_text, row_text) -> bool:
                  r"(?:disposal|sale)\s+gain|處分利益|出售利益",
                  row_text, re.IGNORECASE):
         return False  # disposal gain adds back
-    if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
+    if re.search(r"tax\s+benefit|(?:所得稅|所得税)(?:利益|收益)|(?:稅務|税务)(?:利益|收益)",
                  row_text, re.IGNORECASE):
         return False  # a tax benefit adds to net income
     if re.search(r"ebitda|息稅折舊攤銷前|"
@@ -2717,7 +2717,7 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
         # and 退貨處理費 are income/costs that add; the bare
         # Discount/Returns row still deducts.
         return False
-    if re.search(r"tax\s+benefit|所得稅利益|稅務利益",
+    if re.search(r"tax\s+benefit|(?:所得稅|所得税)(?:利益|收益)|(?:稅務|税务)(?:利益|收益)",
                  text, re.IGNORECASE):
         return False  # adds to net income, unlike income tax
     if re.search(r"(?:處分|出售|disposal).*(?:利益|收入|gain)|"
@@ -3495,6 +3495,10 @@ _SIMPLIFIED = str.maketrans({
     "单": "單", "据": "據", "凭": "憑", "审": "審", "核": "核",
     "润": "潤", "归": "歸", "属": "屬", "东": "東", "数": "數",
     "应": "應", "占": "佔", "亏": "虧", "损": "損",
+    # 流动资产合计/不动产、厂房及设备/货币资金/无形资产/
+    # 递延所得税: without these the simplified balance-sheet
+    # subtotals never match the traditional vocabulary.
+    "动": "動", "厂": "廠", "币": "幣", "无": "無", "递": "遞",
 })
 
 
@@ -17734,6 +17738,44 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         r"\s+", " ", _txt).casefold() == _base:
                     return True
             return False
+        _zh_net = re.fullmatch(
+            r"(.{1,16}?)(?:淨額|净额)"
+            r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
+            _lab)
+        if _zh_net and not re.search(
+                r"現金|现金|活動|活动|流入|流出|"
+                r"營運資金|营运资金", _lab):
+            # zh twin of "X, net" above: 應收帳款淨額 /
+            # 存貨淨額 / 不動產、廠房及設備淨額 inside a
+            # balance-sheet list are detail rows composing
+            # into 資產總計. X淨額 is a total only when its
+            # gross/contra components sit in the segment
+            # above （應收帳款 + 備抵呆帳 -> 應收淨額；
+            # 設備成本 + 累計折舊 -> 設備淨額； 營業收入
+            # 總額 + 銷貨退回 -> 營業收入淨額）. Cash-flow
+            # bottom lines （現金流量淨額, 活動…淨額,
+            # 流入/流出淨額, 營運資金淨額） stay totals.
+            _base = _zh_net.group(1).strip()
+            for r2 in range(row - 1, -1, -1):
+                if r2 in _header_like:
+                    break
+                _above = label_of(r2)
+                if not _above:
+                    continue
+                _txt = normalize_label(_above.value).strip()
+                if re.search(
+                        r"備抵|备抵|累計折舊|累计折旧|"
+                        r"累計攤銷|累计摊销|累計減損|"
+                        r"累计减损|銷貨退回|销货退回|"
+                        r"銷售退回|销售退回|折讓|折让|"
+                        r"^減|^减", _txt) \
+                        or _txt.startswith(_base) \
+                        or _base.startswith(_txt):
+                    return True
+                if is_total_label(_txt) and not re.search(
+                        r"(?:淨額|净额)\s*[:：]?\s*$", _txt):
+                    break  # segment boundary above
+            return False
         return is_total_label(cell.value)
 
     total_rows = {r for r in by_row if row_is_total(r)}
@@ -19350,7 +19392,7 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         # net-flow magnitude total.
                         value = abs(value)
                     if re.search(
-                            r"tax\s+benefit|所得稅利益|稅務利益",
+                            r"tax\s+benefit|(?:所得稅|所得税)(?:利益|收益)|(?:稅務|税务)(?:利益|收益)",
                             row_label) and re.search(
                             r"net\s+(?:income|loss|profit)|"
                             r"淨利|淨損|虧損|損益",

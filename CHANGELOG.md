@@ -11,6 +11,16 @@
 
 ### Fixed
 
+- Chinese balance-sheet labels (531 tests): zh `X淨額`
+  detail rows （應收帳款淨額/存貨淨額/不動產、廠房及
+  設備淨額， simplified likewise) compose into 資產總計
+  instead of being misread as totals of the rows above
+  (they stay checked totals when gross/contra components
+  sit above, like English "X, net"); simplified
+  所得税收益 (and 所得稅收益/稅務收益） adds to 净利润
+  like 所得稅利益 instead of deducting; simplified
+  流动/非流动资产/负债合计 subtotals are checked (动/厂/
+  币/无/递 added to the simplified-character fold).
 - `*IF`/`*IFS` criteria and `MOD` (528 tests): wildcard
   `"*"` counts a formula `""` again (`"?*"` is the
   at-least-one-character form), empty-operand criteria
