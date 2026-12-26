@@ -17,6 +17,7 @@ import csv
 import io
 import json
 import math
+from functools import lru_cache
 import re
 import signal
 import sys
@@ -750,6 +751,7 @@ def _direction_override(total_text, row_text):
     return None
 
 
+@lru_cache(maxsize=65536)
 def _expense_deducts(total_text, row_text) -> bool:
     """Income-statement direction, shared by column rows, row
     headers and rate signs: SG&A/operating expenses deduct
@@ -1056,6 +1058,7 @@ def _expense_deducts(total_text, row_text) -> bool:
     return False
 
 
+@lru_cache(maxsize=65536)
 def _metric_kind(text):
     """Non-sum KPI semantics from a label/header/row label:
     unique (deduplicated), cumulative, median, peak, or a
@@ -1146,7 +1149,28 @@ def _metric_kind(text):
         r"engagement|參與度|参与度|probability|可能性|機率|机率|"
         r"life\s+expectancy|預期壽命|预期寿命|"
         r"payback\s+period|回收期|sensitivity|specificity|"
-        r"敏感度|特異度|特异度|capacity\s+factor|容量因數|容量因素")
+        r"敏感度|特異度|特异度|capacity\s+factor|容量因數|容量因素|"
+        r"diastolic|systolic|舒張壓|收縮壓|舒张压|收缩压|"
+        r"energy\s+intensity|能源強度|能源强度|"
+        r"net\s+promoter\s+score|淨推薦值|净推荐值|"
+        r"return\s+on\s+(?:equity|assets|investment|capital|sales)|"
+        r"人均|戶均|户均|prevalence|incidence|mortality|morbidity|"
+        r"attrition|absenteeism|recidivism|盛行率|發生率|死亡率|罹病率|"
+        r"service\s+level|服務水準|服务水准|blood\s+glucose|血糖|"
+        r"cholesterol|膽固醇|胆固醇|test\s+score|考試分數|考试分数|"
+        r"body\s+weight|體重|体重|(?<![a-z])age(?![a-z])|年齡|年龄|"
+        r"days\s+sales\s+outstanding|應收帳款天數|应收账款天数|"
+        r"response\s+time|反應時間|反应时间|vaccine\s+efficacy|疫苗效力|"
+        r"customer\s+loyalty|客戶忠誠度|客户忠诚度|"
+        r"brand\s+awareness|品牌知名度|price[- ]to[- ]book|股價淨值比|"
+        r"debt[- ]to[- ]income|負債收入比|equity\s+multiplier|權益乘數|"
+        r"(?<![a-z])frequency(?![a-z])|r[- ]squared|correlation|相關性|"
+        r"half[- ]life|半衰期|(?<![a-z])(?:pmi|mape|rmse|abv|egfr|hba1c)(?![a-z])|"
+        r"bioavailability|turbidity|濁度|viscosity|黏度|hardness|硬度|"
+        r"salinity|鹽度|盐度|illuminance|照度|(?<![a-z])pulse(?![a-z])|脈搏|"
+        r"class\s+size|班級人數|consumer\s+confidence|消費者信心|"
+        r"protein\s+content|蛋白質含量|complexity|複雜度|"
+        r"(?<![a-z])tenure(?![a-z])|年資|年资")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
@@ -1285,6 +1309,7 @@ def _metric_verdict(kind, value, parts):
             f"or the compounded change")
 
 
+@lru_cache(maxsize=65536)
 def _is_subtractive(text, contextual_ok=True, salary_ok=False,
                     total_text=""):
     """Shared direction vocabulary. Bare credit/withholding/
@@ -1641,6 +1666,13 @@ def _chinese_number(s: str) -> float | None:
     return (-result if negative else result) / (100 if percent else 1)
 
 def parse_number(value, decimal_comma: bool = False) -> float | None:
+    if isinstance(value, bool) or value is None:
+        return None  # True == 1 must not share a cache key
+    return _parse_number_cached(value, decimal_comma)
+
+
+@lru_cache(maxsize=131072)
+def _parse_number_cached(value, decimal_comma: bool = False) -> float | None:
     """Return float for numeric cells / numeric-looking strings, else None.
 
     Money as people actually write it must count: "$1,200",
@@ -2027,6 +2059,7 @@ _HOMOGLYPHS = str.maketrans({
 })
 
 
+@lru_cache(maxsize=65536)
 def normalize_label(text: str) -> str:
     """NFKC + zero-width strip + homoglyph fold for label matching.
 
@@ -2047,6 +2080,7 @@ def normalize_label(text: str) -> str:
     return folded.replace("_", " ").strip()
 
 
+@lru_cache(maxsize=65536)
 def is_total_label(text) -> bool:
     if not isinstance(text, str):
         return False
@@ -7708,12 +7742,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         if not _dn.startswith(("_xlnm", "print_"))
         and _dn in _rot_set and _dn in _used_here]
     for _dn, _dt in _rot_names[:20]:
-        add("warning", "unread-content", sheet.name,
+        add("warning", "unread-content", "(sheet)",
             f"defined name '{_dn}' points at an unknown "
             f"function, undefined name or external "
             f"workbook: {_dt}")
     if len(_rot_names) > 20:
-        add("warning", "unread-content", sheet.name,
+        add("warning", "unread-content", "(sheet)",
             f"and {len(_rot_names) - 20} more defined names "
             "point at unknown functions, undefined names or "
             "external workbooks (not listed individually)")
@@ -9334,7 +9368,15 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                     f"{note}")
 
     findings.extend(_check_labelled_totals(sheet))
-    return findings
+    # One cause, one report: a volatile/external warning on
+    # a cell already explains why it was not verified, so a
+    # second unresolved-reference for the same cell is noise.
+    _explained = {f.cell for f in findings
+                  if f.code in ("volatile-function",
+                                "external-link")}
+    return [f for f in findings
+            if not (f.code == "unresolved-reference"
+                    and f.cell in _explained)]
 
 
 def _tol(a: float, b: float, n: int = 1) -> bool:
@@ -12916,7 +12958,8 @@ def render_markdown(path: Path, sheets: list[Sheet],
     for f in findings:
         msg = clean_text(f.message)
         sheet_name = clean_text(f.sheet)
-        lines.append(f"| {f.severity} | {sheet_name} | {f.cell} | "
+        lines.append(f"| {f.severity} | {sheet_name} | "
+                     f"{clean_text(f.cell)} | "
                      f"`{f.code}` | {msg} |")
     return "\n".join(lines) + "\n"
 

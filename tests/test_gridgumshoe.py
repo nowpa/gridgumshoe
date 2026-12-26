@@ -5184,7 +5184,8 @@ class FreezeProbe22_20261226(unittest.TestCase):
         messy = _sp.run(
             [_sys.executable, "gridgumshoe.py",
              "examples/messy.csv"], cwd=root,
-            capture_output=True, text=True)
+            capture_output=True, text=True,
+            encoding="utf-8", errors="replace")
         readme = (root / "README.md").read_text(
             encoding="utf-8")
         block = readme.split("```text\n", 1)[1].split(
@@ -5194,7 +5195,8 @@ class FreezeProbe22_20261226(unittest.TestCase):
         clean = _sp.run(
             [_sys.executable, "gridgumshoe.py",
              "examples/clean.csv"], cwd=root,
-            capture_output=True, text=True)
+            capture_output=True, text=True,
+            encoding="utf-8", errors="replace")
         self.assertEqual(clean.returncode, 0)
         self.assertIn(
             "No problems found. ✅ (20 checks across "
@@ -5202,7 +5204,62 @@ class FreezeProbe22_20261226(unittest.TestCase):
         js = _sp.run(
             [_sys.executable, "gridgumshoe.py",
              "examples/messy.csv", "--format", "json"],
-            cwd=root, capture_output=True, text=True)
+            cwd=root, capture_output=True, text=True,
+            encoding="utf-8", errors="replace")
         summary = _json.loads(js.stdout)["summary"]
         self.assertEqual(summary, {"sheets": 1, "cells": 21,
                                    "errors": 3, "warnings": 1})
+
+
+class FreezeProbe23_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def test_diastolic_energy_nps(self):
+        for good, bad in [
+                ("Item,Diastolic pressure\nA,70\nB,80\nTotal,75\n",
+                 "Item,Diastolic pressure\nA,70\nB,80\nTotal,150\n"),
+                ("項目,舒張壓\nA,70\nB,80\n總計,75\n",
+                 "項目,舒張壓\nA,70\nB,80\n總計,150\n"),
+                ("Item,Energy intensity\nA,10\nB,20\nTotal,15\n",
+                 "Item,Energy intensity\nA,10\nB,20\nTotal,30\n"),
+                ("Item,Net promoter score\nA,10\nB,20\nTotal,15\n",
+                 "Item,Net promoter score\nA,10\nB,20\nTotal,30\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+
+    def test_large_table_and_single_warning(self):
+        rows = ["Item,Amount"] + [f"A{i},1" for i in range(5000)]
+        self.assertEqual(self.run_csv(
+            "\n".join(rows + ["Total,5000"]) + "\n"), [])
+        self.assertIn("total-mismatch", {c for c, _ in codes(
+            self.run_csv(
+                "\n".join(rows + ["Total,9999"]) + "\n"))})
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><f>NOW()</f><v>46000</v></c>'
+               '</row></sheetData></worksheet>')
+        found = [c for c, _ in codes(self.book(xml))]
+        self.assertEqual(found.count("volatile-function"), 1)
+        self.assertNotIn("unresolved-reference", found)
+
+
+class FreezeProbe24_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_bounded_batch(self):
+        for header in ["Return on equity", "人均收入",
+                       "Prevalence", "Service level", "血糖",
+                       "Test score", "體重", "Age",
+                       "Response time", "疫苗效力",
+                       "Brand awareness", "股價淨值比",
+                       "Frequency", "Correlation", "半衰期",
+                       "PMI", "Turbidity", "黏度", "照度",
+                       "Pulse", "班級人數", "消費者信心",
+                       "Complexity", "年資"]:
+            good = f"Item,{header}\nA,10\nB,20\nTotal,15\n"
+            bad = f"Item,{header}\nA,10\nB,20\nTotal,30\n"
+            self.assertEqual(self.run_csv(good), [], header)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, header)
