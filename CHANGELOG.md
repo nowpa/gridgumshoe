@@ -89,7 +89,7 @@ https://github.com/nowpa/gridgumshoe#known-limitations
   Game/streaming, travel, delivery, SaaS and medical
   bounded KPIs, composition-vs-weighted share totals,
   identifier-sum totals, and visible-only labelled totals
-  (warning, no crash). 400 tests.
+  (warning, no crash). 402 tests.
 
 - Freeze rounds 4-5 (2026-12-26): approximate lookups treat
   a blank lookup/key as 0 and disclose unsorted binary

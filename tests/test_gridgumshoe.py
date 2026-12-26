@@ -9624,6 +9624,37 @@ class FreezeRound20261226Childcare(unittest.TestCase):
             "Child No,金額\n0101,100\n0102,200\n"
             "總計,300\n"))
 
+class FreezeRound20261226CubeLtc(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    paired = FreezeRound20261226Kpi.paired
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def test_cube_external_and_arity(self):
+        rows = '<row r="1"><c r="A1"><v>10</v></c></row>'
+        f = self.formula(
+            rows, 'CUBEVALUE("Conn","[Measures].[Sales]")',
+            999)
+        self.assertIn("external-link", {x.code for x in f})
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "WEBSERVICE()", 999)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                rows, 'GETPIVOTDATA("Sales",A1,"Region")',
+                999)))
+
+    def test_ltc(self):
+        for label, a, b, clean, cheat in [
+                ("照服員住民比", 0.2, 0.1, 0.15, 0.3),
+                ("住民每月收費", 30000, 40000, 35000, 70000),
+                ("收費總額", 30000, 40000, 70000, 35000)]:
+            self.paired(label, a, b, clean, cheat)
+        self.assertEqual([], self.run_csv(
+            "Resident No,金額\n001,100\n002,200\n"
+            "總計,300\n"))
+
 
 if __name__ == "__main__":
     unittest.main()

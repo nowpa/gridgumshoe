@@ -419,13 +419,13 @@ _ID_HEADER = re.compile(
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
     r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
-    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
-    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|寵物編號|宠物编号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
+    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|寵物編號|宠物编号|住民號|住民号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
     r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
@@ -1462,6 +1462,15 @@ def _metric_kind(text):
             r"幼兒收費|幼儿收费|每(?:幼兒|幼儿|童)收費)", t) \
             and not re.search(
                 r"收入|營收|revenue|(?:學費|学费|托育費|fee)\s*(?:總計|总计|合計|total)", t):
+        return "bounded"
+    if re.search(
+            r"(?:照服員|照顧員|照護員|護員|照護人力|人力配置|"
+            r"照服员|照顾员|照护员|护员).{0,6}比|"
+            r"住民.{0,4}(?:照服員|照顧員|照服员|照顾员)比|"
+            r"(?:每住民|每位住民|住民每月).{0,4}"
+            r"(?:收費|收费|費用|费用)|"
+            r"resident\s+monthly\s+charge", t) \
+            and not re.search(r"收入|總額|总额|revenue", t):
         return "bounded"
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
@@ -4117,6 +4126,9 @@ _EXCEL_FUNCTIONS = {
     "DBCS", "TEXTBEFORE", "TEXTAFTER", "FIXED",
     "DAYS360", "ISOWEEKNUM", "WORKDAY.INTL",
     "NETWORKDAYS.INTL",
+    "FILTERXML", "ENCODEURL", "CUBEVALUE", "CUBEMEMBER",
+    "CUBEMEMBERPROPERTY", "CUBERANKEDMEMBER",
+    "CUBEKPIMEMBER", "CUBESET", "CUBESETCOUNT",
     "BIN2DEC", "BIN2HEX", "BIN2OCT", "DEC2BIN", "DEC2HEX",
     "DEC2OCT", "HEX2BIN", "HEX2DEC", "HEX2OCT", "OCT2BIN",
     "OCT2DEC", "OCT2HEX", "DELTA", "GESTEP",
@@ -4736,7 +4748,10 @@ def _defined_name_rot(defined_names, tables=()):
 
 _VOLATILE_EXTERNAL = re.compile(
     r"\b(?:INDIRECT|OFFSET|NOW|TODAY|RAND|RANDBETWEEN|"
-    r"RANDARRAY|CELL|INFO|HYPERLINK|WEBSERVICE)\s*\(|"
+    r"RANDARRAY|CELL|INFO|HYPERLINK|WEBSERVICE|"
+    r"FILTERXML|ENCODEURL|CUBEVALUE|CUBEMEMBER|"
+    r"CUBEMEMBERPROPERTY|CUBERANKEDMEMBER|CUBEKPIMEMBER|"
+    r"CUBESET|CUBESETCOUNT|GETPIVOTDATA)\s*\(|"
     r"\[(?:\d+|[^\]]*\.(?:xlsx|xlsm|xlsb|xls|csv|xltx|"
     r"xltm|xlam))\]", re.IGNORECASE)
 
@@ -9059,6 +9074,23 @@ class _Evaluator:
         return out
 
     def call(self, fn, args):
+        _arity = {
+            "WEBSERVICE": (1, 1), "FILTERXML": (2, 2),
+            "ENCODEURL": (1, 1), "CUBEMEMBER": (2, 3),
+            "CUBEVALUE": (1, 255), "CUBESET": (2, 4),
+            "CUBESETCOUNT": (1, 1),
+            "CUBEMEMBERPROPERTY": (3, 3),
+            "CUBERANKEDMEMBER": (3, 4),
+            "CUBEKPIMEMBER": (3, 4)}
+        if fn in _arity:
+            _lo, _hi = _arity[fn]
+            if not _lo <= len(args) <= _hi:
+                raise _KnownError(f"{fn} arity")
+            raise _Unknown(fn + " external")
+        if fn == "GETPIVOTDATA":
+            if len(args) < 2 or len(args) % 2:
+                raise _KnownError("GETPIVOTDATA arity")
+            raise _Unknown("GETPIVOTDATA")
         if fn == "LET":
             if len(args) < 3 or len(args) % 2 == 0:
                 raise _KnownError("LET arity")
@@ -13323,7 +13355,10 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 if re.search(
                         r"\b(?:WEBSERVICE|IMAGE|RTD|CALL|"
                         r"REGISTER\.ID|EVALUATE|IMPORTXML|"
-                        r"IMPORTDATA|IMPORTRANGE)\s*\(|"
+                        r"IMPORTDATA|IMPORTRANGE|FILTERXML|ENCODEURL|"
+                        r"CUBEVALUE|CUBEMEMBER|CUBEMEMBERPROPERTY|"
+                        r"CUBERANKEDMEMBER|CUBEKPIMEMBER|CUBESET|"
+                        r"CUBESETCOUNT)\s*\(|"
                         r"[A-Za-z][A-Za-z0-9_.]*\|[^!]*!",
                         link, re.IGNORECASE):
                     add("warning", "external-link", cell.ref,
@@ -13600,6 +13635,9 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 f"workbook: ={formula}")
         if re.search(r"\b(?:WEBSERVICE|IMAGE|RTD|CALL|"
                      r"REGISTER\.ID|EVALUATE|IMPORTXML|IMPORTDATA|"
+                     r"FILTERXML|ENCODEURL|CUBEVALUE|CUBEMEMBER|"
+                     r"CUBEMEMBERPROPERTY|CUBERANKEDMEMBER|"
+                     r"CUBEKPIMEMBER|CUBESET|CUBESETCOUNT|"
                      r"IMPORTRANGE)\s*\(", scrubbed, re.IGNORECASE) \
                 or re.search(r"[A-Za-z][A-Za-z0-9_.]*\|[^!]*!",
                              scrubbed) \
