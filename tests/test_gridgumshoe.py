@@ -5143,3 +5143,19 @@ class FreezeProbe20_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe21_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_probability_life_payback(self):
+        for good, bad in [
+                ("Item,Probability\nA,0.2\nB,0.4\nTotal,0.3\n",
+                 "Item,Probability\nA,0.2\nB,0.4\nTotal,0.6\n"),
+                ("Item,Life expectancy\nA,70\nB,80\nTotal,75\n",
+                 "Item,Life expectancy\nA,70\nB,80\nTotal,150\n"),
+                ("Item,Payback period\nA,2\nB,4\nTotal,3\n",
+                 "Item,Payback period\nA,2\nB,4\nTotal,6\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)

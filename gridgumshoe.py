@@ -1141,7 +1141,9 @@ def _metric_kind(text):
         r"均方根|四分位距|四分位數|延遲|延迟|回應時間|修復時間|平均修復|"
         r"elasticity|彈性|弹性|defect\s*%|不良率|"
         r"efficiency|效率|density|concentration|密度|濃度|浓度|"
-        r"engagement|參與度|参与度")
+        r"engagement|參與度|参与度|probability|可能性|機率|机率|"
+        r"life\s+expectancy|預期壽命|预期寿命|"
+        r"payback\s+period|回收期")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
