@@ -113,6 +113,19 @@ the billing-blocked private CI decision (nowpa).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
+- [ ] Probe 2026-12-26 23:52 C-line found 3 new P1
+  (all perf, timeout 70 killed, no output; freeze stays
+  reset): C1 CSV field-cap pre-scan regex quadratic —
+  two 3.9M-char fields (7.8MB) hang past the 55s budget,
+  deadline cannot interrupt the regex (linear run scan
+  instead); C2 <col> style segments uncapped x per-column
+  linear scan — 300k <col> segs + 16,384 cells (69KB)
+  ~4.9B iterations, no deadline check (cap/dedupe or
+  resolve once into a 16384-column array); C3 mergeCell
+  overlap scan quadratic — 16,384 column merges + 80k
+  out-of-range merges (459KB) ~2.6B iterations, no
+  deadline check (merge count cap + interval index).
+  Watch: 200k CF rules 22s linear, no deadline in loop.
 - [ ] Probe 2026-12-26 23:22 A-line: no new P0/P1
   (3,722-case fuzz vs LibreOffice oracle clean apart from
   known Excel/LO differences). P2 coverage gaps, correct
