@@ -11,6 +11,15 @@
 
 ### Fixed
 
+- Formula semantics (540 tests): `IPMT`/`PPMT` truncate
+  the period (1.9 is period 1, 12.9 of 12 is period 12);
+  `TEXT` scientific formats honour exponent digits, sign
+  and case (`0.00E+0` is `1.23E+4`, `E-00` drops the
+  plus, `e+00` stays lowercase) and engineering width
+  (`##0.00E+00` is `12.35E+03`); `COMBIN`/`PERMUT`/
+  `FACT` truncate before the domain check
+  (`COMBIN(5,-0.5)` and `FACT(-0.5)` are 1,
+  `FACTDOUBLE(-1)` is 1).
 - Formula semantics (537 tests): `LARGE` rounds a
   fractional k up (2.1 is the 3rd largest, 0.5 the 1st;
   `AGGREGATE` 14 likewise, `SMALL` still truncates),

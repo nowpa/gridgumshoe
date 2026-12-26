@@ -13201,3 +13201,64 @@ class ProbeRound20261227Night0552A(unittest.TestCase):
         self.assertNotIn("stale-or-wrong-total",
                          self.errors(self.formula(
                              rows, "AGGREGATE(9,6,A1:A2)", 5)))
+
+
+class ProbeRound20261227Night0622A(unittest.TestCase):
+    """06:22 probe A-line P1s: IPMT/PPMT per not truncated,
+    TEXT scientific format ignored exponent digits/sign/
+    case and engineering width, COMBIN/PERMUT/FACT domain-
+    checked negative fractions before truncation."""
+
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+    ROWS = '<row r="1"><c r="A1"><v>1</v></c></row>'
+
+    def check(self, formula, good, bad):
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(self.ROWS, formula, good)), formula)
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(self.ROWS, formula, bad)), formula)
+
+    def test_ipmt_ppmt_period_truncates(self):
+        self.check("IPMT(0.01,1.9,12,1000)", -10, -9.21)
+        self.check("PPMT(0.01,12.9,12,1000)",
+                   -87.9690977013, -88.8487886783)
+        # Truncated to period 0 / past nper still errors.
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(self.ROWS,
+                          "IPMT(0.01,0.9,12,1000)", -10)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(self.ROWS,
+                          "IPMT(0.01,13,12,1000)", -10)))
+
+    def test_text_scientific_format(self):
+        for value, fmt, expected in [
+                (12345, "0.00E+0", "1.23E+4"),
+                (12345, "0.00E+000", "1.23E+004"),
+                (12345, "0.00E-00", "1.23E04"),
+                (12345, "0.00e+00", "1.23e+04"),
+                (12345, "##0.00E+00", "12.35E+03"),
+                (0.00123, "0.00E-00", "1.23E-03"),
+                (9999, "0.0E+00", "1.0E+04"),
+                (0, "0.00E+00", "0.00E+00"),
+                (-12345, "0.00E+00", "-1.23E+04")]:
+            self.assertEqual(cs._text_format(value, fmt),
+                             expected, fmt)
+
+    def test_combin_permut_fact_truncate_first(self):
+        for formula, good, bad in [
+                ("COMBIN(5,-0.5)", 1, 5),
+                ("PERMUT(5,-0.5)", 1, 5),
+                ("COMBINA(5,-0.5)", 1, 5),
+                ("FACT(-0.5)", 1, 0),
+                ("FACTDOUBLE(-0.5)", 1, 0),
+                ("FACTDOUBLE(-1)", 1, 0)]:
+            self.check(formula, good, bad)
+        # Truncated below the domain still errors.
+        for formula in ("COMBIN(5,-1.5)", "FACT(-1.5)",
+                        "FACTDOUBLE(-2)"):
+            self.assertIn("stale-or-wrong-total",
+                          self.errors(self.formula(
+                              self.ROWS, formula, 1)), formula)

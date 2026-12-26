@@ -133,10 +133,40 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 06:52 found 9 new P1 (freeze
+  stays reset; 06:22 A x3 fixed this round, 540 tests;
+  c64c909 CI/CodeQL/Scorecard green). A x3: Analysis
+  ToolPak logical scalar args coerced to 1 instead of
+  #VALUE! (EDATE/WEEKNUM/MROUND/EOMONTH/WORKDAY/
+  YEARFRAC basis/QUOTIENT/SERIESSUM/XNPV rate/GCD/LCM;
+  .INTL weekend and DAYS360 method exempt);
+  AGGREGATE fn 1-13 accepts non-reference args
+  (AGGREGATE(9,4,1,2) cached 3 passes, Excel #VALUE!;
+  array form 14-19 may take values); MROUND decimal
+  midpoint direction (MROUND(6.05,0.1) Excel 6.0
+  flagged 6.1, wrong 6.1 passes; accept either side
+  or unresolved, keep MROUND(0.145,0.01)=0.15).
+  B x3: HK 總資產減流動負債 deducts and is unchecked
+  (correct 資產淨值 700 flags -1300, wrong -1300
+  passes; subtotal 999 passes); HK 營業溢利/年內溢利/
+  期內溢利/本公司擁有人應佔溢利/權益 unchecked
+  (999 passes); insurance claims do not deduct and
+  underwriting/保險服務結果/保险服务业绩 unchecked
+  (correct pretax 200 flags 1600, wrong 1600 passes).
+  C x3 (perf/memory): TEXTJOIN/CONCAT materialise all
+  range args before the 32767 cap, no deadline
+  (1.3KB, 400x A1:A1000000, timeout 70 no exit 2;
+  300 args 53.9s RSS 2.45GB); CF _cf_index by-cell
+  expansion uncapped (160k rules x 1024 cells, 941KB,
+  66.5s exit 2 overshoot, RSS 1.6GB); array-formula
+  ref marking rescans all cell rows per array
+  (16k x ref A1:XFD1048576, 90KB, 55.6s exit 2).
+  Next mainline theme suggestion: B batch (HK/insurance
+  labels) or A batch (logical args, small).
 - [ ] Probe 2026-12-27 06:22 found 9 new P1 (freeze
-  stays reset; 05:52 A x3 fixed this round, 537 tests;
-  9a7d81f CI red only on QUEUE test-count 531 vs 534,
-  fixed with the count update). A x3: IPMT/PPMT per
+  stays reset; 05:52 A x3 fixed 06:22 round, 537
+  tests; A x3 below fixed 06:52 round, 540 tests,
+  B/C remain). A x3: IPMT/PPMT per
   not truncated (per 1.9 interpolates, 12.9 errors;
   Excel truncates to 1/12); TEXT scientific format
   ignores exponent digits/sign/case and engineering
@@ -725,7 +755,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (537 tests at the current freeze-round
+  rounds since (540 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

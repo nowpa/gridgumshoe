@@ -12479,7 +12479,10 @@ class _Evaluator:
         if rate <= -1:
             raise _KnownError(f"{fn} rate domain")
         if fn in ("IPMT", "PPMT"):
-            per, pv = num(1), num(3)
+            # Excel truncates per to an integer (1.9 is
+            # period 1, 12.9 of 12 is period 12).
+            per = math.trunc(num(1))
+            pv = num(3)
             nper = num(2)
             fv, typ = num(4), typ_at(5)
             if not 1 <= per <= nper:
@@ -12641,10 +12644,12 @@ class _Evaluator:
                         if result > 2 ** 1024:
                             raise _KnownError("LCM overflow")
                     return float(result)
-                if num(0) < 0 or num(1) < 0:
-                    raise _KnownError(f"{fn} domain")
+                # Truncate first: COMBIN(5,-0.5) is
+                # COMBIN(5,0)=1, not a domain error.
                 n = int(float(f"{num(0):.15g}"))
                 k = int(float(f"{num(1):.15g}"))
+                if n < 0 or k < 0:
+                    raise _KnownError(f"{fn} domain")
                 if fn not in ("COMBINA", "PERMUTATIONA") \
                         and k > n:
                     raise _KnownError(f"{fn} domain")
@@ -12689,9 +12694,15 @@ class _Evaluator:
                     raise _KnownError("EXP overflow")
                 return math.exp(x)
             if fn in ("FACT", "FACTDOUBLE"):
-                if x < 0:
-                    raise _KnownError("FACT domain")
+                # Truncate first: FACT(-0.5)=FACT(0)=1;
+                # FACTDOUBLE(-1)=1 is the documented
+                # exception, below that is #NUM!.
                 n = int(float(f"{x:.15g}"))
+                if n < 0 and not (fn == "FACTDOUBLE"
+                                  and n == -1):
+                    raise _KnownError("FACT domain")
+                if n == -1:
+                    return 1.0
                 if fn == "FACT":
                     if n > 170:
                         raise _KnownError("FACT overflow")
@@ -14483,8 +14494,51 @@ def _text_format(value, fmt, date1904=False):
     decimals = 0
     if "." in pattern:
         decimals = len(re.split(r"[eE%]", pattern.split(".", 1)[1])[0])
-    if re.search(r"[eE][+-]0+", pattern):
-        text = f"{magnitude:.{decimals}E}"
+    _sci = re.search(r"([eE])([+-])(0+)$", pattern)
+    if _sci:
+        # Exponent sign/digits/case come from the format:
+        # E+0 -> E+4, E+000 -> E+004, E-00 -> E04 (sign
+        # only when negative), e+00 stays lowercase. The
+        # integer placeholders set the mantissa width:
+        # ##0.00E+00 is engineering (123.45E+02).
+        _width = max(1, len(re.findall(
+            r"[#0]", pattern.split(".")[0]
+            .split("e")[0].split("E")[0])))
+        _sign = "-" if magnitude < 0 else ""
+        _abs = abs(magnitude)
+        if _abs == 0:
+            _exp, _mant = 0, 0.0
+        else:
+            _exp = int(math.floor(math.log10(_abs)))
+            _exp -= _exp % _width
+            _mant = _abs / 10 ** _exp
+            if round(_mant, decimals) >= 10 ** _width:
+                _mant /= 10 ** _width
+                _exp += _width
+        _frac_pat = pattern.split(".", 1)[1] \
+            if "." in pattern else ""
+        _frac_pat = re.split(r"[eE%]", _frac_pat)[0]
+        _required = 0
+        for _ch in _frac_pat:
+            if _ch == "0":
+                _required += 1
+            else:
+                break
+        _mant_text = f"{_mant:.{decimals}f}"
+        if "#" in _frac_pat:
+            _whole, _dot, _frac = _mant_text.partition(".")
+            _frac = _frac.rstrip("0").ljust(_required, "0")
+            _mant_text = _whole + (_dot + _frac if _frac
+                                   else "")
+        _zeros = pattern.split(".")[0].count("0")
+        _whole, _dot, _frac = _mant_text.partition(".")
+        _mant_text = _whole.rjust(_zeros, "0") + _dot + _frac
+        _exp_sign = "+" if _exp >= 0 and \
+            _sci.group(2) == "+" else "-" if _exp < 0 else ""
+        text = (_sign + _mant_text + _sci.group(1)
+                + _exp_sign
+                + str(abs(_exp)).rjust(len(_sci.group(3)),
+                                       "0"))
     else:
         int_part = pattern.split(".")[0]
         grouping = "," in int_part
