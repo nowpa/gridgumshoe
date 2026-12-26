@@ -905,3 +905,16 @@ diff "$REL/expected-sorted.txt" "$REL/namelist.txt"
 - Promotion/social accounts: handle consistency pending
   nowpa decision (linked to Q19 promotion baseline);
   no promotion account is opened before that decision.
+
+## Friend feedback #19 (2026-12-26, deduped)
+
+- [ ] Shared formulas expansion; `_xlfn` / dynamic-array
+  functions; structured references; 1904 date system.
+- [ ] New checks: `uncached-formula`, `vba-macro-present`.
+- [ ] Config: `allow_constants` / tolerance (merge with
+  #11 config/baseline evaluation, no duplicate ticket).
+- [ ] `--path-mode`; finding `hint` / `related_cells`
+  (merge with #11 explain-cell evaluation).
+- [ ] AI torture suite (adversarial generated-workbook
+  corpus with paired must-flag/must-stay-clean cases).
+- Pyodide web version already queued (#14), not duplicated.
