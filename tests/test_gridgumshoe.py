@@ -11246,3 +11246,52 @@ class ProbeRound20261226Night(unittest.TestCase):
             "Item,Amount\nTotal liabilities,60\n"
             "Total shareholders' equity,40\n"
             "Total liabilities and shareholders' equity,999\n")
+
+
+class ProbeRound20261226NightB(unittest.TestCase):
+    """B-line P1s: zh equity subtotal + NCI composition,
+    accounts receivable/payable working capital, en
+    comprehensive income bottom line."""
+
+    run_csv = CsvChecks.run_csv
+
+    def assert_clean(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertNotIn("total-mismatch", got, text)
+
+    def assert_flags(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertIn("total-mismatch", got, text)
+
+    def test_zh_equity_plus_nci(self):
+        base = ("項目,金額\n股本,500\n保留盈餘,200\n"
+                "股東權益總計,700\n非控制權益,100\n")
+        self.assert_clean(base + "權益總計,800\n")
+        self.assert_flags(base + "權益總計,999\n")
+        self.assert_clean(base + "權益合計,800\n")
+
+    def test_accounts_receivable_payable_working_capital(self):
+        self.assert_clean(
+            "item,amount\nNet income,700\n"
+            "Increase in accounts receivable,50\n"
+            "Net cash provided by operating activities,650\n")
+        self.assert_flags(
+            "item,amount\nNet income,700\n"
+            "Increase in accounts receivable,50\n"
+            "Net cash provided by operating activities,750\n")
+        self.assert_clean(
+            "item,amount\nNet income,700\n"
+            "Decrease in accounts payable,50\n"
+            "Net cash provided by operating activities,650\n")
+        self.assert_clean(
+            "item,amount\nNet income,700\n"
+            "Accounts receivable increase,50\n"
+            "Net cash provided by operating activities,650\n")
+
+    def test_comprehensive_income_bottom_line(self):
+        base = ("item,amount\nNet income,700\n"
+                "Other comprehensive income,50\n")
+        self.assert_clean(base + "Comprehensive income,750\n")
+        self.assert_flags(base + "Comprehensive income,999\n")
+        self.assert_flags(
+            base + "Total comprehensive income,999\n")

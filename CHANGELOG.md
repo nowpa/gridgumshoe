@@ -4,6 +4,17 @@
 
 ### Fixed
 
+- Chinese equity composition: `股東權益總計` plus
+  `非控制權益` now composes `權益總計`/`權益合計` instead of
+  summing the noncontrolling interest alone.
+- Indirect cash flow: `Increase in accounts receivable`,
+  `Decrease in accounts payable` (and the suffix forms)
+  deduct from net income like the bare
+  receivables/payables spellings.
+- `Comprehensive income` / `Total comprehensive income` are
+  recognised bottom lines and are checked against net income
+  plus other comprehensive income.
+
 - *IF/*IFS criteria in CSV now see imported types:
   numeric-operator criteria (`">15"`), plain numeric,
   boolean and date criteria match numeric/TRUE/date
@@ -45,7 +56,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-453 tests.
+456 tests.
 
 ## v0.1.0 — 2026-12-26
 

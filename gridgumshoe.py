@@ -277,7 +277,8 @@ TOTAL_LABEL = re.compile(
     r"gross(?:\s+(?:sales|revenue|pay|profit|income))?|total\s+deductions?|contract\s+total|revised\s+contract\s+amount|estimate\s+at\s+completion|eac|unbilled\s+amount|total\s+toward\s+degree|remaining\s+benefit|total\s+freight|chargeable\s+weight|due|net|surplus|net\s+surplus|change\s+in\s+net\s+assets|excess|deficit|"
     r"operating\s+(?:income|profit)|pretax\s+(?:income|profit)|本期淨利|稅後淨利|total\s+(?:operating\s+)?expenses?|總費用|費用總計|费用总计|"
     r"ebitda|ebit|net\s+earnings|(?:profit|earnings)\s+before\s+tax|"
-    r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益|"
+    r"income\s+from\s+operations|營業損益|稅前損益|本期損益|綜合損益(?:總額|合計)?|"
+    r"(?:total\s+)?comprehensive\s+(?:income|loss)|"
     r"稅後損益|息稅前利益|息稅折舊攤銷前利益|"
     r"(?:income|earnings)\s+before\s+(?:income\s+)?tax(?:es)?|營業利益|營業淨利|稅前淨利|稅前利益)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
@@ -1290,17 +1291,25 @@ def _expense_deducts(total_text, row_text) -> bool:
                  r"現金流量|營業活動.*現金", total_text,
                  re.IGNORECASE):
         if re.search(
-                r"increase[sd]?\s+in\s+(?:receivables?|"
+                r"increase[sd]?\s+in\s+(?:accounts?\s+"
+                r"receivables?|receivables?|"
                 r"inventory|prepaid|contract\s+assets?)|"
-                r"decrease[sd]?\s+in\s+(?:payables?|accrued|"
+                r"decrease[sd]?\s+in\s+(?:accounts?\s+"
+                r"payables?|payables?|accrued|"
                 r"deferred\s+revenue)|"
+                r"accounts?\s+receivables?\s+increase[sd]?|"
+                r"accounts?\s+payables?\s+decrease[sd]?|"
                 r"(?:應收|存貨|預付).*增加|(?:應付|預收).*減少",
                 row_text, re.IGNORECASE):
             return True
         if re.search(
-                r"decrease[sd]?\s+in\s+(?:receivables?|"
+                r"decrease[sd]?\s+in\s+(?:accounts?\s+"
+                r"receivables?|receivables?|"
                 r"inventory|prepaid)|increase[sd]?\s+in\s+"
-                r"(?:payables?|accrued|deferred\s+revenue)|"
+                r"(?:accounts?\s+payables?|payables?|accrued|"
+                r"deferred\s+revenue)|"
+                r"accounts?\s+receivables?\s+decrease[sd]?|"
+                r"accounts?\s+payables?\s+increase[sd]?|"
                 r"(?:應收|存貨|預付).*減少|(?:應付|預收).*增加",
                 row_text, re.IGNORECASE):
             return False
@@ -18917,8 +18926,11 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                                 or _prev_sec.endswith(_sec)
                                 and _sec in ("assets",
                                              "liabilities",
+                                             "equity",
                                              "資產", "負債",
-                                             "资产", "负债")) and (
+                                             "權益",
+                                             "资产", "负债",
+                                             "权益")) and (
                                 (_sec in _BS_SECTIONS
                                  and _prev_sec in _BS_SECTIONS)
                                 or (re.search(
