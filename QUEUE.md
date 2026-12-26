@@ -134,8 +134,10 @@ the billing-blocked private CI decision (nowpa).
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
 - [ ] Probe 2026-12-27 03:52 found 9 new P1 (freeze
-  stays reset; 03:22 C x3 fixed this round, 521 tests,
-  CI on 381fc6e). A x3 false alarms: SUBTOTAL does not
+  stays reset; 03:22 C x3 fixed that round, 521 tests,
+  CI on 381fc6e; 03:52 C x3 fixed 04:22 round, 525
+  tests, plus RANGE_REF multi-letter column truncation
+  found while reproducing). A/B x3 below remain. A x3 false alarms: SUBTOTAL does not
   ignore nested AGGREGATE (skip_aggregate only on the
   AGGREGATE path; cached 30 flagged 40); annuity
   functions reject rate <= -1 wholesale (FV(-1,2,-100)
@@ -571,7 +573,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (521 tests at the current freeze-round
+  rounds since (525 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

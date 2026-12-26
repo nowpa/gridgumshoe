@@ -12874,3 +12874,80 @@ class ProbeRound20261227Night0352C(unittest.TestCase):
             self.assertEqual(len(sheets[0].cells), 3000)
             # Row-loop checkpoints alone: rows 0,512,...,2560.
             self.assertGreaterEqual(len(calls), 6)
+
+
+class ProbeRound20261227Night0422C(unittest.TestCase):
+    """03:52 C: sparse VLOOKUP range_grid rebuild, merge
+    assignment merges x rows, unknown XML encoding
+    LookupError traceback. Plus the RANGE_REF sheet-prefix
+    bug found while reproducing the merge case (AB1 parsed
+    as B1, XFD1048576 as D1048576)."""
+
+    def test_unknown_xml_encoding_exits_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "e.xlsx"
+            make_xlsx(
+                p,
+                '<?xml version="1.0" encoding="bogus-xyz"?>'
+                '<worksheet><sheetData><row r="1">'
+                '<c r="A1"><v>1</v></c></row>'
+                '</sheetData></worksheet>')
+            self.assertEqual(cs.main([str(p)]), 2)
+
+    def test_range_bounds_multi_letter_columns(self):
+        self.assertEqual(cs._range_bounds("AB1"), (1, 1, 28, 28))
+        self.assertEqual(
+            cs._range_bounds("XFD1048576"),
+            (1048576, 1048576, 16384, 16384))
+        self.assertEqual(
+            cs._range_bounds("AA1:AA4000"), (1, 4000, 27, 27))
+        self.assertEqual(
+            cs._range_bounds("Sheet1!A1:B2"), (1, 2, 1, 2))
+        self.assertEqual(
+            cs._range_bounds("'My Sheet'!$A$1:$B$2"),
+            (1, 2, 1, 2))
+
+    def test_range_grid_cached_per_sheet(self):
+        rows = ('<row r="1"><c r="A1"><v>1</v></c>'
+                '<c r="B1"><v>10</v></c></row>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "v.xlsx"
+            make_xlsx(p, "<worksheet><sheetData>" + rows +
+                      "</sheetData></worksheet>")
+            sheet = cs.load(p)[0]
+            ev = cs._Evaluator(sheet, [sheet], {}, {})
+            g1 = ev.range_grid((1, 500000, 1, 2))
+            g2 = ev.range_grid((1, 500000, 1, 2))
+            self.assertIs(g1, g2)
+            self.assertEqual(g1[0][1].number, 10)
+
+    def test_many_full_height_merges_assign_sparsely(self):
+        def col(n):
+            s = ""
+            while n:
+                n, r = divmod(n - 1, 26)
+                s = chr(65 + r) + s
+            return s
+
+        rows = "".join(
+            f'<row r="{r}"><c r="A{r}"><v>{r}</v></c></row>'
+            for r in range(1, 2001))
+        rows += ('<row r="2000"><c r="B2000"><v>7</v></c>'
+                 '</row>')
+        merges = "".join(
+            f'<mergeCell ref="{col(c)}1:{col(c)}2000"/>'
+            for c in range(2, 2002))
+        xml = ('<worksheet><sheetData>' + rows +
+               '</sheetData><mergeCells count="2000">' +
+               merges + '</mergeCells></worksheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "m.xlsx"
+            make_xlsx(p, xml)
+            sheet = cs.load(p)[0]
+            # A-column cells are in no merge; B2000 is inside
+            # the B1:B2000 merge.
+            self.assertIsNone(
+                sheet.cells[(2000, 1)].merged_bounds)
+            self.assertEqual(
+                sheet.cells[(2000, 2)].merged_bounds,
+                (1, 2000, 2, 2))

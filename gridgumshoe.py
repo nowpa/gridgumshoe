@@ -2844,8 +2844,13 @@ def _fmt(value):
 
 CELL_REF = re.compile(r"\$?([A-Z]{1,3})\$?(\d+)", re.IGNORECASE)
 RANGE_REF = re.compile(
-    r"(?:'[^']+'|[A-Za-z0-9_]+)?!?\$?([A-Z]{1,3})\$?(\d+)"
-    r"(?::\$?([A-Z]{1,3})\$?(\d+))?")
+    # The sheet prefix must end in "!": with the "!" optional
+    # the prefix alternative ate leading column letters, so
+    # AB1 parsed as B1 and XFD1048576 as D1048576.
+    r"(?:(?:'[^']+'|[A-Za-z0-9_]+)!)?\$?([A-Z]{1,3})\$?(\d+)"
+    r"(?::(?:(?:'[^']+'|[A-Za-z0-9_]+)!)?"
+    r"\$?([A-Z]{1,3})\$?(\d+))?",
+    re.IGNORECASE)
 AGGREGATE = re.compile(
     r"\b(SUM|AVERAGE|COUNT|MIN|MAX)\s*\(\s*"
     r"(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)\s*\)",
@@ -4328,6 +4333,14 @@ def _xml_fromstring(raw: bytes):
                 _depth -= 1
     except ElementTree.ParseError:
         raise
+    except (LookupError, UnicodeError) as exc:
+        # An unknown declared encoding (encoding="bogus")
+        # raises LookupError from the XML parser, not
+        # ParseError; it is unreadable input (exit 2), never
+        # a traceback.
+        raise ValueError(
+            f"workbook XML declares an unreadable "
+            f"encoding: {exc}") from exc
     root = _it.root
     # mc:AlternateContent Fallback is legacy markup for
     # readers that cannot process the Choice; Excel reads
@@ -8480,38 +8493,54 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 continue
             cell.formula = _translate_formula(
                 text, cell.row - m_row, cell.col - m_col)
-        # Sparse merge/array assignment: only rows/cols that
-        # hold cells are visited, never the merge rectangle.
+        # Sparse merge assignment by sweep line: only rows
+        # that hold cells are visited, and merges are never
+        # expanded per row (8000 full-height merges x 8000
+        # cell rows built 64M row entries before the deadline
+        # could fire). Active merges stay sorted by first
+        # column; expiry is a heap by last row. Overlapping
+        # merges are already flagged invalid above, so among
+        # overlaps the last-starting candidate wins.
         if merges:
-            _merges_by_row = {}
-            _cell_rows = sorted({c.row for c in sheet.cells.values()})
-            import bisect as _bisect
-            for _b in merges:
-                _check_deadline()
-                _lo = _bisect.bisect_left(_cell_rows, _b[0])
-                _hi = _bisect.bisect_right(_cell_rows, _b[1])
-                for _r in _cell_rows[_lo:_hi]:
-                    _merges_by_row.setdefault(_r, []).append(_b)
             _cells_by_row_m = {}
             for _cell in sheet.cells.values():
                 _cells_by_row_m.setdefault(
                     _cell.row, []).append(_cell)
-            for _row, _row_cells in _cells_by_row_m.items():
-                _row_merges = sorted(
-                    _merges_by_row.get(_row, ()),
-                    key=lambda b: b[2])
-                if not _row_merges:
+            _merges_sorted = sorted(merges)
+            _active_m: list = []  # (c_lo, c_hi, r_lo, r_hi)
+            _expiry_m: list = []  # (r_hi, c_lo, c_hi, r_lo)
+            _next_m = 0
+            for _row in sorted(_cells_by_row_m):
+                if _row % 8192 == 0:
+                    _check_deadline()
+                while _next_m < len(_merges_sorted) and \
+                        _merges_sorted[_next_m][0] <= _row:
+                    _b = _merges_sorted[_next_m]
+                    _next_m += 1
+                    bisect.insort(
+                        _active_m, (_b[2], _b[3], _b[0], _b[1]))
+                    heapq.heappush(
+                        _expiry_m, (_b[1], _b[2], _b[3], _b[0]))
+                while _expiry_m and _expiry_m[0][0] < _row:
+                    _r_hi, _c_lo, _c_hi, _r_lo = \
+                        heapq.heappop(_expiry_m)
+                    _del = bisect.bisect_left(
+                        _active_m, (_c_lo, _c_hi, _r_lo, _r_hi))
+                    if _del < len(_active_m) and \
+                            _active_m[_del] == \
+                            (_c_lo, _c_hi, _r_lo, _r_hi):
+                        del _active_m[_del]
+                if not _active_m:
                     continue
-                _mi = 0
-                for _cell in sorted(
-                        _row_cells, key=lambda c: c.col):
-                    while _mi < len(_row_merges) and \
-                            _row_merges[_mi][3] < _cell.col:
-                        _mi += 1
-                    if _mi < len(_row_merges) and \
-                            _row_merges[_mi][2] <= _cell.col \
-                            <= _row_merges[_mi][3]:
-                        _cell.merged_bounds = _row_merges[_mi]
+                for _cell in _cells_by_row_m[_row]:
+                    _i = bisect.bisect_right(
+                        _active_m, (_cell.col, 1 << 30)) - 1
+                    if _i >= 0 and \
+                            _active_m[_i][0] <= _cell.col \
+                            <= _active_m[_i][1]:
+                        _a = _active_m[_i]
+                        _cell.merged_bounds = (
+                            _a[2], _a[3], _a[0], _a[1])
         _cells_by_row = {}
         for _cell in sheet.cells.values():
             _cells_by_row.setdefault(_cell.row, []).append(_cell)
@@ -9967,11 +9996,33 @@ class _Evaluator:
             r_hi = min(r_hi, max(_used[1], r_lo))
         if c_hi - c_lo + 1 >= 16384:
             c_hi = min(c_hi, max(_used[3], c_lo))
-        if (r_hi - r_lo + 1) * (c_hi - c_lo + 1) > 1_000_000:
+        _area = (r_hi - r_lo + 1) * (c_hi - c_lo + 1)
+        if _area > 1_000_000:
             raise _Unknown("range too large to re-evaluate")
-        return [[_src.cells.get((r, c))
-                 for c in range(c_lo, c_hi + 1)]
-                for r in range(r_lo, r_hi + 1)]
+        # Cache per sheet: 100 formulas VLOOKUP-ing the same
+        # sparse A1:B500000 each rebuilt a 1M-cell grid
+        # (timeout, no exit 2). Callers only read grids.
+        # Total cached cells are capped so many distinct
+        # large ranges cannot grow memory without bound.
+        _cache = _src.__dict__.setdefault(
+            "_range_grid_cache", {})
+        _key = (r_lo, r_hi, c_lo, c_hi)
+        _grid = _cache.get(_key)
+        if _grid is not None:
+            return _grid
+        _grid = []
+        for r in range(r_lo, r_hi + 1):
+            if r % 8192 == 0:
+                _check_deadline()
+            _grid.append([_src.cells.get((r, c))
+                          for c in range(c_lo, c_hi + 1)])
+        _cached_cells = _src.__dict__.get(
+            "_range_grid_cached_cells", 0)
+        if _cached_cells + _area <= 2_000_000:
+            _cache[_key] = _grid
+            _src.__dict__["_range_grid_cached_cells"] = \
+                _cached_cells + _area
+        return _grid
 
     # -- coercion ----------------------------------------------------
     def scalar(self, value):
@@ -23193,7 +23244,7 @@ def main(argv: list[str] | None = None) -> int:
         sheets = load(args.file)
     except (ValueError, KeyError, ElementTree.ParseError, OSError,
             csv.Error, RuntimeError, UnicodeDecodeError,
-            MemoryError, _BudgetExceeded) as exc:
+            LookupError, MemoryError, _BudgetExceeded) as exc:
         return _fail(args.file, args.format,
                      f"cannot read {args.file}: {exc}")
     if not any(cell.formula or cell.number is not None

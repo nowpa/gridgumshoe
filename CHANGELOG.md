@@ -11,6 +11,16 @@
 
 ### Fixed
 
+- Resource guards, round 2: a sparse huge `VLOOKUP`
+  range grid is cached per sheet instead of rebuilt per
+  formula (100 lookups over `A1:B500000` timed out with
+  no exit 2), merge assignment is a sweep line instead
+  of expanding merges x cell rows (8000 full-height
+  merges), an unknown declared XML encoding exits 2
+  instead of a `LookupError` traceback, and range refs
+  with multi-letter columns parse correctly (`AB1` was
+  read as `B1`, `XFD1048576` as `D1048576`, because the
+  optional sheet prefix ate leading column letters).
 - Resource guards: the plain numeric cell loop now
   checks the 55s budget every 512 rows (a 200k-cell
   sheet overshot instead of exiting 2), duplicate
