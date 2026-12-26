@@ -8411,14 +8411,22 @@ def _statistic(name: str, numbers, k=None):
     n = len(vals)
     if not n:
         return None
-    if name == "MODE":
+    if name in ("MODE", "MODE.MULT"):
         from collections import Counter
         counts = Counter(numbers)
         best = max(counts.values())
         if best < 2:
             return None  # #N/A
         # Tie: first occurring in the original order.
-        return next(v for v in numbers if counts[v] == best)
+        modes = []
+        for v in numbers:
+            if counts[v] == best and v not in modes:
+                modes.append(v)
+        # MODE.MULT is an array ({1;2}); aggregates expand
+        # it, scalar contexts disclose unresolved instead
+        # of silently truncating to the first mode.
+        return tuple(modes) if name == "MODE.MULT" \
+            else modes[0]
     if name == "MEDIAN":
         mid = n // 2
         return vals[mid] if n % 2 else (vals[mid - 1] + vals[mid]) / 2
@@ -9725,6 +9733,8 @@ class _Evaluator:
 
     # -- coercion ----------------------------------------------------
     def scalar(self, value):
+        if isinstance(value, tuple):
+            raise _Unknown("array in scalar context")
         if isinstance(value, _Range):
             r_lo, r_hi, c_lo, c_hi = value.bounds
             if r_lo == r_hi and c_lo == c_hi:
@@ -10245,6 +10255,10 @@ class _Evaluator:
                         skip_aggregate=skip_aggregate))
                 else:
                     numbers.extend(got)
+            elif isinstance(value, tuple):
+                # Array result (MODE.MULT): every element
+                # feeds the aggregate, as in Excel.
+                numbers.extend(float(v) for v in value)
             elif value is None and arg[0] == "call":
                 # AVERAGE(IF(TRUE,A4),10): a blank returned
                 # through IF/CHOOSE/LET is a direct 0, unlike
@@ -11039,7 +11053,9 @@ class _Evaluator:
                     except _KnownError:
                         count += 1  # COUNTA(NA()) counts it
                         continue
-                    if isinstance(value, _Range):
+                    if isinstance(value, tuple):
+                        count += len(value)
+                    elif isinstance(value, _Range):
                         count += sum(
                             1 for cell in self.range_cells(value.bounds, sheet=value.sheet)
                             if cell.value is not None or cell.formula)
@@ -11120,7 +11136,7 @@ class _Evaluator:
             if isinstance(numbers, _PrefixNumbers):
                 numbers = list(numbers._parts[1]) if hasattr(
                     numbers, "_parts") else []
-            _name = {"MODE.SNGL": "MODE", "MODE.MULT": "MODE",
+            _name = {"MODE.SNGL": "MODE",
                      "STDEV.S": "STDEV", "STDEVA": "STDEV",
                      "STDEVPA": "STDEVP",
                      "STDEV.P": "STDEVP", "VAR.S": "VAR",
@@ -11134,7 +11150,8 @@ class _Evaluator:
             if result is None:
                 raise _KnownError(
                     f"{fn} undefined for these inputs",
-                    kind="na" if _name == "MODE" else "error")
+                    kind="na" if _name.startswith("MODE")
+                    else "error")
             return result
         if fn in ("DSUM", "DAVERAGE", "DCOUNT", "DCOUNTA",
                   "DMAX", "DMIN", "DPRODUCT", "DSTDEV",
@@ -12867,14 +12884,18 @@ class _Evaluator:
                     d1 = min(d1, 30)
                     d2 = min(d2, 30)
                 else:
+                    # US method: a start on the last day of
+                    # February becomes the 30th BEFORE the
+                    # end-31st rule (2024-02-29 -> 2024-03-31
+                    # is 30), but the end date's February
+                    # last day is never adjusted (unlike
+                    # YEARFRAC basis 0): 2024-02-29 ->
+                    # 2025-02-28 is 358, not 360.
+                    if m1 == 2 and d1 == month_last(y1, 2):
+                        d1 = 30
                     if d1 == 31:
                         d1 = 30
                     if d2 == 31 and d1 >= 30:
-                        d2 = 30
-                    if m1 == 2 and d1 == month_last(y1, 2):
-                        d1 = 30
-                    if m2 == 2 and d2 == month_last(y2, 2) \
-                            and m1 == 2 and d1 == 30:
                         d2 = 30
                 return float((y2 - y1) * 360
                              + (m2 - m1) * 30 + (d2 - d1))

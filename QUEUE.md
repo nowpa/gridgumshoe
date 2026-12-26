@@ -63,13 +63,15 @@ the billing-blocked private CI decision (nowpa).
   superseded). C-line 3 fixed 2026-12-26 night
   (Shift_JIS 総計/総額 decode, labelled-total text/deep
   formula crash, missing-value quadratic scan; 481
-  tests). Remaining A/B 6 P1 for the next mainline
-  writer, each needs a regression test: COUNTIF/COUNTIFS
-  bounded "<>x" misses blank cells; MODE.MULT truncated
-  in aggregates; DAYS360 US Feb-end; ", net" detail row
-  treated as total + segment reset; pretax label variants
-  break net-income composition; continuing-operations
-  bottom line unchecked (en+zh). v0.1.1 needs these fixed
+  tests). A-line 3 resolved 2026-12-26 night (COUNTIF
+  "<>x" blank already correct at HEAD, regression guard
+  added; MODE.MULT array in aggregates; DAYS360 US
+  Feb-end; 484 tests). Remaining B 3 P1 for the next
+  mainline writer, each needs a regression test:
+  ", net" detail row treated as total + segment reset;
+  pretax label variants break net-income composition;
+  continuing-operations bottom line unchecked (en+zh).
+  v0.1.1 needs these fixed
   plus 2 consecutive clean probe rounds and exact-commit
   CI green; publish queue 2026-12-27 one only.
 - [ ] Profile pin: after publication, remind nowpa to pin

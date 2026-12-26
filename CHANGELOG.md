@@ -11,6 +11,15 @@
 
 ### Fixed
 
+- `MODE.MULT` is an array again: `SUM(MODE.MULT(...))`
+  sums every mode instead of truncating to the first
+  (AVERAGE/COUNT/COUNTA/MAX/MIN likewise); a scalar
+  context discloses unresolved instead of guessing.
+- `DAYS360` US method February end: a start on the last
+  day of February becomes the 30th before the end-31st
+  rule (2024-02-29 → 2024-03-31 is 30), and the end
+  date's February last day is not adjusted (2024-02-29
+  → 2025-02-28 is 358, unlike YEARFRAC basis 0's 1).
 - Shift_JIS `総計`/`総額` total labels (no kana in the
   sheet) now decode as Shift_JIS instead of GB18030
   mojibake that checked clean.
@@ -133,7 +142,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-481 tests.
+484 tests.
 
 ## v0.1.0 — 2026-12-26
 

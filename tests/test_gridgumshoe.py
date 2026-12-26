@@ -11740,3 +11740,72 @@ class ProbeRound20261226Night2122C(unittest.TestCase):
         got = codes(self.run_csv(
             "Item,Amount\nA,1\nC,2\nB,-\n"))
         self.assertNotIn("missing-value", {c for c, _ in got})
+
+
+class ProbeRound20261226Night2122A(unittest.TestCase):
+    """21:22 probe A-line P1s: COUNTIF "<>x" blank cells
+    (regression guard; already correct at HEAD), MODE.MULT
+    array truncation in aggregates, DAYS360 US Feb-end."""
+
+    def formula(self, formula, cached, rows=""):
+        sheet = ('<worksheet><sheetData>' + rows +
+                 f'<row r="9"><c r="Z9"><f>{formula}</f>'
+                 f'<v>{cached}</v></c></row>'
+                 '</sheetData></worksheet>')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            make_xlsx(p, sheet)
+            return cs.check(cs.load(p))
+
+    def stale(self, formula, cached, rows=""):
+        return any(f.code == "stale-or-wrong-total"
+                   for f in self.formula(formula, cached, rows))
+
+    def test_countif_not_equal_counts_blank(self):
+        rows = ('<row r="1"><c r="A1" t="inlineStr"><is>'
+                '<t>x</t></is></c><c r="B1"><v>10</v></c></row>'
+                '<row r="3"><c r="A3" t="inlineStr"><is>'
+                '<t>y</t></is></c><c r="B3"><v>30</v></c></row>')
+        # Blank A2 counts for "<>x": y + blank = 2.
+        self.assertFalse(self.stale(
+            'COUNTIF(A1:A3,"&lt;&gt;x")', 2, rows))
+        self.assertTrue(self.stale(
+            'COUNTIF(A1:A3,"&lt;&gt;x")', 1, rows))
+        self.assertFalse(self.stale(
+            'COUNTIFS(A1:A3,"&lt;&gt;x",A1:A3,"&lt;&gt;z")',
+            2, rows))
+
+    def test_mode_mult_array_in_aggregates(self):
+        rows = "".join(
+            f'<row r="{i}"><c r="A{i}"><v>{v}</v></c></row>'
+            for i, v in enumerate([1, 1, 2, 2], 1))
+        for formula, good, bad in [
+                ("SUM(MODE.MULT(A1:A4))", 3, 1),
+                ("AVERAGE(MODE.MULT(A1:A4))", 1.5, 1),
+                ("COUNT(MODE.MULT(A1:A4))", 2, 1),
+                ("COUNTA(MODE.MULT(A1:A4))", 2, 1),
+                ("MAX(MODE.MULT(A1:A4))", 2, 1),
+                ("MIN(MODE.MULT(A1:A4))", 1, 2),
+                ("SUM(MODE.SNGL(A1:A4))", 1, 3)]:
+            self.assertFalse(
+                self.stale(formula, good, rows), formula)
+            self.assertTrue(
+                self.stale(formula, bad, rows), formula)
+
+    def test_days360_us_february_end(self):
+        for formula, good, bad in [
+                ("DAYS360(DATE(2024,2,29),DATE(2024,3,31))",
+                 30, 31),
+                ("DAYS360(DATE(2024,2,29),DATE(2025,2,28))",
+                 358, 360),
+                ("DAYS360(DATE(2025,2,28),DATE(2025,3,31))",
+                 30, 32),
+                # European method unchanged: cap both at 30.
+                ("DAYS360(DATE(2024,2,29),DATE(2024,3,31),"
+                 "TRUE)", 31, 30),
+                # YEARFRAC basis 0 keeps its own Feb rule:
+                # both Feb month-ends is exactly one year.
+                ("YEARFRAC(DATE(2024,2,29),DATE(2025,2,28),0)",
+                 1, 358 / 360)]:
+            self.assertFalse(self.stale(formula, good), formula)
+            self.assertTrue(self.stale(formula, bad), formula)
