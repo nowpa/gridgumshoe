@@ -113,6 +113,29 @@ the billing-blocked private CI decision (nowpa).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
+- [ ] Probe 2026-12-27 01:22 found 9 new P1 (freeze
+  stays reset; B 00:52 fixed 50b9b69, CI green). A
+  (mainline-verified): numeric criteria does not match
+  text numbers (COUNTIF over "5"/5 cached 2 recomputes 1;
+  *IF/*IFS family, grouped key "5.0"); exact MATCH/
+  XMATCH/XLOOKUP propagates an error key instead of
+  skipping it (MATCH("x",#DIV/0!/"x",0) cached 2);
+  NPV does not ignore errors/logicals in a range
+  (NPV(0,#DIV/0!/100) cached 100; NPV(0,TRUE,100)
+  recomputes 101).
+  B: contra rows under "X, net" do not deduct (Current
+  portion/maturities of long-term debt, Unamortized debt
+  issuance costs, Inventory obsolescence reserve);
+  liability rollforward signs wrong (Income tax expense
+  deducts under Closing tax payable; Lease payments add
+  under Closing lease liability); Royalty income deducts
+  under Pretax income, 發放現金股利 adds under
+  籌資活動之淨現金流入.
+  C (perf, timeout 70, no exit 2): DV list full-grid
+  rectangle enumeration (1.3KB, A1:XFD1048576); CF sqref
+  refs x cfRule cross revalidation (1.8KB, 20k x 20k);
+  TEXT() format-literal restore quadratic, uncached
+  (1.4KB, 400x LEN(TEXT(1,$A$1))).
 - [x] Probe 2026-12-27 00:52 B-line 3 P1 fixed
   2026-12-27 night (charges/costs/write-down deduct from
   income; Total sales/營業收入總額 anchors Net sales/
