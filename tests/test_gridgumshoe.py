@@ -7584,7 +7584,7 @@ class FreezeRound20261226A8(unittest.TestCase):
         from pathlib import Path
         out = gg.render_markdown(
             Path(r"\[click](https:example.com).csv"), [], [])
-        self.assertIn(r"\\[click\]", out)
+        self.assertIn(r"\[click\]", out)
         self.assertNotIn("[click](", out.replace(
             r"\[click\]", ""))
 

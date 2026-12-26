@@ -15,7 +15,7 @@ than estimated.
     published seeded-defect benchmark.
   - efand/formulint: 0 stars, 2 forks, pushed 2026-12-14.
     CLI/MCP, SARIF on roadmap.
-  - devops-gm88/sheet-lint: 21 checks, Python 3.9+
+  - devops-gm88/sheet-lint: twenty-one checks, Python 3.9+
     standard-library-only, zero dependencies (star count
     not recorded here; re-verify at publish).
   - YusufBeratZengin/xlsx-audit: pip install, SARIF and

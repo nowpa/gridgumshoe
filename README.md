@@ -255,7 +255,7 @@ the shape of each tool is what matters.
 
 Also in this niche (checked 2026-12-26):
 [devops-gm88/sheet-lint](https://github.com/devops-gm88/sheet-lint)
-(0 stars; 21 checks, also Python 3.9+ standard-library-only
+(0 stars; twenty-one checks, also Python 3.9+ standard-library-only
 and zero-dependency — that alone is not a GridGumshoe
 difference) and
 [YusufBeratZengin/xlsx-audit](https://github.com/YusufBeratZengin/xlsx-audit)
