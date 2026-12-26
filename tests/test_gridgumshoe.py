@@ -9528,6 +9528,27 @@ class FreezeRound20261226HrRetailLogic(unittest.TestCase):
             self.assertEqual(
                 live, gg._unguarded_fault(formula), formula)
 
+class FreezeRound20261226Fitness(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    paired = FreezeRound20261226Kpi.paired
+
+    def test_fitness_and_mixed_scale(self):
+        for label, a, b, clean, cheat in [
+                ("月費", 1000, 1500, 1250, 2500),
+                ("Membership Fee", 1000, 1500, 1250, 2500),
+                ("女性會員占比", 60, 40, 50, 100),
+                ("會員方案占比", 60, 40, 100, 50),
+                ("月費收入", 1000, 1500, 2500, 1250),
+                ("每寵物消費", 100, 200, 150, 300)]:
+            self.paired(label, a, b, clean, cheat)
+        self.assertEqual([], self.run_csv(
+            "類別,占比\nA,60%\nB,40\n總計,100\n"))
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv("類別,占比\nA,60%\nB,40\n總計,50\n")})
+        self.assertIn("total-mismatch", {f.code for f in
+            self.run_csv(
+                "店,會員留存\nA,80%\nB,90\n總計,170%\n")})
+
 
 if __name__ == "__main__":
     unittest.main()

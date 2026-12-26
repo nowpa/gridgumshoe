@@ -419,13 +419,13 @@ _ID_HEADER = re.compile(
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
     r"license\s*plate|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
-    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|"
+    r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
-    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
+    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|單號|单号|店號|店号|房間號|房间号|房號|房号|寵物編號|宠物编号|門市號|门市号|門店號|门店号|分店號|分店号|bill\s+of\s+lading\s+no|"
     r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
     r"(?:機台|工單|批|設備)號|(?:machine|batch|equipment|work\s*order)\s*(?:no\.?|number)|"
     r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
@@ -1444,6 +1444,14 @@ def _metric_kind(text):
     if re.search(r"estimate\s+at\s+completion|完工預估|"
                  r"^(?:total\s+)?eac$", t.strip()):
         return None  # EAC is a sum: incurred + to-complete
+    if re.search(
+            r"月費|年費|入會費|月费|年费|入会费|"
+            r"membership\s+fee|monthly\s+fee|annual\s+fee|"
+            r"(?<![a-z])arpm(?![a-z])|"
+            r"每(?:會員|会员|教練|教练|寵物|宠物|顧客|顾客|客戶|客户).{0,4}"
+            r"(?:費|费|課堂|课堂|出席|消費|消费)", t) \
+            and not re.search(r"收入|營收|营收|revenue", t):
+        return "bounded"  # per-member fee, not fee revenue
     if re.search(r"class\s+size|班級人數", t):
         return "bounded"
     if re.search(r"油耗(?:公升|量|總量)|fuel\s+(?:used|"
@@ -1474,9 +1482,16 @@ def _metric_kind(text):
                 r"per\b|每(?!日|天|月|年)", t):
         return None  # average daily footfall sums across stores
     if re.search(
+            r"(?:女性|男性|私人教練|私人教练|pt|female|male)"
+            r".{0,6}(?:會員|会员|member).{0,4}"
+            r"(?:占比|佔比|share)", t):
+        return "bounded"  # population share of members
+    if re.search(
             r"(?:會員|会员|member).{0,8}"
-            r"(?:銷售|销售|毛利|促銷|促销|sales|margin|promo)"
+            r"(?:銷售|销售|毛利|促銷|促销|方案|組成|组成|"
+            r"sales|margin|promo|plan)"
             r".{0,4}(?:占比|佔比|share)|"
+            r"(?:方案|組成|组成)\s*(?:占比|佔比)|"
             r"(?:會員|会员)\s*(?:占比|佔比)|member\s+share", t):
         return "composition"  # member mix shares sum to 100
     if re.search(r"住院總天數|住院总天数|總住院天數|总住院天数|"
@@ -2033,6 +2048,16 @@ def _is_period_label(text) -> bool:
 
 def _metric_verdict(kind, value, parts):
     """(ok, expectation) for a KPI total against its parts."""
+    if kind in ("bounded", "composition") and parts and \
+            any(0 < abs(x) <= 1 for x in parts) and \
+            any(abs(x) > 1 for x in parts):
+        _scaled = [x * 100 if 0 < abs(x) <= 1 else x
+                   for x in parts]
+        if abs(sum(_scaled) - 100) <= 1 or \
+                abs(value * 100 - sum(_scaled)) <= 0.11:
+            parts = _scaled
+            if abs(value) <= 2:
+                value = value * 100
     if kind == "db":
         import math as _math
         hi = max(parts) + 10 * _math.log10(len(parts))
