@@ -179,14 +179,18 @@ TOTAL_LABEL = re.compile(
     r"|^(?:combined|overall)[\s-]*(?:sub)?totals?"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:Q[1-4]|quarter\s*[1-4]|第[一二三四]季)\s*(?:sub)?total"
-    r"|^(?:Gesamt(?:betrag|summe)?|Totale|Итого|รวม(?:ทั้งสิ้น)?)"
+    r"|^(?:Gesamt(?:betrag|summe)?|Totale|Итого|Всего|Сумма|"
+    r"Подытог|Итого\s+к\s+оплате|รวม(?:ทั้งสิ้น)?|ยอดรวม|"
+    r"รวมเงิน|ยอดสุทธิ|Tổng\s+cộng|Tổng\s+số|Thành\s+tiền)"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:総計|総額|小計)(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:sous[-\s]total|zwischensumme|summe|gesamtsumme|"
     r"totale|subtotale|importo\s+totale|totaal|subtotaal|"
     r"eindtotaal|"
-    r"gesamtbetrag|suma|importe\s+total|montant\s+total)"
+    r"gesamtbetrag|suma|importe\s+total|montant\s+total|"
+    r"jumlah\s+(?:akhir|keseluruhan)|total\s+bayar|"
+    r"kabuuang\s+(?:halaga|babayaran))"
     r"(?:\s+(?:ohne|hors|sans|sin|exkl\.?|excluding|excl\.?)"
     r"\s+\S+(?:\s+\S+)?)?(?:\s*\([^)]*\))?\s*[:：]?\s*$"
     r"|^(?:total|summe|suma|totale|totaal)\s+(?:ohne|hors|sans|sin|exclusief|zonder)\s+\S+(?:\s+\S+)?"
@@ -226,7 +230,9 @@ _SUBTRACTIVE = re.compile(
     r"割引|値引き|クーポン|返品|返金|할인|쿠폰|환불|반품|"
     r"remise|rabatt|descuento|réduction|nachlass|skonto|"
     r"bonificación|devolución|remboursement|rückgabe|"
-    r"desconto|sconto|korting|"
+    r"desconto|sconto|korting|скидк|купон|ส่วนลด|คูปอง|"
+    r"giảm\s+giá|chiết\s+khấu|diskon|diskaun|potongan|"
+    r"diskwento|bawas|"
     r"erstattung|retour|gutschrift|"
     r"扣薪|勞退自提|自提|已執行|已使用|已支出|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|回扣|耗損|盤虧|"
@@ -252,6 +258,8 @@ _RATE_WORDS = re.compile(
     r"運費|手續費|附加|服務費|利息|利率|減免|促銷|特惠|加價|"
     r"割引|値引き|クーポン|할인|쿠폰|"
     r"remise|rabatt|descuento|desconto|sconto|korting|"
+    r"скидк|купон|ส่วนลด|คูปอง|giảm\s+giá|chiết\s+khấu|"
+    r"diskon|diskaun|potongan|diskwento|bawas|"
     r"réduction|nachlass|tva|mwst|iva|btw|"
     r"mehrwertsteuer", re.IGNORECASE)
 _TAX_LIKE = re.compile(
@@ -2280,7 +2288,14 @@ def normalize_label(text: str) -> str:
     folded = re.sub(
         r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufe00-\ufe0f"
         r"\ufeff\u00ad\u034f\u2066-\u2069]", "", folded)
-    folded = folded.translate(_HOMOGLYPHS).replace("ſ", "s")
+    # Homoglyph fold only for lookalike-spoofed Latin labels
+    # (Тotal): a label with real Cyrillic/Greek letters
+    # outside the map (Итого, Скидка) is that language, and
+    # folding it to "Иtoro" would hide it from every vocab.
+    if not any("\u0370" <= ch <= "\u04ff"
+               and ord(ch) not in _HOMOGLYPHS for ch in folded):
+        folded = folded.translate(_HOMOGLYPHS)
+    folded = folded.replace("ſ", "s")
     folded = folded.translate(_SIMPLIFIED)
     # Emoji/symbol decoration is not part of the label:
     # "Total 🧮" / "總計✅" are totals. Currency symbols

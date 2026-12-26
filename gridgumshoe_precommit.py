@@ -22,16 +22,24 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+if sys.version_info < (3, 9):
+    print("gridgumshoe: Python 3.9+ required, got "
+          + sys.version.split()[0], file=sys.stderr)
+    raise SystemExit(2)
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gridgumshoe
 
 
 def _canonical_option(name: str) -> str | None:
-    """argparse-style unambiguous prefix -> canonical option."""
-    for canonical in ("--format", "--fail-on"):
-        if canonical.startswith(name) and len(name) >= 3:
-            return canonical
-    return None
+    """argparse-style unambiguous prefix -> canonical option.
+
+    --f matches both --format and --fail-on: ambiguous
+    abbreviations are not options (exit 2), never a guess.
+    """
+    matches = [c for c in ("--format", "--fail-on")
+               if c.startswith(name) and len(name) >= 3]
+    return matches[0] if len(matches) == 1 else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,7 +77,9 @@ def main(argv: list[str] | None = None) -> int:
             if canonical == "--format":
                 fmt = value
             options.extend([canonical, value])
-        elif arg.startswith("-") and arg != "-":
+        elif arg.startswith("-") and arg != "-" and not (
+                arg.casefold().endswith(
+                    (".csv", ".xlsx", ".xlsm"))):
             print(f"gridgumshoe: unknown option {arg!r} "
                   "(supported: --fail-on, --format, --)",
                   file=sys.stderr)

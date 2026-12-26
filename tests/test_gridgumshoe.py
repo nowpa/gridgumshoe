@@ -6116,3 +6116,55 @@ class FreezeProbe38_20261226(unittest.TestCase):
                  "Totaal exclusief BTW,999\n")]:
             self.assertEqual(self.run_csv(good), [], good)
             self.assertTrue(self.run_csv(bad), bad)
+
+
+class FreezeProbe39_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_ru_th_vi_id_ms_fil(self):
+        for good, bad in [
+                ("Товар,Сумма\nТовар,100\nСкидка,10\nИтого,90\n",
+                 "Товар,Сумма\nТовар,100\nСкидка,10\nИтого,999\n"),
+                ("Товар,Сумма\nA,100\nПодытог,100\nВсего,100\n",
+                 "Товар,Сумма\nA,100\nПодытог,999\nВсего,100\n"),
+                ("สินค้า,จำนวนเงิน\nสินค้า,100\nส่วนลด,10\nรวม,90\n",
+                 "สินค้า,จำนวนเงิน\nสินค้า,100\nส่วนลด,10\nรวม,999\n"),
+                ("สินค้า,จำนวนเงิน\nสินค้า,100\nส่วนลด,10\n"
+                 "ยอดสุทธิ,90\n",
+                 "สินค้า,จำนวนเงิน\nสินค้า,100\nส่วนลด,10\n"
+                 "ยอดสุทธิ,999\n"),
+                ("Sản phẩm,Số tiền\nSản phẩm,100\nGiảm giá,10\n"
+                 "Tổng cộng,90\n",
+                 "Sản phẩm,Số tiền\nSản phẩm,100\nGiảm giá,10\n"
+                 "Tổng cộng,999\n"),
+                ("Produk,Harga\nProduk,1000\nDiskon,100\nTotal,900\n",
+                 "Produk,Harga\nProduk,1000\nDiskon,100\n"
+                 "Jumlah akhir,999\n"),
+                ("Produk,Harga\nProduk,1000\nDiskaun,100\n"
+                 "Jumlah keseluruhan,900\n",
+                 "Produk,Harga\nProduk,1000\nDiskaun,100\n"
+                 "Jumlah keseluruhan,999\n"),
+                ("Produkto,Halaga\nProdukto,1000\nDiskwento,100\n"
+                 "Kabuuang halaga,900\n",
+                 "Produkto,Halaga\nProdukto,1000\nDiskwento,100\n"
+                 "Kabuuang halaga,999\n"),
+                # Homoglyph-spoofed Latin still folds.
+                ("item,amount\na,10\nТotal,10\n",
+                 "item,amount\na,10\nТotal,999\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertTrue(self.run_csv(bad), bad)
+
+    def test_precommit_dash_file_and_ambiguous_option(self):
+        wrap = str(ROOT / "gridgumshoe_precommit.py")
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "-budget.csv").write_text(
+                "item,amount\na,10\nTotal,10\n", encoding="utf-8")
+            for argv, want in ((["-budget.csv"], 0),
+                               (["--f", "json", "-budget.csv"], 2),
+                               (["--bogus", "-budget.csv"], 2),
+                               (["--form", "json",
+                                 "-budget.csv"], 0)):
+                r = subprocess.run(
+                    [sys.executable, wrap, *argv], cwd=d,
+                    capture_output=True, text=True)
+                self.assertEqual(r.returncode, want, argv)

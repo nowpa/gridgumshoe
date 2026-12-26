@@ -217,7 +217,12 @@ same 0/1/2 contract as the CLI. On Windows runners without
 (matching by `files` regex, because identify has no
 `xlsx`/`xlsm` tag); its entry (`gridgumshoe_precommit.py`,
 executable) checks every staged spreadsheet pre-commit
-passes it, one file at a time. Unknown options exit `2`,
+passes it, one file at a time. It needs a real Python 3.9+
+on `PATH` as `python3` (the hook is `language: script`, so
+pre-commit execs the entry directly; the Windows Store and
+macOS CLT `python3` stubs cannot run it — install Python
+from python.org or your package manager first). Unknown
+options exit `2`,
 and `--format json` with several files exits `2` rather
 than concatenating per-file JSON objects into one
 unparseable document:
@@ -432,7 +437,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 261 tests (repo only;
+python3 -m unittest discover -s tests   # 263 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

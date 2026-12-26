@@ -59,7 +59,13 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
   Subtotaal, hors TVA/ohne MwSt/sin IVA/exclusief BTW)
   compose, and the GitHub Action probes for a usable
   Python instead of trusting a python3 stub, normalising
-  any non-0/1/2 exit to 2.
+  any non-0/1/2 exit to 2. Russian/Thai/Vietnamese/
+  Indonesian/Malay/Filipino deductions and totals
+  (Скидка/ส่วนลด/Giảm giá/Diskon/Diskaun/Diskwento)
+  compose without breaking homoglyph folding, and the
+  pre-commit entry accepts dash-leading spreadsheet
+  filenames, rejects ambiguous option abbreviations,
+  and requires Python 3.9+ explicitly.
 - Freeze probe rounds continued (A/B/C, 2026-12-26): rate +
   amount pairs (tax/discount/interest) no longer double-count,
   ID/coordinate columns (統編/緯度) are non-amount, Chinese

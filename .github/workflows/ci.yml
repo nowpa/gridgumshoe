@@ -194,7 +194,8 @@ jobs:
           test "$UNREADABLE_CODE" = "2"
           test "$NEVER_CODE" = "0"
       - name: Pre-commit entry self-test (multiple files)
-        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        if: matrix.python-version == '3.12'
+        shell: bash
         run: |
           python - <<'PY'
           import os, pathlib, re, stat, subprocess, sys
@@ -221,7 +222,13 @@ jobs:
           # executable bit must survive checkout (git mode
           # 100755), not be masked by running via python.
           mode = os.stat("gridgumshoe_precommit.py").st_mode
-          assert mode & stat.S_IXUSR, oct(mode)
+          if os.name != "nt":
+              assert mode & stat.S_IXUSR, oct(mode)
+          # Direct exec where the shebang works; on Windows
+          # run the same entry through the interpreter.
+          ENTRY = (["./gridgumshoe_precommit.py"]
+                   if os.name != "nt" else
+                   [sys.executable, "gridgumshoe_precommit.py"])
           action = pathlib.Path("action.yml").read_text(
               encoding="utf-8")
           desc = re.search(
@@ -229,12 +236,12 @@ jobs:
           # GitHub Marketplace caps the description at 125.
           assert len(desc) <= 125, len(desc)
           both = subprocess.run(
-              ["./gridgumshoe_precommit.py",
+              [*ENTRY,
                "--fail-on", "error", "examples/clean.csv",
                "examples/messy.csv"],
               capture_output=True, text=True)
           clean = subprocess.run(
-              ["./gridgumshoe_precommit.py",
+              [*ENTRY,
                "--fail-on", "error", "examples/clean.csv",
                "examples/clean.csv"],
               capture_output=True, text=True)
@@ -263,7 +270,7 @@ jobs:
                       '<c r="A1"><v>10</v></c></row>'
                       "</sheetData></worksheet>")
               book = subprocess.run(
-                  ["./gridgumshoe_precommit.py",
+                  [*ENTRY,
                    "--fail-on", "error", str(xlsx)],
                   capture_output=True, text=True)
           # Wrapper contract: unknown option, multi-file
@@ -274,7 +281,7 @@ jobs:
           import json as _json
           def _run(*argv):
               return subprocess.run(
-                  ["./gridgumshoe_precommit.py", *argv],
+                  [*ENTRY, *argv],
                   capture_output=True, text=True)
           assert _run("--bogus",
                       "examples/clean.csv").returncode == 2
