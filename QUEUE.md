@@ -133,9 +133,33 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 05:52 found 9 new P1 (freeze
+  stays reset; 05:22 B x3 fixed this round, 534 tests;
+  56d5c64 CI cancelled, not a pass). A x3: LARGE
+  fractional k must ceil (2.1 -> 3rd, 0.5 -> 1st;
+  AGGREGATE 14 same branch; SMALL truncates, already
+  ok); NETWORKDAYS.INTL weekend "1111111" returns 0,
+  not an error; AGGREGATE COUNT (fn 2) must not
+  propagate range errors when options omit ignore-
+  errors (COUNT itself ignores them). B x3
+  (mainline-verified): 期初/期末現金及約當現金餘額
+  餘額 suffix breaks the opening anchor (correct
+  100+500=600 flags, closing 999 unchecked); Total
+  revenues / Total operating revenue(s) / Total net
+  revenue unchecked (Total revenue ok); OCI subtotal
+  其他綜合損益合計 / 其他综合收益合计 / Total other
+  comprehensive income unchecked. C x3 (perf, no
+  deadline): _header_like_rows quadratic (list scan +
+  full upward rescan per candidate, called twice;
+  8000 blocks timeout 70); D-family rows x criteria
+  rows quadratic (DSUM n=4000 timeout 70); MODE/
+  MODE.MULT modes list membership quadratic (120k
+  values timeout 70). Next mainline theme suggestion:
+  B batch (label vocabulary) or A batch (small).
 - [ ] Probe 2026-12-27 05:22 found 8 new P1 (freeze
-  stays reset; 04:52 B x3 fixed this round, 531 tests,
-  pushed 7e138b4; CI 10/11 green, macos-26-intel py3.12
+  stays reset; 04:52 B x3 fixed 05:22 round, 531 tests,
+  pushed 7e138b4; 05:22 B x3 fixed 05:52 round, 534
+  tests; CI 10/11 green, macos-26-intel py3.12
   red only on test_chain_performance wall-clock budget
   11.55s vs 10s, calibrated to 30s with measurements).
   A x2 (mainline-verified): NPV treats blank/text/bool/

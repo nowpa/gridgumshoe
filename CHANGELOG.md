@@ -11,6 +11,16 @@
 
 ### Fixed
 
+- Statement subtotal labels (534 tests): "Total equity
+  and liabilities" (and shareholders' variant) is
+  checked like the reverse order; simplified
+  归属于母公司所有者/股东的净利润 (and 综合收益总额）
+  is checked with the minority share deducting (于/综
+  added to the simplified fold, 所有者 added to the
+  attribution vocabulary); named cost/expense subtotals
+  營業成本合計/銷售費用合計/管理費用合計 (simplified
+  likewise) and "Total cost of sales" / "Total selling
+  expenses" (incl. SG&A / administrative) are checked.
 - Chinese balance-sheet labels (531 tests): zh `X淨額`
   detail rows （應收帳款淨額/存貨淨額/不動產、廠房及
   設備淨額， simplified likewise) compose into 資產總計

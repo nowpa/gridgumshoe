@@ -13076,3 +13076,55 @@ class ProbeRound20261227Night0452B(unittest.TestCase):
                                        "非流动资产合计,999"))
         self.assert_flags(base.replace("非流动负债合计,80",
                                        "非流动负债合计,999"))
+
+
+class ProbeRound20261227Night0522B(unittest.TestCase):
+    """05:22 probe B-line P1s: "Total equity and
+    liabilities" (reverse order) unchecked, simplified
+    归属于母公司所有者/股东的净利润 unchecked (所有者
+    missing, 于 not folded), named cost/expense
+    subtotals unchecked."""
+
+    run_csv = ProbeRound20261227Night0022B.run_csv
+    assert_clean = ProbeRound20261227Night0022B.assert_clean
+    assert_flags = ProbeRound20261227Night0022B.assert_flags
+
+    def test_total_equity_and_liabilities_checked(self):
+        base = ("Total assets,1000\nTotal equity,600\n"
+                "Total liabilities,400\n")
+        self.assert_clean(
+            base + "Total equity and liabilities,1000\n")
+        self.assert_flags(
+            base + "Total equity and liabilities,999\n")
+        self.assert_flags(
+            base + "Total shareholders' equity and "
+            "liabilities,999\n")
+
+    def test_simplified_attribution_bottom_line_checked(self):
+        base = "净利润,320\n少数股东损益,20\n"
+        for label in ("归属于母公司所有者的净利润",
+                      "归属于母公司股东的净利润"):
+            self.assert_clean(base + label + ",300\n")
+            self.assert_flags(base + label + ",340\n")
+        comp = "综合收益总额,320\n少数股东综合收益,20\n"
+        self.assert_clean(
+            comp + "归属于母公司所有者的综合收益总额,300\n")
+        self.assert_flags(
+            comp + "归属于母公司所有者的综合收益总额,340\n")
+
+    def test_named_cost_expense_subtotals_checked(self):
+        zh = "項目,金額\n直接材料,300\n直接人工,200\n"
+        self.assert_clean(zh + "營業成本合計,500\n")
+        self.assert_flags(zh + "營業成本合計,999\n")
+        sell = "項目,金額\n廣告費,80\n運費,20\n"
+        self.assert_clean(sell + "銷售費用合計,100\n")
+        self.assert_flags(sell + "銷售費用合計,999\n")
+        simp = "项目,金额\n广告费,80\n运费,20\n"
+        self.assert_flags(simp + "销售费用合计,999\n")
+        self.assert_flags(simp + "营业成本合计,999\n")
+        en = "Materials,300\nLabor,200\n"
+        self.assert_clean(en + "Total cost of sales,500\n")
+        self.assert_flags(en + "Total cost of sales,999\n")
+        ads = "Advertising,80\nFreight,20\n"
+        self.assert_clean(ads + "Total selling expenses,100\n")
+        self.assert_flags(ads + "Total selling expenses,999\n")
