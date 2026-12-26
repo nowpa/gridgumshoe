@@ -21,6 +21,11 @@
   cash with no activity lines above is a component of the
   closing figure, not a total of the opening balance;
   a net decrease deducts from closing cash.
+- Summary income statements: a bottom line with a single
+  shown component (Revenue → Gross profit → Operating
+  income, deduction lines omitted) no longer false-alarms
+  as a total of that one component; two or more shown
+  components still compose.
 - Bare `Working capital` / 營運資金 is a checked total
   (current assets − current liabilities), like
   `Net working capital` / 營運資金淨額 already was.
@@ -115,7 +120,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-476 tests.
+477 tests.
 
 ## v0.1.0 — 2026-12-26
 

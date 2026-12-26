@@ -11642,3 +11642,36 @@ class ProbeRound20261226Night2140(unittest.TestCase):
             p = Path(d) / "t.xlsx"
             make_xlsx(p, sheet)
             self.assertEqual(cs.main([str(p)]), 2)
+
+
+class ProbeRound20261226Night2155(unittest.TestCase):
+    """21:55 freeze probe P1: summary income statement
+    bottom lines with a single shown component are
+    underdetermined, not totals of that component."""
+
+    run_csv = CsvChecks.run_csv
+
+    def assert_clean(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertNotIn("total-mismatch", got, text)
+
+    def assert_flags(self, text):
+        got = {c for c, _ in codes(self.run_csv(text))}
+        self.assertIn("total-mismatch", got, text)
+
+    def test_summary_income_statement(self):
+        self.assert_clean(
+            "Revenue,1000\nGross profit,400\n"
+            "Operating expenses,150\nOperating income,250\n")
+        self.assert_flags(
+            "Revenue,1000\nGross profit,400\n"
+            "Operating expenses,150\nOperating income,999\n")
+        self.assert_clean(
+            "營業收入,1000\n營業毛利,400\n"
+            "營業費用,150\n營業利益,250\n")
+        self.assert_clean("Revenue,1000\nNet income,200\n")
+        self.assert_clean(
+            "Gross profit,400\nOperating income,250\n")
+        # Two shown components still compose and flag.
+        self.assert_flags(
+            "Revenue,1000\nCOGS,600\nGross profit,999\n")

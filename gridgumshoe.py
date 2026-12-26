@@ -17308,6 +17308,68 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             for c in _closing_rows:
                 if c > r and any(o < c for o in _opening_rows):
                     total_rows.add(c)
+    # Summary income statement: a bottom line (gross
+    # profit / operating / pretax / net income, zh alike)
+    # with a single component row above it in its segment
+    # is underdetermined -- the deduction lines are simply
+    # not shown (Revenue, Gross profit, Operating
+    # expenses, Operating income). Summing the one shown
+    # component false-alarms; with two or more components
+    # the composition is checked as before.
+    _bottom_line = re.compile(
+        r"(?i)(?:gross|operating|pretax|pre-tax|net|"
+        r"comprehensive)\s+(?:income|profit|loss)|"
+        r"(?:income|loss|earnings)\s+before\s+"
+        r"(?:income\s+)?tax(?:es)?|ebitda|ebit|"
+        r"營業(?:毛利|利益|淨利|虧損|損益)|毛利|"
+        r"稅前(?:淨利|淨損|虧損|損益|利益)|"
+        r"本期(?:淨利|淨損|虧損|損益)|綜合損益(?:總額)?")
+    def _numeric_row(r2):
+        return any(isinstance(o.value, (int, float))
+                   or (isinstance(o.value, str)
+                       and parse_number(
+                           o.value,
+                           sheet.decimal_comma) is not None)
+                   for o in by_row.get(r2, ()))
+    _underdetermined_rows = set()
+    _bottom_rows = {
+        r for r in by_row if label_of(r)
+        and _bottom_line.fullmatch(
+            normalize_label(label_of(r).value).strip())}
+    for r in list(total_rows):
+        if r not in _bottom_rows:
+            continue
+        _components = 0
+        for r2 in range(r - 1, -1, -1):
+            if r2 in _bottom_rows:
+                # The boundary bottom line is itself the
+                # (single) shown component: Gross profit ->
+                # Operating income with expenses omitted is
+                # underdetermined.
+                if _numeric_row(r2):
+                    _components += 1
+                break
+            if r2 in total_rows:
+                # A plain Total/Subtotal boundary (Total
+                # operating expenses) is one component, but
+                # rows above it (Revenue) still determine
+                # the bottom line, so keep counting.
+                if _numeric_row(r2):
+                    _components += 1
+                    if _components > 1:
+                        break
+                continue
+            if r2 in _header_like and not _numeric_row(r2):
+                break
+            if _numeric_row(r2):
+                _components += 1
+                if _components > 1:
+                    break
+        if _components == 1:
+            # Keep the row in total_rows as a segment
+            # boundary for the next bottom line; only its
+            # own check is suppressed.
+            _underdetermined_rows.add(r)
     for _c in sheet.cells.values():
         if _c.merged_bounds and is_total_label(_c.value):
             total_rows.update(range(_c.merged_bounds[0],
@@ -17667,6 +17729,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
     for r in sorted(total_rows):
         _check_deadline()
         if r in _component_total_rows:
+            continue
+        if r in _underdetermined_rows:
             continue
         label = label_of(r)
         label_col = label.col if label else None

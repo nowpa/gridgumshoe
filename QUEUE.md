@@ -19,6 +19,13 @@ the billing-blocked private CI decision (nowpa).
 
 ## Open (roadmap, not release blockers)
 
+- [ ] P2 (2026-12-26 freeze probe): division-composed
+  ratio bottom lines (Current ratio = current assets /
+  current liabilities, EPS, debt-to-equity, zh 流動比率/
+  每股盈餘) are not verified; a wrong ratio passes. They
+  are bounded-KPI vocabulary today, not composed totals.
+  Needs false-positive evidence before shipping.
+
 - [x] 156-rule + 24-item queue: per-item ledger built at
       docs/rule-ledger.md (R001-R156 + Q01-Q24, applies /
       deferred / enterprise-off with reasons), reviewed
@@ -280,7 +287,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (476 tests at the current freeze-round
+  rounds since (477 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub
