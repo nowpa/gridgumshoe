@@ -113,6 +113,23 @@ the billing-blocked private CI decision (nowpa).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
+- [ ] Probe 2026-12-27 00:52 found new P1 (freeze
+  stays reset). B (mainline-verified): charges/costs/
+  write-down expense vocab does not deduct (Restructuring
+  charges/Severance charges/Inventory write-down/Exit
+  costs under Operating income false-alarm, wrong value
+  passes); Total sales/營業收入總額 cannot anchor a
+  Net sales/營業收入淨額 derivation (returns deduct but
+  the gross total row is a boundary/top-total); plural
+  Purchases of property (plant) and equipment does not
+  deduct (Free cash flow / Net cash used in investing).
+  C (perf, timeout 70, no exit 2): SEARCH wildcard regex
+  exponential backtracking (119B CSV, 8x *a+b over 80 a's;
+  use the linear wildcard matcher); mc:Fallback
+  parent.remove() quadratic (500k Fallback, 12KB xlsx;
+  filter children once per parent); nested extLst/
+  sparkline subtree rescan (240 layers x 900k nodes,
+  7.9KB xlsx; outermost only / deadline check).
 - [x] Probe 2026-12-27 00:22 B-line 3 P1 fixed
   2026-12-27 night (sales/purchase discounts deduct,
   purchase discount earned still adds to income;

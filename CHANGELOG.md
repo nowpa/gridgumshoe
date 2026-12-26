@@ -212,7 +212,7 @@
   correctly; `Income before income taxes` no longer
   deducts from net income.
 
-499 tests.
+502 tests.
 
 ## v0.1.0 — 2026-12-26
 
