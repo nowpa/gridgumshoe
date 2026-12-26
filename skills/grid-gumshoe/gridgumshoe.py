@@ -201,6 +201,7 @@ _SUBTRACTIVE = re.compile(
     r"returns?\b(?! rate| department| dept| policy)|"
     r"credit notes?|credits?(?! card)\b|less:|minus|cashback|"
     r"折扣|預扣|扣繳|扣款|減項|扣除|扣減|貸方|折讓|優惠券|優惠(?!價|价)|"
+    r"扣薪|勞退自提|自提|已執行|已使用|已支出|"
     r"退款|退貨|銷貨退回|提款|出庫|領料|勞保|健保|所得稅|回扣|耗損|盤虧|"
     r"流出|累計折舊|累計攤銷|備抵|庫藏股|處分|沖銷|報廢|減損|"
     r"disposals?|write-?offs?|eliminations?|intersegment|"
@@ -391,7 +392,7 @@ _CLOSING_LABEL = re.compile(
     r"本期結餘|本期末餘額|結存|今年" + _CLOSING_NOUN_ZH + r"|本期營收|"
     r"current\s+(?:revenue|sales|ebitda|ebit|income|profit)|"
     r"carried\s+forward|balance\s+c/f|"
-    r"remaining\s+budget|剩餘預算)"
+    r"remaining\s+budget|剩餘預算|剩餘(?:金額)?|剩余(?:金额)?)"
     r"(?:\s+(?:usd|eur|gbp|jpy|twd|cny|hkd|aud|cad|chf|ntd|rmb))?"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$",
     re.IGNORECASE)
@@ -430,7 +431,8 @@ _OPENING_LABEL = re.compile(
     r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$",
     re.IGNORECASE)
 _REMAINING_BUDGET = re.compile(
-    r"^(?:remaining\s+budget|剩餘預算|剩余预算)"
+    r"^(?:remaining\s+budget|剩餘預算|剩余预算|"
+    r"剩餘(?:金額)?|剩余(?:金额)?)"
     r"(?:\s*(?:\([^)]*\)))?\s*[:：]?\s*$", re.IGNORECASE)
 _BUDGET_ANCHOR = re.compile(
     r"^(?:budget|預算|预算|total\s+budget|預算總額|預算金額|"
@@ -987,7 +989,7 @@ def _expense_deducts(total_text, row_text) -> bool:
         return True
     if re.search(r"剩餘|remaining", total_text,
                  re.IGNORECASE) and re.search(
-            r"已支出|已使用|spent|used|支出", row_text,
+            r"已支出|已使用|已執行|spent|used|支出", row_text,
             re.IGNORECASE):
         return True
     if re.search(r"net\s+new|淨新增|净新增", total_text,
@@ -1035,7 +1037,7 @@ def _expense_deducts(total_text, row_text) -> bool:
             r"refunds?|chargebacks?|matured|exercised|"
             r"disbursements?|separations?|unsubscribes?|"
             r"deactivations?|removals?|lapsed|expiries|"
-            r"fulfilled|delivered|consumed|goods\s+issued|"
+            r"fulfilled|delivered|consumed|goods\s+issued|^issued$|"
             r"collections?|disbursed|remittances?|outgoing|"
             r"spending|settled|defaults?|voided|drawings?|"
             r"cleared\s+checks?|unsubscriptions?|"
@@ -1386,6 +1388,10 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
         return False
     if _is_opening_label(text.strip()):
         return False  # the anchor itself never deducts
+    if re.search(r"gift\s+cards?\s+(?:issued|sales|sold)|"
+                 r"(?:stock|shares?)\s+issued|發行股票",
+                 text, re.IGNORECASE):
+        return False  # issued cards/stock grow the balance
     _override = _direction_override(total_text, text)
     if _override is not None:
         return _override
@@ -1444,7 +1450,7 @@ def _is_subtractive(text, contextual_ok=True, salary_ok=False,
             r"coupons?|vouchers?|rebates?|cashback|deductions?|"
             r"promo|gift\s+cards?|payments?)"
             r"\b.*\b(?:revenue|income|fees?|sales)\s*$|"
-            r"退稅|退税|"
+            r"退稅|退税|(?:折扣後|優惠後|扣款後)(?:金額|价|價)?|"
             r"\b(?:lessee|lease|rental|tenant)\s+payments?\s*$|"
             r"(?:折扣|退貨|退款|優惠|回扣).*(?:營收|收入|處理費|"
             r"手續費|費用)\s*$",
@@ -1619,7 +1625,7 @@ _CURRENCY_SUFFIX = re.compile(r"\s*" + _CURRENCY + r"$", re.IGNORECASE)
 
 
 _UNIT_SUFFIX = re.compile(
-    r"\s*(?:kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|kwh|gb|mb|tb|kb|bytes?|dozen|m²|m2|pcs?|units?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|"
+    r"\s*(?:kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|gal|gallon|gallons|kwh|gb|mb|tb|kb|bytes?|dozen|m²|m2|坪|平方公尺|pcs?|units?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|"
     r"items?|boxes|個|个|件|箱|台|臺|人|次|份|本|張|张|小時|小时|"
     r"分鐘|分钟|天|元|圓|円|塊|块)$", re.IGNORECASE)
 
@@ -1667,6 +1673,8 @@ def _chinese_number(s: str) -> float | None:
                            if frac_money.group(2) else 0) \
                 + (_d(frac_money.group(3)) / 100
                    if frac_money.group(3) else 0)
+    _money_suffix = bool(re.search(
+        r"(?:元整|圓整|元|圓|円|塊錢|块钱|塊|块|整)$", t))
     t = re.sub(r"\s*(?:元整|圓整|元|圓|円|塊錢|块钱|塊|块|整)$", "", t)
     if not t or any(ch not in _CN_DIGITS and ch not in _CN_UNITS
                     and ch not in "點点兆" for ch in t):
@@ -1686,8 +1694,16 @@ def _chinese_number(s: str) -> float | None:
         digits = "".join(str(_CN_DIGITS[ch]) for ch in frac)
         result = base + float("0." + digits)
         return (-result if negative else result) / (100 if percent else 1)
-    if len(t) < 2 and not percent:
+    if len(t) < 2 and not percent and not _money_suffix:
         return None
+    if len(t) == 1 and _money_suffix:
+        if t in _CN_DIGITS:
+            v = float(_CN_DIGITS[t])
+        elif t in _CN_UNITS:
+            v = float(_CN_UNITS[t])
+        else:
+            return None
+        return -v if negative else v
     units = dict(_CN_UNITS)
     units["兆"] = 10 ** 12
     total, section = 0.0, 0.0
@@ -2778,7 +2794,7 @@ def _sheet_tables(zf, names, sheet_part):
 
 
 _EXCEL_FUNCTIONS = {
-    "ABS", "ACOS", "ACOSH", "ADDRESS", "AGGREGATE", "AND",
+    "ABS", "ACOS", "LAMBDA", "LET", "ACOSH", "ADDRESS", "AGGREGATE", "AND",
     "AREAS", "ASIN", "ASINH", "ATAN", "ATAN2", "ATANH",
     "AVERAGE", "AVERAGEA", "AVERAGEIF", "AVERAGEIFS", "BASE",
     "CEILING", "CEILING.MATH", "CELL", "CHAR", "CHOOSE",
@@ -2848,6 +2864,7 @@ def _bound_names(formula):
             _nm = _nm.strip().removeprefix("_xlpm.")
             if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
                 bound.add(_nm.casefold())
+                bound.add("_xlpm." + _nm.casefold())
     return bound
 
 def _formula_rot_parts(formula, defined_names, tables=(),
@@ -2882,6 +2899,7 @@ def _formula_rot_parts(formula, defined_names, tables=(),
             _nm = _nm.strip().removeprefix("_xlpm.")
             if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", _nm):
                 _bound.add(_nm.casefold())
+                _bound.add("_xlpm." + _nm.casefold())
     if qualified:
         def _qual(_m):
             _sh = (_m.group(1) or _m.group(2)).replace(
@@ -2955,6 +2973,11 @@ def _defined_name_rot(defined_names, tables=()):
             _check_deadline()
         local[name], refs[name] = _formula_rot_parts(
             target, defined_names, tables)
+        if re.search(r"\b(?:_xlfn\.)?LAMBDA\s*\(",
+                     target, re.IGNORECASE):
+            refs[name] = {r for r in refs[name] if not re.search(
+                r"\b(?:_xlfn\.)?LAMBDA\s*\(",
+                defined_names.get(r, ""), re.IGNORECASE)}
     rot = set()
     colour = {}
     for root in defined_names:
@@ -3305,7 +3328,22 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
         ("oleobject", "embedded OLE object"),
         ("activex", "ActiveX part"),
         ("connections", "external connections part"),
-        ("querytable", "query table part"))
+        ("querytable", "query table part"),
+        ("drawing", "drawing/text-box part"),
+        ("slicercache", "slicer cache part"),
+        ("slicer", "slicer part"),
+        ("timelinecache", "timeline cache part"),
+        ("timeline", "timeline part"),
+        ("customxml", "custom XML part"),
+        ("threadedcomment", "threaded comments part"),
+        ("comments", "comments part"),
+        ("vmldrawing", "VML drawing part"),
+        ("ctrlprop", "form-control part"),
+        ("richdata", "rich data part"),
+        ("webextension", "web extension part"),
+        ("volatiledependencies", "volatile-dependencies part"),
+        ("dialogsheet", "dialog sheet part"),
+        ("chartsheet", "chart sheet part"))
     for _part in names:
         _low = _part.casefold()
         if _low.endswith(".rels") or _low == "[content_types].xml":
@@ -8026,16 +8064,19 @@ def _check_table_specs(sheet, add, ordered, by_col, by_row):
 
 
 _UNIT_FAMILIES = [
-    {"kg": 1000.0, "g": 1.0, "mg": 0.001},
-    {"km": 1000.0, "m": 1.0, "cm": 0.01, "mm": 0.001},
-    {"l": 1000.0, "ml": 1.0},
+    {"kg": 1000.0, "g": 1.0, "mg": 0.001,
+     "lb": 453.59237, "oz": 28.349523125},
+    {"km": 1000000.0, "m": 1000.0, "cm": 10.0, "mm": 1.0,
+     "ft": 304.8, "in": 25.4, "mi": 1609344.0},
+    {"l": 1000.0, "ml": 1.0, "gal": 3785.411784,
+     "gallon": 3785.411784, "gallons": 3785.411784},
+    {"m²": 1.0, "m2": 1.0, "坪": 3.305785,
+     "平方公尺": 1.0},
     {"小時": 60.0, "小时": 60.0, "分鐘": 1.0, "分钟": 1.0,
      "h": 60.0, "hr": 60.0, "hrs": 60.0, "hour": 60.0,
      "hours": 60.0, "min": 1.0, "mins": 1.0, "minute": 1.0,
      "minutes": 1.0, "sec": 1.0 / 60, "secs": 1.0 / 60,
      "second": 1.0 / 60, "seconds": 1.0 / 60},
-    {"lb": 16.0, "oz": 1.0},
-    {"ft": 12.0, "in": 1.0},
     {"tb": 1e12, "gb": 1e9, "mb": 1e6, "kb": 1e3,
      "byte": 1.0, "bytes": 1.0},
     {"dozen": 12.0, "pc": 1.0, "pcs": 1.0, "unit": 1.0,
@@ -8621,7 +8662,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             # LoopA=SUM(LoopB) are cycles too, not only bare
             # name-to-name chains. Sheet-qualified Data!LoopB
             # still names LoopB.
-            def _name_refs(text):
+            def _name_refs(text, _src=None):
                 cleaned = _scrub_strings(text)
                 # Data!LoopB names LoopB; Data!$B$1 names no
                 # defined name (the B is a column, not name B).
@@ -8632,7 +8673,16 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                 refs = {t.casefold() for t in re.findall(
                     r"[A-Za-z_\u4e00-\u9fff]"
                     r"[A-Za-z0-9_.\u4e00-\u9fff]*", cleaned)}
-                return refs & sheet.defined_names.keys()
+                refs &= sheet.defined_names.keys()
+                if re.search(r"\b(?:_xlfn\.)?LAMBDA\s*\(",
+                             text, re.IGNORECASE):
+                    # Recursive/mutual LAMBDA calls are legal
+                    # when the callee is itself a LAMBDA.
+                    refs = {r for r in refs if not re.search(
+                        r"\b(?:_xlfn\.)?LAMBDA\s*\(",
+                        sheet.defined_names.get(r, ""),
+                        re.IGNORECASE)}
+                return refs
             chain, colour, stack = [], {}, [(name, iter(
                 sorted(_name_refs(target))))]
             colour[name] = 1
@@ -10446,6 +10496,8 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
             r"(?<![a-z])zip(?![a-z])|(?<![a-z])code(?![a-z])|"
             r"when|日期|年月日|\bid\b|postal|phone|編號|郵遞|年份|"
             r"序號|排名|名次|電話|手機|學號|座號|rank|ranking|"
+            r"統編|工號|員編|帳號|證號|發票號碼|緯度|經度|"
+            r"latitude|longitude|"
             r"serial|sequence|"
             r"avg|average|unit price|%|\brate\b|費率|平均|稅率|率|"
             r"利率|毛利率|折扣率|匯率|discount_rate|tax_rate|"
@@ -10905,6 +10957,12 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         evaluated, _ = _eval_formula(
                             other.formula, sheet, ordered,
                             by_col, by_row)
+                        if isinstance(evaluated, str):
+                            evaluated = 0.0  # "" ignored by SUM
+                        elif not isinstance(
+                                evaluated, (int, float)) or \
+                                isinstance(evaluated, bool):
+                            evaluated = None
                         if evaluated is None:
                             unknown = True
                         else:
@@ -11098,8 +11156,9 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         value, _ = _eval_formula(
                             other.formula, sheet, ordered,
                             by_col, by_row)
-                    if value is None:
-                        continue
+                    if not isinstance(value, (int, float)) \
+                            or isinstance(value, bool):
+                        continue  # "" / text: SUM ignores it
                     label_cell = label_of(other.row)
                     row_label = normalize_label(
                         label_cell.value).casefold() \
@@ -11222,6 +11281,32 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                         # deducts. Including it is the cheat.
                         excl_seen = True
                         continue
+                    _next_label = ""
+                    for _no in _col_slice(col, other.row, r):
+                        if _no.number is not None:
+                            _nl = label_of(_no.row)
+                            _next_label = normalize_label(
+                                _nl.value).casefold() if _nl else ""
+                            break
+                    _stem = re.sub(
+                        r"rate|率|%|年|annual", "", row_label).strip()
+                    _rate_amount_pair = bool(
+                        is_pct and _RATE_WORDS.search(row_label)
+                        and _next_label and (
+                            (_stem and _stem in _next_label)
+                            or (re.search(r"tax|稅", row_label)
+                                and re.search(r"稅額|稅金|tax",
+                                              _next_label))
+                            or (re.search(r"discount|折扣",
+                                          row_label)
+                                and re.search(r"discount|折扣",
+                                              _next_label))
+                            or (re.search(r"interest|利率|利息",
+                                          row_label)
+                                and re.search(r"interest|利息",
+                                              _next_label))))
+                    if _rate_amount_pair:
+                        continue  # amount row composes; rate is info
                     if is_pct and other.row not in total_rows \
                             and not signed and not _share_col \
                             and _RATE_WORDS.search(row_label):
@@ -12635,6 +12720,26 @@ def _check_labelled_totals(sheet: Sheet) -> list[Finding]:
                     header_text.get(o.col, ""), _salary_row,
                     _inv_early, _total_hdr_early)
                     for o in rate_cells]
+            _fx_codes = r"USD|TWD|NTD|EUR|JPY|CNY|RMB|HKD|GBP|AUD|CAD|CHF|KRW|SGD"
+            _total_fx = re.search(
+                r"\b(" + _fx_codes + r")\b",
+                header_text.get(c, ""), re.IGNORECASE)
+            if _total_fx:
+                _keep_fx = _total_fx.group(1).upper()
+                _filtered = [
+                    o for o in left_cells
+                    if not (lambda m: m and m.group(1).upper()
+                            != _keep_fx)(re.search(
+                                r"\b(" + _fx_codes + r")\b",
+                                header_text.get(o.col, ""),
+                                re.IGNORECASE))]
+                if _filtered and len(_filtered) < len(left_cells):
+                    left_cells = _filtered
+                    left = [effective(o) for o in left_cells
+                            if effective(o) is not None
+                            and o.col not in non_amount_cols
+                            and not o.is_date_format
+                            and not _is_rate_cell(o)]
             row_currencies = {
                 currency_of(o.value) or o.format_currency
                 for o in left_cells}

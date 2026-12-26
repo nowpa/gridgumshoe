@@ -207,11 +207,12 @@ result, zip allowlist and gitleaks version/command here.
   a pre-freeze rehearsal, not the release dry-run.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
-  entry above covers d71ae21 only (232 tests); later commits
-  (59 commits at d25c529, 238 tests, then freeze-probe fixes
-  on top) have no exact-commit evidence. CI on 9ff0352
-  (run 51882655660), cdd7ebf (51882863375) and d25c529
-  (51882912357) failed at job start with 0 steps: GitHub
+  entry above covers d71ae21 only (232 tests); HEAD 7afcc67
+  (60 commits, 249 tests) and later freeze-probe fixes have
+  no exact-commit evidence. CI on 9ff0352
+  (run 51882655660), cdd7ebf (51882863375), d25c529
+  (51882912357) and 7afcc67 (51884774906, 9 jobs, correct
+  names) failed at job start with 0 steps: GitHub
   account billing / spending-limit annotation, not a test
   failure; last green exact CI is 118d72a run 51881046761
   9/9. nowpa must fix Billing, then re-run exact CI 9/9,

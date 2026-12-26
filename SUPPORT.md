@@ -32,3 +32,24 @@ never rushed past its tests. Please check the README's
 [known limitations](README.md#known-limitations) first — several
 "misses" are documented scope, and a report that narrows one is
 still welcome.
+
+## Stale issues
+
+Issues labelled `needs-info` with no reply for 30 days get a
+reminder; after 60 days without the requested information they
+may be closed as not planned. Reopening with the missing
+information is always welcome. No stale-bot closes issues
+without maintainer review.
+
+## Reply templates
+
+- Needs information: "Thanks for the report. Could you add the
+  smallest synthetic file that reproduces this, plus the
+  GridGumshoe version, Python version, OS, and the full report
+  output? Synthetic data only — never a real spreadsheet."
+- Documented limitation: "This shape is a known limitation
+  (README, Known limitations). A synthetic example that narrows
+  it is still welcome and will be tracked."
+- Fixed: "Fixed in <version> with paired regression tests (legal
+  case clean, wrong case flagged). Please reopen if it still
+  reproduces on that version."

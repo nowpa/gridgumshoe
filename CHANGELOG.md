@@ -27,6 +27,19 @@ gh attestation verify gridgumshoe-v0.1.0.zip --repo nowpa/gridgumshoe
 
 ### Added
 
+- Freeze probe rounds continued (A/B/C, 2026-12-26): rate +
+  amount pairs (tax/discount/interest) no longer double-count,
+  ID/coordinate columns (統編/緯度) are non-amount, Chinese
+  payroll/budget direction words (扣薪/勞退自提/已執行/剩餘/
+  折扣後金額) compose, bare Issued deducts only under a
+  closing inventory, kg/lb, ft/in, km/mi, L/gal and 坪/m² convert across systems,
+  single-character Chinese money (壹元/拾元) parses, parallel
+  currency columns (USD beside TWD) are not double-counted,
+  a formula returning "" above a Total no longer crashes,
+  renamed drawing/slicer/customXml parts are disclosed via
+  relationship/content types, recursive LAMBDA is not a
+  circular reference, demo stdout is exact-guarded in CI,
+  and rule-ledger/applicability classifications agree.
 - Freeze probe rounds (A/B, 2026-12-26): IFNA no longer
   swallows a VLOOKUP/HLOOKUP index past the table (#REF!),
   SUBTOTAL/AGGREGATE COUNTA counts a formula returning "",

@@ -86,19 +86,29 @@ jobs:
         run: cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py
       - name: Run the test suite
         run: python -m unittest discover -s tests -v
-      - name: Demo must report findings (exit 1) and clean must pass (exit 0)
-        run: >-
-          python -c "import subprocess, sys;
+      - name: Demo exact stdout and checks-count guard
+        run: |
+          python - <<'PY'
+          import pathlib, re, subprocess, sys
           messy = subprocess.run([sys.executable, 'gridgumshoe.py',
-          'examples/messy.csv'], capture_output=True, text=True);
+              'examples/messy.csv'], capture_output=True, text=True)
           clean = subprocess.run([sys.executable, 'gridgumshoe.py',
-          'examples/clean.csv'], capture_output=True, text=True);
-          print(messy.stdout); print(clean.stdout);
-          sys.exit(0 if messy.returncode == 1 and
-          'total-mismatch' in messy.stdout and
-          '3 error(s), 1 warning(s)' in messy.stdout and
-          'No problems found' in clean.stdout and
-          clean.returncode == 0 else 1)"
+              'examples/clean.csv'], capture_output=True, text=True)
+          readme = pathlib.Path('README.md').read_text()
+          block = re.search(r'```text\n(# GridGumshoe report — messy\.csv\n.*?)```',
+                            readme, re.S).group(1)
+          assert messy.returncode == 1, messy.returncode
+          assert messy.stdout == block, repr(messy.stdout)
+          assert clean.returncode == 0, clean.returncode
+          assert clean.stdout == ('# GridGumshoe report — clean.csv\n\n'
+              'No problems found. ✅ (20 checks across 1 sheet(s), '
+              '15 cell(s))\n'), repr(clean.stdout)
+          for path, pat in [('gridgumshoe.py', r'\(20 checks across'),
+                  ('README.md', r'20 checks'), ('README.zh-TW.md', r'20 項檢查'),
+                  ('docs/social-preview.md', r'20 checks')]:
+              assert re.search(pat, pathlib.Path(path).read_text()), path
+          print('demo exact + checks count OK')
+          PY
       # The shipped interfaces are self-tested, not just
       # claimed: the composite action runs on Linux and
       # Windows (where python3 may be absent and the action

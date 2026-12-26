@@ -16,3 +16,8 @@ labels: false-negative
      the most serious kind of bug here, so exact output helps. -->
 
 ## What it should have flagged
+
+## Version and environment
+
+<!-- GridGumshoe version (or commit), Python version, OS,
+     and the exact command you ran. -->

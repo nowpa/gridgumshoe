@@ -56,7 +56,7 @@ recorded below with reasons, not silently skipped.
   AI assistance; findings and fixes are test-verified.
 - Telemetry: none, opt-in or otherwise. No network at all.
 - User-problem evidence, competitor ceiling, north-star
-  metric, 10-second demo, one-command install (clone),
+  metric, 10-second demo,
   first-run experience, empty-state and error-recovery
   behaviour, environment variables: none required.
 - Date/timezone, number/currency formats, Unicode
@@ -67,6 +67,11 @@ recorded below with reasons, not silently skipped.
   unrelated installs), pronounceable/spellable name,
   screenshot alt text (docs/social-preview.md), CITATION.cff,
   succession/archive plan (single-file MIT; forkable as-is).
+- Support matrix/EOL: latest 0.1.x supported
+  (SECURITY.md); Python 3.9/3.12/3.13 CI-tested.
+- Dependency age: no runtime dependencies; GitHub Actions
+  SHA-pinned and Dependabot-managed. Automatic licence
+  scan deferred until dependencies arrive.
 - security.txt at repo root (not `/.well-known/`; GitHub
   Pages is off, so no RFC 9116 compliance is claimed),
   accessibility statement, social-handle consistency
@@ -81,15 +86,12 @@ recorded below with reasons, not silently skipped.
 - SBOM/provenance verification: release zip carries a
   build-provenance attestation and SHA-256; a full SBOM is
   disproportionate for zero dependencies.
-- Reproducible zip: `git archive` output; verify at release.
-- Yank/rollback: published releases are immutable; a
-  broken release is superseded by a new patch version,
-  never deleted, yanked or rewritten.
-- Support matrix/EOL: latest 0.1.x supported (SECURITY.md);
-  Python 3.9/3.12/3.13 CI-tested.
-- Dependency age, automatic licence scan: no runtime
-  dependencies; GitHub Actions are SHA-pinned and
-  Dependabot-managed.
+- Reproducible zip: deferred — no byte-for-byte claim in
+  v0.1.0; `git archive` zip + SHA-256 + attestation only.
+  Trigger: first user request for reproducible builds.
+- Yank/rollback: deferred — published releases are
+  immutable; a broken release is superseded by a new patch
+  version, never deleted, yanked or rewritten.
 - ADR/postmortem: start when the first architectural
   reversal or incident happens.
 - Export/import, API quota alerts, feature flags/canary,
@@ -99,6 +101,8 @@ recorded below with reasons, not silently skipped.
 - Discussions/docs site/Sponsor/FUNDING/web scanner/paid
   tier: only with users and an explicit decision; not
   opened empty.
+- One-command install: deferred — README install is
+  clone/cd/run of a single file; trigger: PyPI/uvx packaging.
 - PyPI/uvx, Homebrew/Docker, MCP, VS Code extension,
   thin packaging (PEP 723 / pyproject): evaluate after
   v0.1.0 against the one-file promise; not release blockers.

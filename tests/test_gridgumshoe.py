@@ -5812,3 +5812,104 @@ class FreezeProbe34_20261226(unittest.TestCase):
                 if f.code == "unresolved-reference"
                 and f.sheet == "Other"]
         self.assertTrue(hits, findings)
+
+
+class FreezeProbe35_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    run_xlsx = XlsxChecks.run_xlsx
+
+    def test_rate_amount_id_direction(self):
+        pairs = [
+            ("項目,金額\n未稅金額,1000\n稅率,5%\n稅額,50\n含稅總計,1050\n",
+             "項目,金額\n未稅金額,1000\n稅率,5%\n稅額,50\n含稅總計,1100\n"),
+            ("Item,Amount\nSubtotal,1000\nTax rate,5%\nTax amount,50\nTotal,1050\n",
+             "Item,Amount\nSubtotal,1000\nTax rate,5%\nTax amount,50\nTotal,1100\n"),
+            ("統編,金額,合計\n12345678,100,100\n",
+             "統編,金額,合計\n12345678,100,999\n"),
+            ("緯度,金額,合計\n25,100,100\n",
+             "緯度,金額,合計\n25,100,999\n"),
+            ("項目,金額\n底薪,50000\n扣薪,2000\n勞退自提,3000\n實領薪資,45000\n",
+             "項目,金額\n底薪,50000\n扣薪,2000\n勞退自提,3000\n實領薪資,55000\n"),
+            ("項目,金額\n預算,1000\n已執行,800\n剩餘,200\n",
+             "項目,金額\n預算,1000\n已執行,800\n剩餘,1800\n"),
+            ("項目,金額\n折扣後金額,900\n運費,100\n總計,1000\n",
+             "項目,金額\n折扣後金額,900\n運費,100\n總計,-800\n"),
+            ("Item,Qty\nOpening inventory,100\nReceived,50\nIssued,30\nClosing inventory,120\n",
+             "Item,Qty\nOpening inventory,100\nReceived,50\nIssued,30\nClosing inventory,180\n"),
+            ("Item,Qty\nGift cards issued,100\nOther,50\nTotal,150\n",
+             "Item,Qty\nGift cards issued,100\nOther,50\nTotal,-50\n"),
+            ("Item,Weight\nA,10kg\nB,22.046lb\nTotal,20kg\n",
+             "Item,Weight\nA,10kg\nB,22.046lb\nTotal,32.046kg\n"),
+            ("Item,D\nA,10km\nB,10mi\nTotal,26.09344km\n",
+             "Item,D\nA,10km\nB,10mi\nTotal,20km\n"),
+            ("Item,V\nA,10L\nB,1gal\nTotal,13.785L\n",
+             "Item,V\nA,10L\nB,1gal\nTotal,11L\n"),
+            ("Item,A\nA,10坪\nB,33.0579m²\nTotal,66.1157m²\n",
+             "Item,A\nA,10坪\nB,33.0579m²\nTotal,43.0579m²\n"),
+            ("項目,金額\n甲,壹元\n乙,99元\n總計,100元\n",
+             "項目,金額\n甲,壹元\n乙,99元\n總計,99元\n"),
+            ("Item,Amount USD,Amount TWD,Total TWD\nA,100,3200,3200\n",
+             "Item,Amount USD,Amount TWD,Total TWD\nA,100,3200,3300\n"),
+        ]
+        for good, bad in pairs:
+            self.assertFalse(codes(self.run_csv(good)), good)
+            self.assertTrue(codes(self.run_csv(bad)), bad)
+
+    def test_empty_string_formula_and_renamed_part(self):
+        sheet = (
+            '<worksheet><sheetData>'
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>Item</t>'
+            '</is></c><c r="B1" t="inlineStr"><is><t>Amount</t>'
+            '</is></c></row>'
+            '<row r="2"><c r="A2" t="inlineStr"><is><t>x</t></is>'
+            '</c><c r="B2"><v>10</v></c></row>'
+            '<row r="3"><c r="A3" t="inlineStr"><is><t>y</t></is>'
+            '</c><c r="B3" t="str"><f>IF(A3="y","",20)</f>'
+            '<v></v></c></row>'
+            '<row r="4"><c r="A4" t="inlineStr"><is><t>Total</t>'
+            '</is></c><c r="B4"><f>SUM(B2:B3)</f><v>{}</v></c>'
+            '</row></sheetData></worksheet>')
+        good = {c for c, _ in codes(self.run_xlsx(sheet.format(10)))}
+        self.assertNotIn("total-mismatch", good)
+        bad = {c for c, _ in codes(self.run_xlsx(sheet.format(30)))}
+        self.assertIn("total-mismatch", bad)
+
+    def test_recursive_lambda_not_circular(self):
+        import tempfile as _tf
+        with _tf.TemporaryDirectory() as d:
+            p = Path(d) / "t.xlsx"
+            with zipfile.ZipFile(p, "w") as z:
+                z.writestr(
+                    "xl/workbook.xml",
+                    '<workbook xmlns:r="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    'relationships"><sheets>'
+                    '<sheet name="Data" sheetId="1" r:id="rId1"/>'
+                    '</sheets><definedNames>'
+                    '<definedName name="Fact">_xlfn.LAMBDA(_xlpm.n,'
+                    'IF(_xlpm.n&lt;=1,1,_xlpm.n*Fact(_xlpm.n-1)))'
+                    '</definedName></definedNames></workbook>')
+                z.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId1" Target='
+                    '"worksheets/sheet1.xml"/></Relationships>')
+                z.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    '<worksheet><sheetData><row r="1">'
+                    '<c r="A1"><f>Fact(5)</f><v>120</v></c>'
+                    '</row></sheetData></worksheet>')
+                z.writestr("xl/custom/thing1.xml", "<x/>")
+                z.writestr(
+                    "xl/worksheets/_rels/sheet1.xml.rels",
+                    '<Relationships xmlns="http://schemas.'
+                    'openxmlformats.org/package/2006/relationships">'
+                    '<Relationship Id="rId9" Type="http://schemas.'
+                    'openxmlformats.org/officeDocument/2006/'
+                    'relationships/customXml" '
+                    'Target="../custom/thing1.xml"/></Relationships>')
+            findings = cs.check(cs.load(p))
+        found = {f.code for f in findings}
+        self.assertNotIn("circular-reference", found, findings)
+        self.assertIn("unread-content", found, findings)

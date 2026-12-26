@@ -58,13 +58,13 @@ R107, R112-R118, R127, Q13, Q20).
 - R038 security.txt: applies — security.txt at repo root; no /.well-known/ serving without a website, SECURITY.md is the canonical contact.
 - R039 accessibility statement: applies — ACCESSIBILITY.md statement.
 - R040 zh-TW README: applies — README.zh-TW.md linked from README.
-- R041 real screenshot or recorded deferral: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
+- R041 real screenshot or recorded deferral: deferred — no real screenshot/GIF in v0.1.0 (social-preview alt text only, docs/social-preview.md); trigger: post-release promotion.
 - R042 AI-assistance disclosure: applies — AI-assistance disclosure in CONTRIBUTING.md.
 - R043 telemetry opt-in (none): applies — no telemetry anywhere in gridgumshoe.py; SECURITY.md threat model.
 - R044 token least privilege: applies — workflow permissions contents:read in ci.yml; write only in release job; SHA-pinned actions, sha_pinning_required verified 2026-12-26.
 - R045 CODEOWNER review policy: applies — .github/CODEOWNERS (@nowpa; sensitive surfaces listed).
 - R046 PR/commit conventions: applies — .github/pull_request_template.md + CONTRIBUTING.md.
-- R047 stale issue policy: applies — SUPPORT.md response expectations; issue templates in .github/ISSUE_TEMPLATE/.
+- R047 stale issue policy: applies — SUPPORT.md stale-issue policy (needs-info reminder/closure, no stale-bot).
 - R048 moderation basics: applies — CODE_OF_CONDUCT.md + conduct issue template.
 - R049 succession/archive plan: applies — succession/archive note in CONTRIBUTING.md; archived marking if unmaintained.
 - R050 hot/trending domain selection: coordinator — five-project queue selection, not this repo's gate.
@@ -92,25 +92,25 @@ R107, R112-R118, R127, Q13, Q20).
 - R069 encoding/locale detail: applies — load_csv encodings/delimiters; normalize_label in gridgumshoe.py.
 - R070 examples in CI detail: applies — examples/ demo step in ci.yml.
 - R071 promotion baseline data: applies — docs/promotion-baseline.md.
-- R072 fuzz/property tests: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R073 mutation threshold: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R074 critical-path coverage: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
+- R072 fuzz/property tests: deferred — trigger/reason in docs/rule-applicability.md (post-v0.1.0 stabilisation).
+- R073 mutation threshold: deferred — trigger/reason in docs/rule-applicability.md (post-v0.1.0 stabilisation).
+- R074 critical-path coverage: deferred — trigger/reason in docs/rule-applicability.md (post-v0.1.0 stabilisation).
 - R075 SBOM/provenance verification: deferred — SBOM deferred (zero dependencies); release attestation + SHA-256 apply via .github/workflows/release.yml.
 - R076 reproducible zip: deferred — no byte-for-byte reproducibility claim in v0.1.0; release.yml draft-first `git archive` zip + .sha256 + attestation only. Trigger: first user request for reproducible builds.
-- R077 yank/rollback: applies — release.yml draft-first zip + .sha256 + attestation; QUEUE.md rollback note.
-- R078 support matrix/EOL: applies — SUPPORT.md (supported versions, Python 3.9+) + README CI matrix note (3.9/3.12/3.13 tested).
+- R077 yank/rollback: deferred — published releases immutable; broken release superseded by new patch, never yanked/rewritten (docs/rule-applicability.md).
+- R078 support matrix/EOL: applies — SECURITY.md Supported versions + README CI matrix (Python 3.9/3.12/3.13).
 - R079 dependency age: applies — zero runtime dependencies; GitHub Actions SHA-pinned in .github/workflows/ + Dependabot (.github/dependabot.yml) with QUEUE.md SLA item.
 - R080 automatic license scan: deferred — no automatic licence scan workflow; zero runtime dependencies, LICENSE MIT nowpa; add scan if dependencies arrive.
 - R081 token least privilege detail: applies — workflow permissions contents:read in ci.yml; SHA-pinned actions.
 - R082 CODEOWNER review detail: applies — .github/CODEOWNERS.
 - R083 PR/commit norms: applies — .github/pull_request_template.md + CONTRIBUTING.md.
-- R084 ADR: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R085 postmortem: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R086 stale issue detail: applies — SUPPORT.md response expectations + .github/ISSUE_TEMPLATE/ (no stale-bot closing without maintainer review).
+- R084 ADR: deferred — trigger/reason in docs/rule-applicability.md (first architectural reversal).
+- R085 postmortem: deferred — trigger/reason in docs/rule-applicability.md (first incident).
+- R086 stale issue detail: applies — SUPPORT.md stale-issue policy (no stale-bot closing without maintainer review).
 - R087 moderation detail: applies — CODE_OF_CONDUCT.md + .github/ISSUE_TEMPLATE/code_of_conduct.md reporting path.
 - R088 AI disclosure detail: applies — CONTRIBUTING.md AI-assistance disclosure section.
 - R089 telemetry opt-in detail: applies — no telemetry anywhere in gridgumshoe.py (nothing to opt into); SECURITY.md threat model.
-- R090 backup restore drill: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
+- R090 backup restore drill: deferred — no hosted data to restore; git history is the backup; trigger: any hosted service.
 - R091 quarterly rule review: deferred — quarterly rule review starts after first release; this ledger reviewed 2026-12-26.
 
 ## Addition 30 (30)
@@ -129,7 +129,7 @@ R107, R112-R118, R127, Q13, Q20).
 - R103 release announcement checklist: applies — QUEUE.md publish-day checklist.
 - R104 empty state: applies — README demo; empty file exits 2 (never clean).
 - R105 error recovery: applies — exit 2 with plain-language error; JSON error object.
-- R106 env vars documented: applies — no env vars read; CLI flags only (README Usage).
+- R106 env vars documented: applies — gridgumshoe.py reads no environment variables; CLI flags only (README Usage).
 - R107 log levels: not-applicable — no log levels; report + exit codes only.
 - R108 date/timezone: applies — serial-60/date handling in gridgumshoe.py; Asia/Taipei dates in QUEUE.md.
 - R109 number/currency formats: applies — parse_number money formats + README real-world files.
@@ -142,8 +142,8 @@ R107, R112-R118, R127, Q13, Q20).
 - R116 print/PDF: not-applicable — Markdown/JSON report only.
 - R117 SEO/social metadata: not-applicable — no website; social preview PNG + alt text in docs/social-preview.md.
 - R118 analytics privacy: not-applicable — no analytics/telemetry.
-- R119 community reply templates: applies — SUPPORT.md + issue templates.
-- R120 docs index: applies — README/CHANGELOG/QUEUE/skill sync; freeze grep in QUEUE.md.
+- R119 community reply templates: applies — SUPPORT.md reply templates + issue templates.
+- R120 docs index: applies — README Documentation index.
 - R121 rule cost review: applies — this ledger reviewed 2026-12-26; quarterly review deferred item.
 
 ## Addition 8 (8)
@@ -159,18 +159,18 @@ R107, R112-R118, R127, Q13, Q20).
 
 ## Addition 12 (12)
 
-- R130 export/import: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R131 API quota alerts: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R132 feature flag/canary: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R133 A/B test ethics: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R134 user research consent anonymisation: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R135 translation glossary: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
+- R130 export/import: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R131 API quota alerts: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R132 feature flag/canary: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R133 A/B test ethics: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R134 user research consent anonymisation: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R135 translation glossary: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
 - R136 social handle consistency: applies — nowpa handle; promotion accounts pending nowpa (QUEUE.md).
 - R137 accessibility statement detail: applies — ACCESSIBILITY.md.
 - R138 security.txt detail: applies — security.txt at repo root; not served from /.well-known/ (no website/Pages), canonical contact also in SECURITY.md.
 - R139 incident severity: deferred — incident severity process starts with first public incident/users; SECURITY.md reporting path exists.
-- R140 status page: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
-- R141 governance: deferred — trigger/reason in docs/rule-applicability.md and QUEUE.md.
+- R140 status page: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
+- R141 governance: deferred — trigger/reason in docs/rule-applicability.md (hosted version).
 
 ## Enterprise 15 (15)
 

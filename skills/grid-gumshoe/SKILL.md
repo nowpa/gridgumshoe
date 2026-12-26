@@ -21,7 +21,9 @@ python3 <this-skill-directory>/gridgumshoe.py <file.csv|file.xlsx|file.xlsm> --f
   expected vs. stored values from the finding message.
 - Do not silently "fix" a total: a mismatch can mean the inputs are
   wrong, not the total. Ask which side is authoritative.
-- Warnings (`hardcoded-in-formula`, `hidden-in-aggregate`,
+- Any finding with severity `warning` (including
+  `broken-reference` and `total-mismatch` warning variants,
+  `hardcoded-in-formula`, `hidden-in-aggregate`,
   `hidden-sheet`, `hidden-by-format`, `external-link`,
   `number-as-text`, `mixed-currency`, `unresolved-reference`,
   `double-counted-subtotal`, `volatile-function`,

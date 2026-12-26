@@ -17,5 +17,7 @@
 - [ ] `CHANGELOG.md` updated under Unreleased
 - [ ] Skill copy synced: `cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py`
 - [ ] Action/pre-commit interfaces touched? CI self-tests updated
+- [ ] AI assistance used? Disclosed here per CONTRIBUTING.md
+      (tool and what it touched), or "none"
 - [ ] No new dependencies, no network calls, input file never modified
 - [ ] No real spreadsheet data in tests or examples (synthetic only)

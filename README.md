@@ -85,6 +85,19 @@ to **stderr**, so parse stdout only — merging the streams
 (`2>&1`) will not parse. `--help`/`--version` print plain
 text (not JSON) and exit `0`, as usual.
 
+JSON contract (schema_version 1): `file` is the input path as
+given, or `null` when no file was supplied (bad arguments);
+`error` is `null` on a completed check and a message string on
+exit `2`. Each finding has `severity` (`error` or `warning`),
+`code` (one of the 20 check codes in the table below; note
+`broken-reference` and `total-mismatch` also occur as
+warnings), `sheet`, `cell` (an A1 reference, or the sentinel
+`(sheet)` for sheet/workbook-level findings), and `message`.
+Findings are sorted by severity (errors first), then sheet,
+cell, code, and message. `summary` counts `sheets` checked,
+`cells` read (non-empty cells across those sheets), `errors`,
+and `warnings`; on exit `2` the summary counts are zero.
+
 One file at a time: no stdin mode, no `--fix` (the checker
 never modifies input — a mismatch can mean the inputs are
 wrong, not the total), and `--format` is Markdown or JSON.
@@ -124,20 +137,28 @@ Real-world files are the point: money written as `$1,200`,
 trailing-minus `1,200-`, footnote-marked `1,200*`, ledger
 `1,200 CR`, full-width `（1,200）` and Chinese-numeral
 `一千二百` counts as a number. CSV is decoded as UTF-8,
-UTF-16/32, Big5/CP950, GB18030, Shift_JIS or EUC-KR (scored,
-so mojibake does not check clean), with `;`/tab/pipe delimiters
+UTF-16/32 (BOM required — BOM-less UTF-16/32 exits `2`
+rather than guessing), Big5/CP950, GB18030, Shift_JIS,
+EUC-KR or Windows-1252 (scored, so mojibake does not check
+clean; a last-resort latin-1 decode is used only when no
+scored encoding fits, and can still misread rare bytes),
+with `;`/tab/pipe delimiters
 and decimal commas (`1.200,50` = 1200.50). Excel shared
 formulas, multi-argument and whole-column aggregates
 (`SUM(A1,B1)`, `SUM(A:A)`) are read as written. Text inside a
 formula string (`="see #REF!"`) is not mistaken for a formula.
 Corrupt workbooks (dangling shared-string index, duplicate
 cell, non-finite value, out-of-grid reference) exit `2`
-instead of reporting clean, and input is capped (256 MiB
-file / decompressed workbook, 2M cells, 10k zip entries,
-1,024 worksheets, 100k defined names; formulas over
-8,192 characters warn unresolved)
-so an untrusted file
-cannot exhaust memory.
+instead of reporting clean, and input is capped so an
+untrusted file cannot exhaust memory: 256 MiB file /
+decompressed workbook, 2M cells, 10k zip entries, 1,024
+worksheets, 100k defined names, and the Excel grid itself
+(1,048,576 rows × 16,384 columns — references outside it
+exit `2`). For CSV the 2M-cell cap counts every field
+position including empty fields and blank rows, so a sparse
+CSV with millions of empty fields exits `2` even though few
+cells hold values. Formulas over 8,192 characters warn
+unresolved instead of being re-evaluated.
 
 ## How it compares
 
@@ -411,7 +432,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 249 tests (repo only;
+python3 -m unittest discover -s tests   # 252 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

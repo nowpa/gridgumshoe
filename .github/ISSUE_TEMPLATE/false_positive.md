@@ -13,3 +13,8 @@ labels: false-positive
 
 <!-- The smallest synthetic file that reproduces it, and what the
      numbers/formulas actually mean. Synthetic data only. -->
+
+## Version and environment
+
+<!-- GridGumshoe version (or commit), Python version, OS,
+     and the exact command you ran. -->
