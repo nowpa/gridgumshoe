@@ -10213,3 +10213,123 @@ class FreezeRound20261226PercentOf(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class FreezeRound20261226IsOmitted(unittest.TestCase):
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def run_book(self, formula, cache, defined=""):
+        sheet = ('<worksheet><sheetData>'
+                 '<row r="1"><c r="A1"><v>200</v></c></row>'
+                 '<row r="2"><c r="A2"><v>100</v></c></row>'
+                 f'<row r="3"><c r="B3"><f>{formula}</f>'
+                 f'<v>{cache}</v></c></row>'
+                 '</sheetData></worksheet>')
+        return self.book(sheet, wb_extra=defined)
+
+    def test_isomitted_and_optional_params(self):
+        # Stored spelling, omitted vs supplied, paired.
+        for formula, cache in (
+                ("_xlfn.LAMBDA([_xlpm.x],IF("
+                 "_xlfn.ISOMITTED(_xlpm.x),A1,_xlpm.x))()",
+                 200),
+                ("LAMBDA([x],IF(ISOMITTED(x),A1,x))(A2)",
+                 100),
+                ("LAMBDA(a,b,IF(ISOMITTED(b),A1,b))(A2,)",
+                 200),
+                ("LET(f,LAMBDA([x],IF(ISOMITTED(x),A1,x)),"
+                 "f())", 200)):
+            f = self.run_book(formula, cache)
+            self.assertEqual([], f, formula)
+            f = self.run_book(formula, 999)
+            self.assertIn("stale-or-wrong-total",
+                          {x.code for x in f}, formula)
+        defined = ('<definedNames><definedName name="F">'
+                   'LAMBDA([x],IF(ISOMITTED(x),Data!$A$1,x))'
+                   '</definedName></definedNames>')
+        self.assertEqual([], self.run_book(
+            "F()", 200, defined))
+        f = self.run_book("F()", 999, defined)
+        self.assertIn("stale-or-wrong-total",
+                      {x.code for x in f})
+        # Illegal shapes are errors, not unresolved.
+        for formula in ("ISOMITTED()", "ISOMITTED(A1,A2)",
+                        "LAMBDA([x],y,x+y)(A2,A2)",
+                        "LAMBDA([x],x)(A2,A2)",
+                        "LAMBDA(a,b,b)(A2)"):
+            f = self.run_book(formula, 200)
+            self.assertTrue(
+                [x for x in f if x.severity == "error"],
+                formula)
+
+
+class FreezeRound20261226Vocab2(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_move_warehouse_photo(self):
+        for label in ("每趟收費", "趟均收費", "單趟收費",
+                      "趟均收入", "每公里收費",
+                      "Per-move charge", "坪均租金",
+                      "坪均月租", "每組收費", "組均收費",
+                      "Session fee", "Shoot fee"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,100\nB,200\nTotal,150\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,{label}\nA,100\nB,200\n"
+                    "Total,300\n")}, label)
+        for label in ("Damage %", "Claims %",
+                      "On-time arrival %", "Leased %",
+                      "Occupied %", "重拍%", "Reshoot %",
+                      "退訂%"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,40%\nB,60%\nTotal,50%\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,{label}\nA,40%\nB,60%\n"
+                    "Total,100%\n")}, label)
+        for label in ("每趟收費總額",
+                      "Per-move charge revenue",
+                      "出租倉位數", "空置坪數", "月租金收入",
+                      "收費收入", "重拍組數", "損壞件數"):
+            self.assertEqual([], self.run_csv(
+                f"X,{label}\nA,100\nB,200\nTotal,300\n"),
+                label)
+        for label in ("總趟數", "趟數總計", "總車次",
+                      "總派車數", "Total moves",
+                      "Total trips", "Total dispatches",
+                      "總倉位數", "總庫位數", "總棧板位數",
+                      "總出租面積", "Total storage units",
+                      "Total pallet positions",
+                      "Total leased area", "總組數",
+                      "組數總計", "拍攝總組數",
+                      "Total sessions", "Total shoots"):
+            self.assertEqual([], self.run_csv(
+                f"X,Count\nA,100\nB,200\n{label},300\n"),
+                label)
+            self.assertIn("total-mismatch", {f.code for f in
+                self.run_csv(
+                    f"X,Count\nA,100\nB,200\n"
+                    f"{label},999\n")}, label)
+        self.assertEqual([], self.run_csv(
+            "X,Count\nA,100\nB,200\n總趟數說明,999\n"))
+        for label in ("派車號", "車號", "車次號", "司機號",
+                      "Dispatch number", "Truck number",
+                      "Vehicle number", "Crew number",
+                      "Move number", "Mover number",
+                      "Storage unit number", "Bin number",
+                      "Locker number",
+                      "Pallet position number",
+                      "Session number", "Shoot number"):
+            self.assertEqual([], self.run_csv(
+                f"{label},Amount\n001,100\n002,200\n"
+                "Total,300\n"), label)
+        for label in ("趟數", "車次數", "Moves",
+                      "Number of sessions", "Session count"):
+            self.assertIn("number-as-text", {f.code for f in
+                self.run_csv(
+                    f"{label},Amount\n001,100\n002,200\n"
+                    "Total,300\n")}, label)
+

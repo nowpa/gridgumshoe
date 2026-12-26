@@ -69,7 +69,7 @@ _ERROR_TOKEN_RE = re.compile(
 TOTAL_LABEL = re.compile(
     r"^(?:(?:grand|net|gross|invoice|order|sum|overall|final|blended|weighted)[\s-]*)?"
     r"(?:sub[\s-]*)?totals?"
-    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|spaces|stalls|bays|spots|households|homes|visits|jobs|posts|sites|checkpoints|guard\s+posts|to\s+pay|"
+    r"(?:\s+(?:amount|sum|value|cost|price|due|payable|payments?|share|%|quantity|qty|units|items|orders|customers|users|members|sales|income|costs|count|headcount|employees|staff|weight|hours|score|rating|points|days|volume|area|length|distance|spaces|stalls|bays|spots|households|homes|visits|jobs|posts|sites|checkpoints|guard\s+posts|moves|trips|dispatches|truck\s+trips|sessions|shoots|storage\s+units|pallet\s+positions|leased\s+area|to\s+pay|"
     r"amount\s+due|USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
     r"NTD|RMB))?"
     r"(?:\s+(?:USD|EUR|GBP|JPY|TWD|CNY|HKD|AUD|CAD|CHF|"
@@ -258,7 +258,7 @@ TOTAL_LABEL = re.compile(
     r"|^(?:合計金額|總計金額|小計金額|.{0,12}小計|佔比總計|占比总计|比重總計|資產總計|負債總計|權益總計|負債及權益總計|負債和權益總計|資產合計|負債合計|應付總額|含稅總計|含税总计|"
     r"稅後總計|含稅金額|含稅總額|含税总额|未稅總計|未稅金額|不含稅總計|稅前總計|應付金額|實領薪資|金額合計|應付總計|毛利額|毛利|營業毛利|應發總額|應扣總額|扣款總額|本期應繳總額|本期應繳總金額|本期應繳金額|應繳總金額|"
     r"應付總金額|應付|應繳|營收總計|訂單總額|應收總額|實付金額|淨額|"
-    r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
+    r"銷售總額|收入總計|支出總計|總數量|总数量|總車位數|車位總數|總停車格數|停車格總數|總戶數|戶數總計|總預約數|預約總數|總哨點數|哨點總數|總警衛人數|警衛總人數|總趟數|趟數總計|總車次|車次總計|總派車數|派車總數|總搬運趟數|總倉位數|倉位總數|總庫位數|庫位總數|總棧板位數|棧板位總數|總出租面積|出租面積總計|總組數|組數總計|拍攝總組數|總重量|總時數|總天數|總分|總評分|結欠|未付餘額|應付餘額|應繳總額|未付|尚欠|待付|應收金額|合計數量|數量合計|總件數|总件数|總訂單數|总订单数|總銷售額|总销售额|總成本|总成本|成本總計|成本总计|總支出|总支出|本月合計|本月合计|年度合計|年度合计|總和|加總|共計|合共|彙總|本期合計|年度總計|金額總計|應繳金額|總價|訂單合計|商品小計|本月總計|總收入|應收金額|"
     r"淨營收|淨GMV|實收金額|实收金额|淨流入|淨流出|淨進貨|進貨總計|薪酬總計|總薪酬|已付總額|付款總計|應收帳款淨額|流入淨額|流出淨額|流動資產合計|非流動資產合計|流動負債合計|非流動負債合計|權益合計|淨銷售額|淨利潤|營業利潤|預算總計|總人數|淨新增(?:MRR|ARR)?|(?:MRR|ARR)總計|自由現金流|營業現金流|本期應付金額|累計應付金額|合約總額|修訂後合約金額|合約金額總計|完工預估總成本|完工預估|未請款金額|未請款|剩餘金額|畢業總學分|保險給付總額|保險給付|給付總額|剩餘額度|剩餘給付|自付總額|病患自付總額|結餘|本期結餘|收支結餘|餘絀)"
     r"(?:\s*(?:\([^)]*\)|（[^）]*）))?\s*[:：]?\s*$"
     r"|^(?:total\s+(?:assets|liabilities|equity|liabilities\s+and\s+equity|purchases|compensation|paid|credits?)|total\s+revenue|net\s+(?:pay|purchases|receivables?)|amount\s+payable|balance|"
@@ -420,7 +420,7 @@ _ID_HEADER = re.compile(
     r"\bsku\b|code|phone|postal|zip|serial|barcode|"
     r"isbn|issn|account|rank|ranking|"
     r"latitude|longitude|staff\s*no|room\s*(?:no|number)|"
-    r"license\s*plate|(?:post|checkpoint|site|guard)\s*(?:number|no\.?)|哨號|哨點號|哨点号|(?:appointment|job|visit|service|cleaner)\s*(?:number|no\.?)|預約號|清潔員號|预约号|清洁员号|(?:space|stall|bay|spot)\s*(?:number|no\.?)|車位號|停車位號|停车位号|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
+    r"license\s*plate|(?:post|checkpoint|site|guard|dispatch|truck|vehicle|crew|move|mover|session|shoot|storage\s+unit|bin|locker|pallet\s+position)\s*(?:number|no\.?)|哨號|哨點號|哨点号|派車號|車號|車次號|司機號|搬運單號|派车号|车号|车次号|司机号|倉位號|庫位號|仓位号|库位号|(?:appointment|job|visit|service|cleaner)\s*(?:number|no\.?)|預約號|清潔員號|预约号|清洁员号|(?:space|stall|bay|spot)\s*(?:number|no\.?)|車位號|停車位號|停车位号|\bmrn\b|medical\s+record|patient\s+(?:number|no\.?)|bed\s+number|admission\s+number|"
     r"(?:order|member|card|invoice|passport|license|tax|vat|shipment|warehouse|waybill|store|branch|room|rm|pet|child|student|pupil|class|resident|case|couple|wedding|booking|table|"
     r"account|customer|employee|tracking)\s*(?:number|no\.?)|"
     r"編號|编号|號碼|号码|卡號|卡号|電話|郵遞|學號|学号|"
@@ -1474,6 +1474,40 @@ def _metric_kind(text):
         # Hourly/per-ping cleaning charge is a rate; hourly
         # revenue sums.
         return "bounded"
+    if re.search(r"(?:每趟|趟均|單趟|每車次).{0,4}"
+                 r"(?:收費|收入)|每公里收費|"
+                 r"(?:per[-\s]?move|per[-\s]?trip)\s+"
+                 r"(?:charge|fee|revenue)|"
+                 r"(?:charge|fee|revenue)\s+per\s+"
+                 r"(?:move|trip)", t) \
+            and not re.search(
+                r"總額|总额|總計|total|收費收入|"
+                r"charge\s+revenue|fee\s+revenue", t):
+        return "bounded"  # per-move charge; totals sum
+    if re.search(
+            r"(?:damage|claims?|on[-\s]?time(?:\s+"
+            r"arrival)?|reshoot|leased|occupied|"
+            r"損壞|客訴|準時(?:到達)?|重拍|退訂|出租|"
+            r"佔用|占用)\s*(?:%|率|比例|占比|rate\b)|"
+            r"on[-\s]?time\s+performance", t) \
+            and not re.search(
+                r"件數|组数|組數|金額|claims?\s*$|"
+                r"moves?\s*$", t):
+        return "bounded"  # anchored damage/on-time/etc %
+    if re.search(
+            r"坪均(?:租金|月租|收費)|每坪(?:租金|月租)|"
+            r"rent\s+per\s+ping|per[-\s]?ping\s+rent", t) \
+            and not re.search(
+                r"收入|營收|revenue|總計|total", t):
+        return "bounded"  # rent per ping; rent revenue sums
+    if re.search(
+            r"(?:每組|組均|單組).{0,4}(?:收費|收入)|"
+            r"(?:session|shoot)\s+(?:fee|charge|price)|"
+            r"fee\s+per\s+(?:session|shoot)", t) \
+            and not re.search(
+                r"收費收入|fee\s+revenue|總計|total|"
+                r"收入總", t):
+        return "bounded"  # per-session fee; fee revenue sums
     if re.search(r"收費收入|fee\s+revenue", t):
         return None  # fee revenue sums, not a per-post rate
     if re.search(
@@ -4236,7 +4270,7 @@ _REEVALUATED_FUNCTIONS = {
     "DATEDIF", "WORKDAY", "CHAR", "CODE", "TEXT", "NA",
     "ISERROR", "ISERR", "ISNA", "ISBLANK", "ISNUMBER",
     "ISTEXT", "ISLOGICAL", "ISREF", "TYPE", "ERROR.TYPE",
-    "ISFORMULA", "ISNONTEXT", "T",
+    "ISFORMULA", "ISNONTEXT", "ISOMITTED", "T",
     "N", "TRUE", "FALSE",
     "PMT", "PV", "FV", "NPER", "IPMT", "PPMT", "NPV",
     "IRR", "XNPV", "RATE", "DAYS",
@@ -4753,6 +4787,98 @@ def _percentof_errors(text):
     return errors
 
 
+
+def _blank_optional_params(text):
+    """Blank LAMBDA optional-parameter declarations
+    ([x], [_xlpm.x]) so external-workbook scans do not
+    read [x]...Sheet! as [Book]Sheet! and structured-ref
+    scans do not read [x] as a table reference."""
+    text = text or ""
+    chars = list(text)
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?LAMBDA\s*\(",
+            text, re.IGNORECASE):
+        spans, _e = _call_arg_spans(text, m.end() - 1)
+        if not spans:
+            continue
+        for a, b in spans[:-1]:  # parameters, not body
+            seg = text[a:b]
+            pm = re.fullmatch(
+                r"(\s*)\[\s*((?:_xlpm\.)?[A-Za-z_]"
+                r"[A-Za-z0-9_]*)\s*\](\s*)", seg)
+            if pm:
+                chars[a:b] = list(
+                    (pm.group(1) + " " + pm.group(2)
+                     + " " + pm.group(3)).ljust(b - a))
+    return "".join(chars)
+
+
+def _lambda_errors(text):
+    """Illegal ISOMITTED/LAMBDA shapes: ISOMITTED arity,
+    optional parameter before a required one, LAMBDA with
+    no body, immediate call with excess arguments or a
+    dropped required argument (empty slot is legal)."""
+    errors = []
+    scrub = text or ""
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?ISOMITTED\s*\(",
+            scrub, re.IGNORECASE):
+        spans, _e = _call_arg_spans(scrub, m.end() - 1)
+        if spans is not None:
+            _n = 0 if (len(spans) == 1 and not scrub[
+                spans[0][0]:spans[0][1]].strip()) else len(spans)
+            if _n != 1:
+                errors.append(
+                    "ISOMITTED takes exactly 1 argument, "
+                    f"got {_n}")
+    for m in re.finditer(
+            r"\b(?:_xlfn\.)?(?:_xlws\.)?LAMBDA\s*\(",
+            scrub, re.IGNORECASE):
+        spans, end = _call_arg_spans(scrub, m.end() - 1)
+        if spans is None:
+            continue
+        args = [scrub[a:b].strip() for a, b in spans]
+        if len(args) < 1 or not args[-1]:
+            errors.append("LAMBDA takes a required body")
+            continue
+        params = args[:-1]
+        seen_optional = False
+        required = 0
+        for param in params:
+            optional = param.startswith("[") and \
+                param.endswith("]")
+            if optional:
+                seen_optional = True
+            else:
+                required += 1
+                if seen_optional:
+                    errors.append(
+                        "LAMBDA optional parameter before "
+                        "a required parameter")
+                    break
+        # Immediate call LAMBDA(...)(...) / (LAMBDA(...))(...)
+        rest = scrub[end + 1:]
+        call = re.match(r"\s*\)?\s*\(", rest)
+        if call:
+            open_at = end + 1 + call.end() - 1
+            cspans, _ce = _call_arg_spans(scrub, open_at)
+            if cspans is not None:
+                supplied = 0 if (len(cspans) == 1 and not
+                                 scrub[cspans[0][0]:
+                                       cspans[0][1]].strip()
+                                 ) else len(cspans)
+                if supplied > len(params):
+                    errors.append(
+                        "LAMBDA called with too many "
+                        f"arguments ({supplied} > "
+                        f"{len(params)})")
+                elif supplied < required:
+                    errors.append(
+                        "LAMBDA called without a required "
+                        "argument")
+    return errors
+
+
 def _blank_structured(text, tables, context_entry=None):
     """(blanked_text, rot): replace every structured
     reference with spaces; rot when one names a missing
@@ -4800,7 +4926,8 @@ def _formula_rot_parts(formula, defined_names, tables=(),
     defined names it reads (whose own rot is the caller's
     graph problem, solved once with memoisation below)."""
     scrub = _blank_eta_names(_blank_entity_fields(
-        _scrub_strings(formula or ""), defined_names))
+        _blank_optional_params(
+            _scrub_strings(formula or "")), defined_names))
     # Structured references validate against the real tables
     # (missing table/column/specifier is rot) and are then
     # blanked, so a correct nested form's column names are
@@ -4813,7 +4940,8 @@ def _formula_rot_parts(formula, defined_names, tables=(),
         _groupby_pivotby_errors(scrub)) or bool(
         _trimrange_errors(scrub)) or bool(
         _copilot_errors(scrub)) or bool(
-        _percentof_errors(scrub))
+        _percentof_errors(scrub)) or bool(
+        _lambda_errors(_scrub_strings(formula or "")))
     # LET/LAMBDA scope: bound names are legal only inside
     # their own span; arity and binding shapes are checked
     # (LET odd >=3 with identifier bindings, LAMBDA >=1).
@@ -7047,7 +7175,9 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                 r"[A-Za-z0-9_.\u4e00-\u9fff]*)!",
                                 " ", _scan_dv)
                             _scan_dv = _blank_structured(
-                                _scan_dv, sheet.tables)[0]
+                                _blank_optional_params(
+                                    _scan_dv),
+                                sheet.tables)[0]
                             _dv_bound = set()
                             for _lm in re.finditer(
                                     r"\b(?:LET|LAMBDA)\s*\(",
@@ -7071,8 +7201,9 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                                        if "LET" in _lm.group(0)
                                        .upper() else _la[:-1])
                                 for _nm2 in _ln:
-                                    _nm2 = _nm2.strip() \
-                                        .removeprefix("_xlpm.")
+                                    _nm2 = _nm2.strip().strip(
+                                        "[]").removeprefix(
+                                        "_xlpm.").strip("[]")
                                     if re.fullmatch(
                                             r"[A-Za-z_]"
                                             r"[A-Za-z0-9_.]*",
@@ -8211,6 +8342,7 @@ _TOKEN_RE = re.compile(r"""
     (?P<space>\s+)
   | (?P<string>"(?:[^"]|"")*")
   | (?P<error>(?i:\#(?:N/A|REF!|VALUE!|DIV/0!|NUM!|NAME\?|NULL!|FIELD!|CALC!|SPILL!|BLOCKED!|CONNECT!|BUSY!|PYTHON!|UNKNOWN!|GETTING_DATA)))
+  | (?P<optparam>\[(?:_xlpm\.)?[A-Za-z_][A-Za-z0-9_]*\])
   | (?P<table>[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_.\u4e00-\u9fff]*\[(?:[^\[\]]|\[[^\]]*\])*\])
   | (?P<qualified>(?:'(?:[^']|'')+'|[^\s!(),;+\-*/^&=<>%]+)!
       \$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)
@@ -8337,6 +8469,8 @@ class _Parser:
             return ("ref", ref, qualifier)
         if kind == "table":
             return ("table", text)
+        if kind == "optparam":
+            return ("optparam", text[1:-1].strip())
         if kind == "name":
             if self.peek() == ("op", "("):
                 self.next()
@@ -8357,15 +8491,38 @@ class _Parser:
                 fn = text.upper()
                 if fn.startswith("_XLFN."):
                     fn = fn[6:]
-                return ("call", fn, args)
+                    if fn.startswith("_XLWS."):
+                        fn = fn[6:]
+                return self._apply_suffix(("call", fn, args))
             if text.upper() in ("TRUE", "FALSE"):
                 return ("bool", text.upper() == "TRUE")
             return ("name", text)
         if (kind, text) == ("op", "("):
             node = self.comparison()
             self.expect_op(")")
-            return node
+            return self._apply_suffix(node)
         raise _Unknown(text)
+
+    def _apply_suffix(self, node):
+        # Immediate LAMBDA call: LAMBDA(x,x+1)(5).
+        while self.peek() == ("op", "("):
+            self.next()
+            args = []
+            if self.peek() != ("op", ")"):
+                while True:
+                    if self.peek()[0] == "op" and \
+                            self.peek()[1] in ",;)":
+                        args.append(("empty",))
+                    else:
+                        args.append(self.comparison())
+                    if self.peek()[0] == "op" and \
+                            self.peek()[1] in ",;":
+                        self.next()
+                        continue
+                    break
+            self.expect_op(")")
+            node = ("apply", node, args)
+        return node
 
 
 def _normalize_double_qualified(formula: str) -> str:
@@ -8413,6 +8570,7 @@ def _parse_formula(formula: str):
 
 
 _EMPTY = object()
+_OMITTED = object()  # LAMBDA parameter not supplied
 
 
 class _PrefixNumbers(list):
@@ -9057,7 +9215,35 @@ class _Evaluator:
             return self.binary(node[1], node[2], node[3])
         if kind == "call":
             return self.call(node[1], node[2])
+        if kind == "apply":
+            callee = self.eval(node[1])
+            return self._apply_lambda(callee, node[2])
         raise _Unknown(kind)
+
+    def _apply_lambda(self, callee, args):
+        if not (isinstance(callee, tuple) and callee
+                and callee[0] == "__lambda__"):
+            raise _Unknown("apply non-lambda")
+        _tag, params, body, captured = callee
+        required = sum(1 for _n, opt in params if not opt)
+        if len(args) > len(params):
+            raise _KnownError("LAMBDA too many arguments")
+        if len(args) < required:
+            raise _KnownError(
+                "LAMBDA missing required argument")
+        if self.depth > 200:
+            raise _Unknown("LAMBDA recursion too deep")
+        env = dict(captured)
+        for i, (name, _opt) in enumerate(params):
+            if i >= len(args) or args[i][0] == "empty":
+                env[name] = _OMITTED
+            else:
+                env[name] = self.eval(args[i])
+        sub = _Evaluator(
+            self.sheet, self.ordered, self.by_col,
+            self.by_row, self.depth + 1, row=self.row,
+            env=env, resolving=self.resolving, col=self.col)
+        return sub.eval(body)
 
     def array_grid(self, node):
         """Elementwise grid for SUMPRODUCT array expressions
@@ -9501,6 +9687,13 @@ class _Evaluator:
                         _value_node[0] == "call" and \
                         str(_value_node[1]).upper() \
                         .removeprefix("_XLFN.") == "LAMBDA":
+                    env[_name] = _Evaluator(
+                        self.sheet, self.ordered,
+                        self.by_col, self.by_row,
+                        self.depth + 1, row=self.row,
+                        env=dict(env),
+                        resolving=self.resolving).eval(
+                            _value_node)
                     continue
                 sub = _Evaluator(
                     self.sheet, self.ordered, self.by_col,
@@ -9512,6 +9705,65 @@ class _Evaluator:
                 self.by_row, self.depth + 1, row=self.row,
                 env=env, resolving=self.resolving)
             return sub.eval(args[-1])
+        if fn == "LAMBDA":
+            if not args:
+                raise _KnownError("LAMBDA arity")
+            params = []
+            seen_optional = False
+            for node in args[:-1]:
+                optional = False
+                if node[0] == "name":
+                    name = node[1]
+                elif node[0] == "optparam":
+                    name = node[1]
+                    optional = True
+                else:
+                    raise _KnownError(
+                        "LAMBDA parameter shape")
+                name = name.casefold().removeprefix(
+                    "_xlpm.")
+                if optional:
+                    seen_optional = True
+                elif seen_optional:
+                    raise _KnownError(
+                        "LAMBDA optional before required")
+                params.append((name, optional))
+            return ("__lambda__", params, args[-1],
+                    dict(self.env))
+        if fn == "ISOMITTED":
+            if len(args) != 1:
+                raise _KnownError("ISOMITTED arity")
+            node = args[0]
+            if node[0] == "name":
+                key = node[1].casefold().removeprefix(
+                    "_xlpm.")
+                if key in self.env:
+                    return self.env[key] is _OMITTED
+                if key in self.sheet.defined_names:
+                    return False
+                raise _Unknown("ISOMITTED undefined name")
+            return False
+        if fn.casefold() in self.env and isinstance(
+                self.env[fn.casefold()], tuple) and \
+                self.env[fn.casefold()] and \
+                self.env[fn.casefold()][0] == "__lambda__":
+            return self._apply_lambda(
+                self.env[fn.casefold()], args)
+        if fn.casefold() in self.sheet.defined_names and \
+                fn not in _EXCEL_FUNCTIONS:
+            target = self.sheet.defined_names[
+                fn.casefold()]
+            if re.match(
+                    r"\s*(?:_xlfn\.)?(?:_xlws\.)?LAMBDA\s*\(",
+                    target, re.IGNORECASE):
+                callee = _Evaluator(
+                    self.sheet, self.ordered, self.by_col,
+                    self.by_row, self.depth + 1,
+                    row=self.row, env=dict(self.env),
+                    resolving=self.resolving,
+                    col=self.col).eval(
+                        _parse_formula(target.lstrip("=")))
+                return self._apply_lambda(callee, args)
         if fn == "NA":
             if args:
                 raise _Unknown("NA arity")
@@ -13819,7 +14071,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             elif any(re.search(
                     r"(?<![\w\]])\[[^\]]+\]\s*'?(?:[^'!]*!|"
                     r"[A-Za-z_\u4e00-\u9fff])",
-                    link, re.IGNORECASE) for link in chain):
+                    _blank_optional_params(link),
+                    re.IGNORECASE) for link in chain):
                 add("warning", "external-link", cell.ref,
                     f"formula uses defined name '{name}' which "
                     f"reads another workbook: {target}")
@@ -14025,7 +14278,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         if re.search(r"(?<![\w\]])\[[^\]]+\]\s*'?"
                      r"(?:[^'!]*!|[A-Za-z_\u4e00-\u9fff]"
                      r"[A-Za-z0-9_.\u4e00-\u9fff]*(?:\[|(?![\w])))",
-                     scrubbed, re.IGNORECASE):
+                     _blank_optional_params(scrubbed),
+                     re.IGNORECASE):
             add("warning", "external-link", cell.ref,
                 f"formula reads another workbook: ={formula} — "
                 "the value depends on a file that may not travel "
@@ -14086,7 +14340,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
         for _gb_err in _groupby_pivotby_errors(scrubbed) \
                 + _trimrange_errors(scrubbed) \
                 + _copilot_errors(scrubbed) \
-                + _percentof_errors(scrubbed):
+                + _percentof_errors(scrubbed) \
+                + _lambda_errors(scrubbed):
             add("error", "formula-error", cell.ref,
                 f"invalid {_gb_err}: ={formula}")
         if re.search(
@@ -14314,7 +14569,8 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
             else:
                 _names = _args[:-1]
             for _nm in _names:
-                _nm = _nm.strip().removeprefix("_xlpm.")
+                _nm = _nm.strip().strip("[]").removeprefix(
+                    "_xlpm.").strip("[]")
                 if re.fullmatch(
                         r"[A-Za-z_\\一-鿿][A-Za-z0-9_.一-鿿]*",
                         _nm):
@@ -19954,7 +20210,8 @@ def _check(sheets: list[Sheet]) -> list[Finding]:
             elif re.search(
                     r"(?<![\w\]])\[[^\]]+\]\s*'?(?:[^'!]*!|"
                     r"[A-Za-z_\u4e00-\u9fff])",
-                    target, re.IGNORECASE) or re.search(
+                    _blank_optional_params(target),
+                    re.IGNORECASE) or re.search(
                     r"\b(?:IMAGE|RTD|CALL|EVALUATE|WEBSERVICE|FIELDVALUE|"
                     r"COPILOT|TRANSLATE|DETECTLANGUAGE|"
                     r"STOCKHISTORY|"
