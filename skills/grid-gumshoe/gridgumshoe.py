@@ -1073,6 +1073,8 @@ def _metric_kind(text):
         return None  # power is not a rate despite 率
     if re.search(r"(?<![a-z])var(?![a-z])|風險值|风险值", t):
         return "var"  # diversified VaR: 0..sum
+    if re.search(r"reliability|可靠度|可靠率", t):
+        return "product"  # series reliability multiplies
     if re.search(r"(?<![a-z])db(?![a-z])|分貝|分贝", t):
         return "db"
     if re.search(
@@ -1135,8 +1137,11 @@ def _metric_kind(text):
         r"倍數|指數|係數|每股盈餘|"
         r"(?:負債權益|師生|流動|速動|利息保障)比|"
         r"保障倍數|相關係數|"
-        r"(?<![a-z])(?:mean|rms|iqr|quartile|decile|ph|latency|mtbf|mttr|beta)(?![a-z])|"
-        r"均方根|四分位距|四分位數|延遲|延迟|回應時間|修復時間|平均修復")
+        r"(?<![a-z])(?:mean|rms|iqr|quartile|decile|ph|latency|mtbf|mttr|beta|sharpe|sortino|f1|auc|systolic|spo2|duration|convexity)(?![a-z])|"
+        r"均方根|四分位距|四分位數|延遲|延迟|回應時間|修復時間|平均修復|"
+        r"elasticity|彈性|弹性|defect\s*%|不良率|"
+        r"efficiency|效率|density|concentration|密度|濃度|浓度|"
+        r"engagement|參與度|参与度")
     _rate = (re.search(r"[a-z]+[_\s]rate\b|\brate\b", t)
              or re.search(r"率|比率", t)) and not \
         re.search(r"inflation|通膨", t)
@@ -1214,6 +1219,11 @@ def _metric_verdict(kind, value, parts):
                 f"{_fmt(hi)} (logarithmic sum)")
     if kind == "suppress":
         return (True, "not a sum of its parts")
+    if kind == "product":
+        import math as _math
+        expected = _math.prod(parts)
+        return (abs(value - expected) <= 0.0011,
+                f"the product {_fmt(expected)}")
     if kind == "var":
         return (0 <= value <= sum(parts) + 0.11,
                 f"between 0 and the sum {_fmt(sum(parts))} "
@@ -1487,7 +1497,7 @@ _CURRENCY_SUFFIX = re.compile(r"\s*" + _CURRENCY + r"$", re.IGNORECASE)
 
 
 _UNIT_SUFFIX = re.compile(
-    r"\s*(?:kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|pcs?|units?|"
+    r"\s*(?:kg|g|mg|km|m|cm|mm|mi|ft|in|lb|oz|L|ml|kwh|gb|mb|tb|dozen|m²|m2|pcs?|units?|"
     r"items?|boxes|個|个|件|箱|台|臺|人|次|份|本|張|张|小時|小时|"
     r"分鐘|分钟|天|元|圓|円|塊|块)$", re.IGNORECASE)
 
@@ -3090,6 +3100,7 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
             ("xl/threadedComments/", "threaded comments part"),
             ("xl/slicers/", "slicer part"),
             ("xl/timelines/", "timeline part"),
+            ("xl/timelineCaches/", "timeline cache part"),
             ("xl/queryTables/", "query table part"),
             ("xl/persons/", "persons part"),
             ("xl/model/", "data model part"),
@@ -3189,9 +3200,14 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                     f"{rid!r}; the workbook is corrupt")
             _sheet_rids.add(rid)
         target = rels.get(rid, "")
-        part = target.lstrip("/")
-        if not part.startswith("xl/"):
-            part = "xl/" + part
+        import posixpath as _pp
+        part = _pp.normpath(
+            target.lstrip("/") if target.startswith("/")
+            else _pp.join("xl", target))
+        if part.startswith("../") or part == "..":
+            raise ValueError(
+                f"worksheet target {target!r} escapes "
+                "the workbook package")
         sheets_meta.append((sh.get("name", "Sheet"), part,
                             sh.get("state", "visible")))
     _sheet_names_seen = set()

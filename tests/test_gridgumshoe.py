@@ -5090,3 +5090,56 @@ class FreezeProbe18_20261226(unittest.TestCase):
             self.assertEqual(self.run_csv(good), [], good)
             self.assertIn("total-mismatch", {c for c, _ in codes(
                 self.run_csv(bad))}, bad)
+
+
+class FreezeProbe19_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+    book = ClosingProbe20261226.book
+    xlsx_parts = ClosingProbe20261226.xlsx_parts
+
+    def test_bounded_unread_rel_suffix(self):
+        for good, bad in [
+                ("Item,Sharpe\nA,1\nB,2\nTotal,1.5\n",
+                 "Item,Sharpe\nA,1\nB,2\nTotal,3\n"),
+                ("Item,Amount\nA,10kWh\nB,20kWh\nTotal,30kWh\n",
+                 "Item,Amount\nA,10kWh\nB,20kWh\nTotal,999kWh\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
+        xml = ('<worksheet><sheetData><row r="1">'
+               '<c r="A1"><v>1</v></c></row>'
+               '</sheetData></worksheet>')
+        parts = {
+            "xl/workbook.xml": (
+                '<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                '<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+            "xl/_rels/workbook.xml.rels": (
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+                '<Relationship Id="rId1" Target="./worksheets/../worksheets/sheet1.xml"/></Relationships>'),
+            "xl/worksheets/sheet1.xml": xml,
+            "xl/timelineCaches/timelineCache1.xml": "<x/>",
+        }
+        findings = self.xlsx_parts(parts)
+        self.assertIn("unread-content", {c for c, _ in codes(findings)})
+
+
+class FreezeProbe20_20261226(unittest.TestCase):
+    run_csv = CsvChecks.run_csv
+
+    def test_reliability_elasticity_defect_efficiency(self):
+        for good, bad in [
+                ("Item,Reliability\nA,99%\nB,99%\nTotal,98.01%\n",
+                 "Item,Reliability\nA,99%\nB,99%\nTotal,198%\n"),
+                ("Item,Elasticity\nA,1.2\nB,0.8\nTotal,1\n",
+                 "Item,Elasticity\nA,1.2\nB,0.8\nTotal,2\n"),
+                ("Item,Defect%\nA,10\nB,20\nTotal,15\n",
+                 "Item,Defect%\nA,10\nB,20\nTotal,30\n"),
+                ("Item,Efficiency\nA,10\nB,20\nTotal,15\n",
+                 "Item,Efficiency\nA,10\nB,20\nTotal,30\n"),
+                ("Item,Density\nA,10\nB,20\nTotal,15\n",
+                 "Item,Density\nA,10\nB,20\nTotal,30\n"),
+                ("項目,參與度\nA,10\nB,20\n總計,15\n",
+                 "項目,參與度\nA,10\nB,20\n總計,30\n")]:
+            self.assertEqual(self.run_csv(good), [], good)
+            self.assertIn("total-mismatch", {c for c, _ in codes(
+                self.run_csv(bad))}, bad)
