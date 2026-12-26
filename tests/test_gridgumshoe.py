@@ -9696,6 +9696,24 @@ class FreezeRound20261226Funeral(unittest.TestCase):
             self.run_csv(
                 "館,案件數\nA,100\nB,200\n總案件數,999\n")})
 
+class FreezeRound20261226LookupWholeCol(unittest.TestCase):
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+
+    def test_whole_column_lookup(self):
+        rows = ('<row r="1"><c r="A1"><v>10</v></c>'
+                '<c r="B1"><v>100</v></c></row>'
+                '<row r="2"><c r="A2"><v>20</v></c>'
+                '<c r="B2"><v>200</v></c></row>')
+        self.assertEqual(set(), self.errors(
+            self.formula(rows, "VLOOKUP(20,A:B,2,FALSE)",
+                         200)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "VLOOKUP(20,A:B,2,FALSE)",
+                         999)))
+
 
 if __name__ == "__main__":
     unittest.main()

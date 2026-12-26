@@ -5240,8 +5240,10 @@ def _load_xlsx(zf, path: Path) -> list[Sheet]:
                 # thumbnail image/jpeg contains "image").
                 _ct_tokens = set(re.split(
                     r"[^a-z0-9]+", _ctype))
-                if (_type.rsplit("/", 1)[-1] == _needle
-                        or (_needle in _ct_tokens
+                if (_type.rsplit("/", 1)[-1].startswith(
+                        _needle)
+                        or (any(_t.startswith(_needle)
+                                for _t in _ct_tokens)
                             and _needle != "image")) \
                         and "core-properties" not in _ctype \
                         and "extended-properties" not in _ctype \
@@ -8447,9 +8449,23 @@ class _Evaluator:
 
     def range_grid(self, bounds, sheet=None):
         r_lo, r_hi, c_lo, c_hi = bounds
+        _src = sheet if sheet is not None else self.sheet
+        # Whole-column/row references clamp to the used
+        # range: A:A over 3 used rows is a 3-row grid.
+        _used = _src.__dict__.get("_used_bounds")
+        if _used is None:
+            if _src.cells:
+                _used = (min(r for r, _c in _src.cells),
+                         max(r for r, _c in _src.cells),
+                         min(c for _r, c in _src.cells),
+                         max(c for _r, c in _src.cells))
+            else:
+                _used = (1, 0, 1, 0)
+            _src.__dict__["_used_bounds"] = _used
+        r_hi = min(r_hi, max(_used[1], r_lo))
+        c_hi = min(c_hi, max(_used[3], c_lo))
         if (r_hi - r_lo + 1) * (c_hi - c_lo + 1) > 1_000_000:
             raise _Unknown("range too large to re-evaluate")
-        _src = sheet if sheet is not None else self.sheet
         return [[_src.cells.get((r, c))
                  for c in range(c_lo, c_hi + 1)]
                 for r in range(r_lo, r_hi + 1)]
