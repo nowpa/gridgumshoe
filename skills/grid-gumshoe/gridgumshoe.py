@@ -424,6 +424,9 @@ _ID_HEADER = re.compile(
     r"工號|工号|員編|帳號|账号|"
     r"(?:會員|会员)(?:編號|编号|卡號|卡号|證號|证号|號|号)|證號|证号|身分證|身份證|房號|樓層|車牌|车牌|"
     r"序號|排名|名次|手機|座號|統編|發票號碼|緯度|經度|"
+    r"代碼|代号|代號|代号|物件號|戶號|地號|建號|保單號|電號|表號|"
+    r"branch\s+number|unit\s+no|property\s+no|lot\s+no|"
+    r"parcel\s+number|policy\s+no|meter\s+no|ticker|symbol|"
     r"班級|病歷號|床號|住院號|床位號|航班(?![數数總总準准取])|"
     r"座位(?![數数總总率])|區碼|條碼", re.IGNORECASE)
 _EXCL_TAX = re.compile(
@@ -1690,6 +1693,35 @@ def _metric_kind(text):
             r"完播(?:數|数|人數|人数|數量|数量|金額|金额)|"
             r"(?:人數|人数|數量|数量).{0,4}(?:留存|完播)", t):
         return "bounded"  # bare retention/completion rate
+    if re.search(r"yield\s*\(\s*(?:kg|t|tonnes?|tons?|"
+                 r"lbs?)\s*\)", t):
+        return None  # Yield (kg) is production, sums
+    if re.search(
+            r"單產|单产|單位面積產量|单位面积产量|"
+            r"公斤\s*/\s*公頃|公斤\s*/\s*公顷|"
+            r"(?<![a-z])fcr(?![a-z])|料肉比|"
+            r"(?:survival|存活)(?!\s*(?:數|数|人數|人数|count))|"
+            r"(?<![a-z])(?:cet1|lcr|nsfr|npl)(?![a-z])|"
+            r"capital\s+adequacy|nonperforming|"
+            r"(?:法人|活期|定期|外幣|外币|不良貸款|不良贷款)"
+            r".{0,4}(?:占比|佔比|比例|share)|"
+            r"(?:及格|合格|升學|升学|畢業|毕业|pass|passing|"
+            r"graduation).{0,6}(?:%|百分比|percent|比例)|"
+            r"(?:percent|百分比).{0,6}(?:passing|pass)|"
+            r"生師比|生师比|per[- ](?:student|pupil)|"
+            r"每(?:保單|保单|份保單|份保单|保戶|保户).{0,4}"
+            r"(?:保費|保费)|"
+            r"(?:賠付|赔付|損失|损失|綜合成本|综合成本|"
+            r"出險|出险|loss).{0,4}(?:%|比(?!率)|ratio)|"
+            r"(?:空置|去化|租金收益|收益率|收繳|收缴|"
+            r"vacancy|absorption|rental\s+yield|collection)"
+            r".{0,6}(?:占比|佔比|比例|share|%|\(%\))|"
+            r"資本化\s*%|资本化\s*%|坪價|坪价|單坪價格|单坪价格|"
+            r"容量因子|功率因子|負載因子|负载因子|"
+            r"capacity\s+factor|load\s+factor|"
+            r"(?:line\s+loss|線損|线损).{0,4}%|"
+            r"(?<![a-z])pe(?![a-z])", t):
+        return "bounded"
     if re.search(
             r"length\s+of\s+stay|hospital\s+stay|"
             r"inpatient\s+stay|(?<![a-z])los(?![a-z])|"
@@ -1865,7 +1897,7 @@ def _metric_kind(text):
     if re.search(r"(?<![a-z])return(?![a-z])|報酬|年化", t) \
             and not re.search(
                 r"報酬金額|報酬貢獻|return\s+(?:amount|"
-                r"contribution|rate|%)|contribution", t):
+                r"contribution)|contribution", t):
         # Period returns compound; a summed total is the
         # cheat. 報酬金額/貢獻 are amounts and sum.
         return "change"
@@ -3827,7 +3859,7 @@ _EXCEL_FUNCTIONS = {
     "LAMBDA", "LARGE", "LEFT", "LEN", "LET", "LN", "LOG",
     "LOG10", "LOOKUP", "LOWER", "MATCH", "MAX", "MAXA",
     "MAXIFS", "MEDIAN", "MID", "MIN", "MINA", "MINIFS",
-    "MINUTE", "MOD", "MONTH", "MROUND", "N", "NA", "NETWORKDAYS",
+    "MINUTE", "MOD", "MONTH", "MROUND", "TRIMRANGE", "PIVOTBY", "GROUPBY", "MUNIT", "MDETERM", "MINVERSE", "MMULT", "N", "NA", "NETWORKDAYS",
     "NETWORKDAYS.INTL", "NOT", "NOW", "NPV", "OFFSET", "OR",
     "PERCENTILE", "PERCENTILE.EXC", "PERCENTILE.INC", "PI",
     "PMT", "POWER", "PRODUCT", "PROPER", "QUOTIENT", "RADIANS",
@@ -7219,14 +7251,37 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
     # A numeric string used as a number is still magic:
     # ="0.9"*A1 and =VALUE("0.9")*A1 hard-code the rate.
     _string_magic = []
-    for _m in re.finditer(r'"([+-]?(?:\d+(?:\.\d*)?|\.\d+)%?)"',
-                          formula):
+    _text_spans = []
+    for _tm in re.finditer(
+            r"\b(?:CONCAT|CONCATENATE|TEXTJOIN|FIND|SEARCH|"
+            r"SUBSTITUTE|LEFT|RIGHT|MID|UPPER|LOWER|PROPER|"
+            r"TRIM|TEXT|REPLACE)\s*\(", formula,
+            re.IGNORECASE):
+        _depth, _end = 0, None
+        for _i in range(_tm.end() - 1, len(formula)):
+            if formula[_i] == "(":
+                _depth += 1
+            elif formula[_i] == ")":
+                _depth -= 1
+                if _depth == 0:
+                    _end = _i
+                    break
+        if _end is not None:
+            _text_spans.append((_tm.start(), _end))
+    for _m in re.finditer(
+            r'"\s*([+-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d*)?|'
+            r'\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?%?)\s*"',
+            formula):
+        if any(a <= _m.start() <= b for a, b in _text_spans):
+            continue  # text argument, not a number
         _before = formula[:_m.start()].rstrip()
         _after = formula[_m.end():].lstrip()
-        if _before.endswith(("VALUE(", "*", "/", "+", "-",
-                             "^", "(", ",")) or \
+        if _before.upper().endswith("VALUE(") or \
+                _before.endswith(("*", "/", "+", "-", "^")) or \
                 _after[:1] in ("*", "/", "+", "-", "^"):
-            if float(_m.group(1).rstrip("%")) not in (0.0, 1.0):
+            _val = float(_m.group(1).rstrip("%")
+                         .replace(",", ""))
+            if _val not in (0.0, 1.0):
                 _string_magic.append(_m.group(1))
     scrubbed = _scrub_strings(formula)
     if decimal_comma:
@@ -7279,7 +7334,14 @@ def _magic_numbers(formula: str, decimal_comma: bool = False) -> list[str]:
             if _pos < 0:
                 continue
             _cursor = _pos + len(_arg)
-            if _j % 2 == 1 and _j < len(_args) - 1:
+            if _j % 2 == 1 and _j < len(_args) - 1 and \
+                    re.fullmatch(
+                        r"\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)"
+                        r"(?:[eE][+-]?\d+)?%?\s*|"
+                        r'\s*"[^"]*"\s*', _arg):
+                # Only a bare literal binding is a named
+                # definition; LET(x,SUM(A1:A3)*0.9,x) still
+                # buries the 0.9 in arithmetic.
                 for _k in range(_pos, _pos + len(_arg)):
                     _chars[_k] = " "
         scrubbed = "".join(_chars)
@@ -10326,6 +10388,8 @@ class _Evaluator:
                   "CONCATENATE", "CONCAT", "TEXTJOIN",
                   "FIND", "SEARCH"):
             def text_of(value):
+                if value is None:
+                    return ""  # blank cell, not 0
                 value = self.scalar(value)
                 if value is None:
                     return ""
@@ -10376,7 +10440,7 @@ class _Evaluator:
                     raise _KnownError(f"{fn} domain")
                 return checked(from_units(
                     parts[:count] if fn == "LEFT"
-                    else parts[len(parts) - count:]
+                    else parts[max(0, len(parts) - count):]
                     if count else []))
             if fn in ("UPPER", "LOWER", "PROPER", "TRIM"):
                 text = arg_text(0)

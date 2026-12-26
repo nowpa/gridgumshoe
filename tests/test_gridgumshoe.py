@@ -9394,6 +9394,79 @@ class FreezeRound20261226FinanceCycle(unittest.TestCase):
         self.assertNotIn("D2", {x.cell for x in f
                                 if x.severity == "error"})
 
+class FreezeRound20261226VocabText(unittest.TestCase):
+    """Agriculture/bank/education/insurance/securities/
+    real-estate/energy KPI vocabulary; text blank handling."""
+    run_csv = CsvChecks.run_csv
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+    paired = FreezeRound20261226Kpi.paired
+
+    def test_bounded_vocabulary(self):
+        for label, a, b, clean, cheat in [
+                ("單產", 4000, 6000, 5000, 10000),
+                ("單位面積產量", 4000, 6000, 5000, 10000),
+                ("公斤/公頃", 4000, 6000, 5000, 10000),
+                ("FCR", 1.5, 2.5, 2, 4),
+                ("料肉比", 1.5, 2.5, 2, 4),
+                ("Survival %", 80, 90, 85, 170),
+                ("存活%", 80, 90, 85, 170),
+                ("CET1 %", 12, 14, 13, 26),
+                ("法人存款占比", 40, 60, 50, 100),
+                ("及格百分比", 80, 90, 85, 170),
+                ("生師比", 10, 20, 15, 30),
+                ("每保單保費", 1000, 2000, 1500, 3000),
+                ("賠付%", 40, 60, 50, 100),
+                ("PE", 10, 20, 15, 30),
+                ("空置占比", 40, 60, 50, 100),
+                ("Absorption %", 40, 60, 50, 100),
+                ("坪價", 40, 60, 50, 100),
+                ("容量因子", 20, 40, 30, 60),
+                ("Line loss %", 5, 8, 6.5, 13)]:
+            self.paired(label, a, b, clean, cheat)
+
+    def test_additive_guards(self):
+        for label, a, b, clean, cheat in [
+                ("Yield (kg)", 40000, 180000, 220000, 110000),
+                ("產量（公斤）", 40000, 180000, 220000, 110000),
+                ("存款占比", 60, 40, 100, 50),
+                ("面積占比", 60, 40, 100, 50)]:
+            self.paired(label, a, b, clean, cheat)
+
+    def test_text_blank_and_right(self):
+        rows = ('<row r="1"><c r="A1" t="inlineStr"><is>'
+                '<t>a</t></is></c></row>'
+                '<row r="3"><c r="A3" t="inlineStr"><is>'
+                '<t>b</t></is></c></row>')
+        for formula, good, bad in [
+                ('TEXTJOIN("-",TRUE,A1:A3)', "a-b", "a-0-b"),
+                ("CONCAT(A1:A3)", "ab", "a0b"),
+                ("CONCAT(A2)", "", "0"),
+                ('RIGHT("hello",6)', "hello", "o"),
+                ('RIGHT("hello",9)', "hello", "ello")]:
+            sheet = ('<worksheet><sheetData>' + rows +
+                     '<row r="9"><c r="Z9" t="str"><f>' +
+                     formula + '</f><v>' + good +
+                     '</v></c></row></sheetData></worksheet>')
+            self.assertEqual(set(), self.errors(
+                self.book(sheet)), formula)
+            self.assertTrue(self.errors(self.book(
+                sheet.replace(">" + good + "<", ">" + bad + "<"))),
+                formula)
+
+    def test_string_magic(self):
+        for formula in ('VALUE("1,200")*A1', 'VALUE(" 999 ")*A1',
+                        'VALUE("1e3")*A1', '"1,200"*A1',
+                        "LET(x,SUM(A1:A3)*0.9,x)"):
+            self.assertTrue(cs._magic_numbers(formula), formula)
+        for formula in ('CONCAT(A1,"999")', 'FIND("999",A1)',
+                        'SUBSTITUTE(A1,"a","999")',
+                        "LET(x,0.9,A1*x)"):
+            self.assertEqual([], cs._magic_numbers(formula),
+                             formula)
+
 
 if __name__ == "__main__":
     unittest.main()
