@@ -9,12 +9,24 @@ but is excluded from the release zip via `export-ignore`
 in `.gitattributes`, along with `tests/`, `.github/` and
 `docs/`. The zip is the user-facing surface only.
 
+## Current freeze definition (2026-12-27, supersedes below)
+
+Freeze = 1 clean probe round inside the probe boundary
+below plus A-level findings cleared (邊界內 1 輪乾淨 +
+A 級清零). "Clean" means 0 new A-level findings in that
+round; B/C findings go to the queue, keep being fixed,
+and do not reset the freeze. All older "freeze reset",
+"two consecutive clean rounds", and historical test-count
+notes below are historical records only, not the current
+gate (QUEUE historical numbers never block a release).
+
 ## Probe round 2026-12-26 15:22 — resolved
 
 All 5 P1 + 2 P2 fixed with regression tests
 (ProbeRound20261226_1522); details in CHANGELOG.md
-"Fixed". Not frozen yet: freeze needs 2 consecutive
-probe rounds with no new P0/P1 on the fixed HEAD, plus
+"Fixed". Not frozen yet (historical note: the
+2-consecutive-rounds freeze definition here is superseded
+by the current definition at the top of this file), plus
 the billing-blocked private CI decision (nowpa).
 
 ## Probe boundary (nowpa, 2026-12-27 10:08, v0.1.1 freeze)
@@ -23,14 +35,15 @@ Known P1s keep being fixed from this queue (none deleted).
 v0.1.1 is blocked only by A-level findings: P0, crash
 (traceback / wrong exit code), timeout without exit 2, or
 core false-clean. The timeout class is capped by the
-watchdog hard exit 2 (55s budget + 5s grace, 554
-tests); individual performance P1s below remain queued
+watchdog hard exit 2 (55s budget + 5s grace);
+individual performance P1s below remain queued
 optimisations for v0.1.2. Newly found formula-semantics
 and label-vocabulary P1s go to the v0.1.2 queue and do not
-reset the v0.1.1 freeze. Freeze = two consecutive probe
-rounds inside this boundary with no new A-level blocker
-(A-line clean 08:22/08:52/09:22 rounds; B/C findings in
-those rounds are vocabulary/performance queue items).
+reset the v0.1.1 freeze. Freeze = 1 clean probe round
+inside this boundary (0 new A-level findings) plus
+A-level findings cleared (A-line clean 08:22/08:52/09:22
+rounds; B/C findings in those rounds are
+vocabulary/performance queue items).
 
 ## Open (roadmap, not release blockers)
 

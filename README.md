@@ -645,8 +645,8 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 554 tests (repo only;
-# tests/ is excluded from the release zip)
+python3 -m unittest discover -s tests   # repo only;
+# tests/ is excluded from the release zip
 ```
 
 ## Documentation index

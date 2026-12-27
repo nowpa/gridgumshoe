@@ -15,7 +15,7 @@
       `examples/clean.csv` exits 0
 - [ ] README checks table / known limitations updated if behaviour changed
 - [ ] `CHANGELOG.md` updated under Unreleased (create the `## Unreleased` heading if absent)
-- [ ] Skill copy synced: `cmp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py`
+- [ ] Skill copy synced: `cp gridgumshoe.py skills/grid-gumshoe/gridgumshoe.py` (CI also syncs it)
 - [ ] Action/pre-commit interfaces touched? CI self-tests updated
 - [ ] AI assistance used? Disclosed here per CONTRIBUTING.md
       (tool and what it touched), or "none"
