@@ -133,9 +133,29 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 08:22 found 4 new P1 (freeze
+  stays reset; 07:52 A x2 fixed this round, 548 tests;
+  CI on b5cfe19 red only on the README/CHANGELOG/QUEUE
+  test-count check, QUEUE count stale at 543, fixed to
+  548 this round). A clean round (~900 probes, no new
+  P0/P1). B x3: Cash and cash equivalents composition
+  unchecked in en/zh-Hant/zh-Hans/HK (overdraft must
+  deduct; wrong 1200/9999 pass); Net finance costs/
+  income unchecked en, HK 融資成本淨額 adds finance
+  income (correct 300 flags 700, wrong 700 passes),
+  TW 財務成本淨額 / 简中 财务费用净额 unchecked;
+  Total borrowings / Total debt / Total lease
+  liabilities and Equity attributable to owners /
+  Shareholders' funds / 股東資金 unchecked en/HK
+  (9999 passes; zh 借款總額 already checked).
+  C x1 (perf, timeout 70, no exit 2): double-count
+  overlapping-terms pair loop is O(T^3) -- each pair
+  rebuilds _sumlike_ids() instead of reusing _sumlike,
+  no deadline in loop (single cell SUM(B1..B1499),
+  4.6KB; 1024 cells x SUM(B1..B185), 11.7KB; also
+  _sum_bounds pair loop wants a deadline).
 - [ ] Probe 2026-12-27 07:52 found 8 new P1 (freeze
-  stays reset; 07:22 A x3 fixed this round, 546 tests,
-  CI on 50a72ec green). A x2: *IF/*IFS criteria 0 does
+  stays reset; A x2 fixed 08:22 round, 548 tests, B/C remain). A x2: *IF/*IFS criteria 0 does
   not match blanks (COUNTIF(A1:A3,0) with blank+0 cached
   2 flags, wrong 1 passes; SUMIF 500 flags 300; "<=0"/
   "<1" likewise); NETWORKDAYS/WORKDAY(.INTL) holidays
@@ -802,7 +822,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (543 tests at the current freeze-round
+  rounds since (548 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

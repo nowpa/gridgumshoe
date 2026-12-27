@@ -11,6 +11,14 @@
 
 ### Fixed
 
+- Formula semantics (548 tests): blank cells are 0
+  under numeric `*IF`/`*IFS` criteria (`COUNTIF(range,0)`
+  counts blanks, `"<=0"`/`"<1"` match them, `"<>0"` does
+  not; scan, grouped fast path and whole-column sparse
+  arithmetic agree, and a blank criteria reference now
+  matches blanks too); text inside a `NETWORKDAYS`/
+  `WORKDAY` (`.INTL`) holidays range is ignored instead
+  of erroring (a lone scalar text holiday still errors).
 - Formula semantics (546 tests): `DMAX`/`DMIN` return 0
   when no record matches (or the field holds no numbers)
   instead of erroring (`DAVERAGE`/`DVAR` still error);

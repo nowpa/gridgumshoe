@@ -10853,14 +10853,23 @@ class _Evaluator:
                                 # text numbers coerce there
                                 # (comparison ops do not).
                                 op_values.append(cell.number)
+                            elif cell is None or (
+                                    cell.value is None
+                                    and not cell.formula):
+                                # Blank is 0 under numeric
+                                # criteria (scan semantics).
+                                op_values.append(0.0)
                             else:
-                                # Blank/text/bool: only <>
-                                # matches (scan semantics).
+                                # Text/bool: only <> matches.
                                 op_values.append(None)
                             continue
-                        if cell is None:
-                            skip = True
-                            break
+                        if cell is None or (
+                                cell.value is None
+                                and not cell.formula):
+                            # Blank matches numeric criteria
+                            # 0 only (scan semantics).
+                            key_options.append([("n", 0.0)])
+                            continue
                         if cell.number is not None and \
                                 not isinstance(
                                     cell.value, bool) and \
@@ -13511,13 +13520,16 @@ class _Evaluator:
                         if isinstance(_hv, bool) or _hv is None:
                             continue
                         if isinstance(_hv, str):
-                            # A text header/date in the
-                            # holiday range is #VALUE! in
-                            # Excel, not a skipped holiday.
+                            # Text in the holiday range
+                            # (headers, text dates) is
+                            # ignored by Excel, not an
+                            # error and not a holiday.
                             # CSV cells scalarise to the
-                            # imported number/date serial.
-                            raise _KnownError(
-                                "text in holidays")
+                            # imported number/date serial
+                            # before reaching here. A lone
+                            # scalar text argument still
+                            # errors via serial_of below.
+                            continue
                         serials.add(serial_of(_hv))
                     return serials
                 return {serial_of(value)}
@@ -14265,6 +14277,12 @@ def _criteria_match(cell, criteria, date1904=False,
                             numeric -= 1
                     except ValueError:
                         numeric = None
+        if numeric is not None and value is None:
+            # Blank cells are 0 under numeric criteria:
+            # COUNTIF(range,0) counts blanks, "<=0"/"<1"
+            # match them, "<>0" does not (the classic
+            # COUNTIF "<="&date counts-blanks behaviour).
+            return _compare(op, 0.0, numeric)
         if numeric is not None and op in ("=", "<>") \
                 and isinstance(value, str):
             # Equality criteria coerce text numbers
@@ -14320,7 +14338,10 @@ def _criteria_match(cell, criteria, date1904=False,
         return _compare(op, value.rstrip(' ').casefold(),
                             rest.rstrip(' ').casefold())
     if value is None:
-        return False
+        # Blank is 0 under a numeric criteria value.
+        return isinstance(criteria, (int, float)) and \
+            not isinstance(criteria, bool) and \
+            float(f"{float(criteria):.15g}") == 0.0
     if isinstance(criteria, bool) or isinstance(value, bool):
         return value is criteria
     if isinstance(criteria, (int, float)) and isinstance(value, float):

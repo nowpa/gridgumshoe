@@ -7434,7 +7434,8 @@ class FreezeRound20261226A7(unittest.TestCase):
     def test_criteria_blank_ref_is_zero(self):
         good = ("a,b,c\n0,10,\n,20,\n,40,\n"
                 "x,=COUNTIF(A2:A4,C2),1\n")
-        # COUNTIF over 0/blank/blank with blank criteria = 1
+        # Blank criteria means 0, and blanks are 0 under
+        # numeric criteria: 0/blank/blank all match.
         f = self.run_csv(
             "A,B\n0,10\n,20\n,40\n"
             "n,=COUNTIF(A1:A3,C1)\n")
@@ -7452,8 +7453,8 @@ class FreezeRound20261226A7(unittest.TestCase):
         book = FreezeRound20261226A.book
         parts = FreezeRound20261226A.parts
         self.assertEqual(
-            book(self, sheet.format(1, 10)), [])
-        self.assertTrue(book(self, sheet.format(2, 60)))
+            book(self, sheet.format(3, 70)), [])
+        self.assertTrue(book(self, sheet.format(1, 10)))
 
     def test_sumproduct_bare_logical_zero(self):
         sheet = ('<worksheet><sheetData>'
@@ -8517,10 +8518,15 @@ class FreezeRound20261226LookupBlank(unittest.TestCase):
             self.formula("", "DATE(10000,-11,1)", 2958101)))
         hol = ('<row r="1"><c r="A1" t="inlineStr"><is>'
                '<t>Date</t></is></c></row>')
-        self.assertIn("stale-or-wrong-total", self.errors(
+        # Text in the holidays range is ignored.
+        self.assertNotIn("stale-or-wrong-total", self.errors(
             self.formula(
                 hol, "NETWORKDAYS(DATE(2026,12,21),"
                 "DATE(2026,12,25),A1:A1)", 5)))
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                hol, "NETWORKDAYS(DATE(2026,12,21),"
+                "DATE(2026,12,25),A1:A1)", 4)))
         self.assertNotIn("stale-or-wrong-total", self.errors(
             self.formula(
                 "", "NETWORKDAYS(DATE(2026,12,21),"
@@ -13453,3 +13459,74 @@ class ProbeRound20261227_0722A(unittest.TestCase):
                 self.formula(rows, formula, rolled)), formula)
         # DATE() itself still rolls over by design.
         self.check(rows, "DATE(2024,2,30)", 45352, 45351)
+
+
+class ProbeRound20261227_0752A(unittest.TestCase):
+    """07:52 probe A-line P1s: *IF/*IFS numeric criteria
+    missed blank cells (blank is 0), and NETWORKDAYS/
+    WORKDAY errored on text inside the holidays range
+    instead of ignoring it."""
+
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+
+    def check(self, rows, formula, good, bad):
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, formula, good)), formula)
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, formula, bad)), formula)
+
+    def test_numeric_criteria_blank_is_zero(self):
+        # A1 blank, A2 = 0, A3 = 5; B = 100/200/300.
+        rows = ('<row r="2"><c r="A2"><v>0</v></c>'
+                '<c r="B2"><v>200</v></c></row>'
+                '<row r="1"><c r="B1"><v>100</v></c></row>'
+                '<row r="3"><c r="A3"><v>5</v></c>'
+                '<c r="B3"><v>300</v></c></row>')
+        self.check(rows, "COUNTIF(A1:A3,0)", 2, 1)
+        self.check(rows, 'COUNTIF(A1:A3,"0")', 2, 1)
+        self.check(rows, 'COUNTIF(A1:A3,"=0")', 2, 1)
+        self.check(rows, 'COUNTIF(A1:A3,"&lt;=0")', 2, 1)
+        self.check(rows, 'COUNTIF(A1:A3,"&lt;1")', 2, 1)
+        self.check(rows, 'COUNTIF(A1:A3,"&gt;=0")', 3, 2)
+        self.check(rows, 'COUNTIF(A1:A3,"&lt;0")', 0, 1)
+        self.check(rows, 'COUNTIF(A1:A3,"&lt;>0")', 1, 2)
+        self.check(rows, 'COUNTIF(A1:A3,"&lt;>5")', 2, 1)
+        self.check(rows, "SUMIF(A1:A3,0,B1:B3)", 300, 200)
+        self.check(rows, 'SUMIFS(B1:B3,A1:A3,"&lt;=0")', 300, 200)
+        self.check(rows, "COUNTIFS(A1:A3,0,B1:B3,\"&gt;50\")",
+                   2, 1)
+        # Grouped fast path (second sighting of the range)
+        # must agree with the scan on blanks.
+        self.check(rows,
+                   "COUNTIF(A1:A3,5)+COUNTIF(A1:A3,0)", 3, 2)
+        self.check(rows,
+                   'COUNTIF(A1:A3,"&lt;5")+COUNTIF(A1:A3,"&lt;1")',
+                   4, 3)
+        # Whole-column sparse arithmetic: every blank is 0.
+        self.check(rows, "COUNTIF(A:A,0)", 1048575, 1)
+
+    def test_holidays_range_text_ignored(self):
+        # 45292 = Mon 2024-01-01; holiday Wed 45294 plus
+        # text header and a text date (both ignored).
+        rows = ('<row r="1"><c r="C1" t="inlineStr">'
+                '<is><t>Holiday</t></is></c></row>'
+                '<row r="2"><c r="C2"><v>45294</v></c></row>'
+                '<row r="3"><c r="C3" t="inlineStr">'
+                '<is><t>2024-01-03</t></is></c></row>')
+        self.check(rows, "NETWORKDAYS(45292,45296,C1:C3)",
+                   4, 5)
+        self.check(rows,
+                   "NETWORKDAYS.INTL(45292,45296,1,C1:C3)",
+                   4, 5)
+        # Tue + 2 working days skips the Wed holiday.
+        self.check(rows, "WORKDAY(45293,2,C1:C3)",
+                   45296, 45295)
+        self.check(rows, "WORKDAY.INTL(45293,2,1,C1:C3)",
+                   45296, 45295)
+        # A lone scalar text holiday still errors.
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(
+                rows, 'NETWORKDAYS(45292,45296,"x")', 4)))
