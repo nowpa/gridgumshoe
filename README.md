@@ -38,7 +38,7 @@ which only opens an installer prompt).
 macOS / Linux:
 
 ```bash
-git clone --depth 1 --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
+git clone --depth 1 --branch v0.1.1 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 python3 gridgumshoe.py examples/messy.csv
 ```
@@ -48,7 +48,7 @@ by python.org — plain `python3` is usually the Store stub, and
 `python` works only if you ticked "Add python.exe to PATH"):
 
 ```powershell
-git clone --depth 1 --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
+git clone --depth 1 --branch v0.1.1 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 py -3 gridgumshoe.py examples\messy.csv
 ```
@@ -84,32 +84,32 @@ gridgumshoe` from an unrelated source). Pin a release instead
 of following `main`, in either of two ways:
 
 1. **Clone the tag** (as in the demo above):
-   `git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git`
+   `git clone --branch v0.1.1 https://github.com/nowpa/gridgumshoe.git`
 2. **Download the release zip**
-   (`gridgumshoe-v0.1.0.zip` plus its `.zip.sha256`) from the
+   (`gridgumshoe-v0.1.1.zip` plus its `.zip.sha256`) from the
    GitHub Release, verify it before running anything —
-   `shasum -a 256 -c gridgumshoe-v0.1.0.zip.sha256` on macOS
+   `shasum -a 256 -c gridgumshoe-v0.1.1.zip.sha256` on macOS
    (`sha256sum -c ...` on Linux),
    or on Windows PowerShell compare
-   `(Get-FileHash gridgumshoe-v0.1.0.zip).Hash` with the
+   `(Get-FileHash gridgumshoe-v0.1.1.zip).Hash` with the
    first field of the `.zip.sha256` contents (case-insensitive)
    — then unzip it and enter the folder:
 
    ```bash
-   unzip gridgumshoe-v0.1.0.zip
-   cd gridgumshoe-0.1.0
+   unzip gridgumshoe-v0.1.1.zip
+   cd gridgumshoe-0.1.1
    python3 gridgumshoe.py --version
    ```
 
    On Windows PowerShell: `Expand-Archive
-   gridgumshoe-v0.1.0.zip -DestinationPath .`, then
-   `cd gridgumshoe-0.1.0` and
+   gridgumshoe-v0.1.1.zip -DestinationPath .`, then
+   `cd gridgumshoe-0.1.1` and
    `py -3 gridgumshoe.py --version`.
 
 `gridgumshoe.py` can also be copied on its own to wherever you
 need it; confirm which copy you have with
 `python3 gridgumshoe.py --version` (Windows: `py -3
-gridgumshoe.py --version`), which prints `gridgumshoe 0.1.0`
+gridgumshoe.py --version`), which prints `gridgumshoe 0.1.1`
 for this release. To update, check out the newer tag
 (`git fetch --tags && git checkout vX.Y.Z`), or download the
 newer release zip and replace the file — there is no
@@ -254,7 +254,7 @@ the shape of each tool is what matters.
 | | GridGumshoe | [petehottelet/spreadsheet-auditor](https://github.com/petehottelet/spreadsheet-auditor) | [efand/formulint](https://github.com/efand/formulint) |
 |---|---|---|---|
 | Stars (2026-12-26) | 0 (new) | 15 | 0 |
-| Install | `git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
+| Install | `git clone --branch v0.1.1 https://github.com/nowpa/gridgumshoe.git`, one file, zero dependencies, Python 3.9+ | `pip install spreadsheet-auditor` | `pip install formulint` / `pipx install formulint` / `uvx formulint` (Python 3.10+) |
 | Input | `.csv`, `.xlsx`, `.xlsm` | `.xlsx`/`.xlsm`/`.csv` audit | `.xlsx` (`.xlsm`/`.xltx` load, untested upstream) |
 | Checks | 20 listed above | Broader: off-by-one ranges, cross-footing, formula drift, error masking, volatile functions | Formula lint: inconsistent formulas, `SUM` stopping one row short, plain-English fixes |
 | Recalculation | Re-evaluates resolvable same-sheet and cross-sheet aggregates, `*IF` family, lookups and arithmetic against cached values; cross-sheet references to missing sheets are broken-reference (uncached formulas re-evaluated or warned) | Optional LibreOffice recalculation | Reads formulas, explains findings |
@@ -280,7 +280,7 @@ decoding and decimal-comma handling.
 ## Use it as a GitHub Action or pre-commit hook
 
 `action.yml` is a composite action. It is not listed on
-the GitHub Marketplace in v0.1.0; reference it by repo
+the GitHub Marketplace in this release; reference it by repo
 and tag as below. CI
 self-tests it on Linux, Windows and macOS, including the
 `exit-code` output on a failing step, and runs the
@@ -295,7 +295,7 @@ QUEUE.md at freeze:
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
   - id: gridgumshoe
-    uses: nowpa/gridgumshoe@v0.1.0
+    uses: nowpa/gridgumshoe@v0.1.1
     with:
       file: budget.xlsx
       format: markdown
@@ -334,7 +334,7 @@ unparseable document:
 ```yaml
 repos:
   - repo: https://github.com/nowpa/gridgumshoe
-    rev: v0.1.0
+    rev: v0.1.1
     hooks:
       - id: gridgumshoe
         # args: [--fail-on, warning]  # default: error
@@ -547,9 +547,11 @@ Honest list, not fine print:
   `unresolved-reference` warning instead of a silent clean.
   Loading plus checking share a 55-second budget, enforced
   at checkpoints in the load, per-cell, labelled-total and
-  aggregate re-evaluation loops: over-budget input exits `2`
-  rather than reporting a partial clean (a single XML part
-  parse is not interruptible mid-parse). Caps (256 MiB file/
+  aggregate re-evaluation loops, plus a watchdog thread
+  that hard-exits `2` five seconds after the budget expires
+  even if a loop (or a single XML part parse) misses every
+  checkpoint: over-budget input exits `2` rather than
+  reporting a partial clean or hanging. Caps (256 MiB file/
   decompressed workbook, 2M cells, 10k zip entries, 1,024
   worksheets, 100k defined names, 8M XML elements, 512 XML
   depth, 32,767-character strings, 4 MiB single CSV field)
@@ -643,7 +645,7 @@ Honest list, not fine print:
 ## Development
 
 ```bash
-python3 -m unittest discover -s tests   # 551 tests (repo only;
+python3 -m unittest discover -s tests   # 554 tests (repo only;
 # tests/ is excluded from the release zip)
 ```
 

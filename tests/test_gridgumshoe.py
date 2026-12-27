@@ -6294,7 +6294,7 @@ class FreezeProbe40_20261226(unittest.TestCase):
                 self.run_csv(bad))}, bad)
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for needle in ("py -3 gridgumshoe.py", "## Install",
-                       "--branch v0.1.0", "Get-FileHash",
+                       f"--branch v{cs.__version__}", "Get-FileHash",
                        "password-protected",
                        "no config file and no suppression",
                        "samples overlap and earlier labels "
@@ -13594,3 +13594,83 @@ class ProbeRound20261227_0852B(unittest.TestCase):
                     f"{label},2200\n")
                 self.assertIn(("total-mismatch", "B4"),
                               codes(bad), (label, expense))
+
+
+class ProbeRound20261227_0922C(unittest.TestCase):
+    """09:22 C: _format_hides_value rescanned a ~2,000-char
+    formatCode per styled cell (~0.5ms/cell, no cache), so
+    wide styled rows dodged the load deadline."""
+
+    def test_long_format_code_parsed_once(self):
+        import time
+        code = '"' + "a" * 2000 + '"[White]0;-0;0;@'
+        self.assertTrue(cs._format_hides_value(code, 5))
+        self.assertFalse(cs._format_hides_value(code, -5))
+        self.assertFalse(cs._format_hides_value(code, 0))
+        start = time.monotonic()
+        for _ in range(20000):
+            self.assertTrue(cs._format_hides_value(code, 5))
+        self.assertLess(time.monotonic() - start, 2)
+        # Sign/condition/zero semantics unchanged by caching.
+        cases = [("[White]0;-0", 5, True),
+                 ("[White]0;-0", -5, False),
+                 ("0;[White]-0", -5, True),
+                 (";-0;0;@", 5, True), ("0;;0;@", -5, True),
+                 ("[>100][White]0;0", 101, True),
+                 ("[>100][White]0;0", 50, False),
+                 ("0;-0;;@", 0, False),
+                 ("0;-0;[White]0;@", 0, True),
+                 (";;;", 5, True), ("0.00", 5, False)]
+        for fmt, value, expected in cases:
+            self.assertEqual(
+                cs._format_hides_value(fmt, value), expected,
+                (fmt, value))
+
+
+class WatchdogHardCap(unittest.TestCase):
+    """v0.1.1 freeze gate: a loop that misses every deadline
+    checkpoint must still exit 2 (never hang, never a
+    partial clean); a finished run is never hard-exited."""
+
+    def test_watchdog_fires_exit_2_json(self):
+        import time
+        out, exits = [], []
+        orig_emit, orig_deadline = cs._emit, cs._DEADLINE
+        cs._emit = lambda text: out.append(text) or True
+        cs._DEADLINE = time.monotonic() - 100
+        try:
+            thread = cs._start_watchdog(
+                "json", "x.csv",
+                _exit=lambda code: exits.append(code))
+            thread.join(5)
+        finally:
+            cs._emit, cs._DEADLINE = orig_emit, orig_deadline
+            cs._cancel_watchdog()
+        self.assertEqual(exits, [2])
+        payload = json.loads(out[0])
+        self.assertEqual(payload["schema_version"], 1)
+        self.assertEqual(payload["file"], "x.csv")
+        self.assertIn("time budget", payload["error"])
+        self.assertEqual(payload["findings"], [])
+
+    def test_cancelled_watchdog_never_fires(self):
+        import time
+        out, exits = [], []
+        orig_emit = cs._emit
+        orig_deadline = cs._DEADLINE
+        orig_grace = cs.WATCHDOG_GRACE_SECONDS
+        cs._emit = lambda text: out.append(text) or True
+        cs._DEADLINE = time.monotonic() + 0.2
+        cs.WATCHDOG_GRACE_SECONDS = 0.2
+        try:
+            thread = cs._start_watchdog(
+                "json", "x.csv",
+                _exit=lambda code: exits.append(code))
+            cs._cancel_watchdog()
+            thread.join(5)
+        finally:
+            cs._emit = orig_emit
+            cs._DEADLINE = orig_deadline
+            cs.WATCHDOG_GRACE_SECONDS = orig_grace
+        self.assertEqual(exits, [])
+        self.assertEqual(out, [])

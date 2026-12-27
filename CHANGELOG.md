@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.1 — 2026-12-27
 
 ### Added
 
@@ -11,6 +11,28 @@
 
 ### Fixed
 
+- Resource guards (554 tests): a watchdog thread
+  hard-exits `2` five seconds after the 55s load+check
+  budget expires, so an adversarial file that drives a
+  loop with no deadline checkpoint (or one uninterruptible
+  XML parse) can no longer hang the checker or produce a
+  partial clean; `--format json` still emits the parseable
+  error object. Individual performance tickets stay queued
+  in QUEUE.md for v0.1.2. Probe boundary for this release
+  (nowpa, 2026-12-27): only P0 / crash / timeout-without-
+  exit-2 / core false-clean findings block v0.1.1; newly
+  found formula-semantics and label-vocabulary P1s are
+  queued for v0.1.2 and known P1s keep being fixed from
+  the queue.
+
+- Resource guards (552 tests): `_format_hides_value`
+  rescanned a ~2,000-char formatCode for every styled
+  cell (~0.5ms/cell, no cache), so wide styled rows
+  dodged the load deadline; the parsed format (sections,
+  conditions, zero-section white) is now cached per
+  formatCode (bounded, 1024 entries), 20,000 calls drop
+  from ~10.7s to ~0.01s with sign/condition/zero
+  semantics unchanged.
 - Labelled totals (551 tests): "Loss for the year" /
   "Loss for the period" added expense lines instead of
   deducting them (Revenue 1000 - Operating expenses

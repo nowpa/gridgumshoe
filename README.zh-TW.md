@@ -20,7 +20,7 @@ stub）與真正的 Python 3.9+。
 ## 安裝與使用
 
 ```bash
-git clone --branch v0.1.0 https://github.com/nowpa/gridgumshoe.git
+git clone --branch v0.1.1 https://github.com/nowpa/gridgumshoe.git
 cd gridgumshoe
 python3 gridgumshoe.py examples/messy.csv   # exit 1：3 errors、1 warning
 python3 gridgumshoe.py examples/clean.csv   # exit 0

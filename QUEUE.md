@@ -17,6 +17,21 @@ All 5 P1 + 2 P2 fixed with regression tests
 probe rounds with no new P0/P1 on the fixed HEAD, plus
 the billing-blocked private CI decision (nowpa).
 
+## Probe boundary (nowpa, 2026-12-27 10:08, v0.1.1 freeze)
+
+Known P1s keep being fixed from this queue (none deleted).
+v0.1.1 is blocked only by A-level findings: P0, crash
+(traceback / wrong exit code), timeout without exit 2, or
+core false-clean. The timeout class is capped by the
+watchdog hard exit 2 (55s budget + 5s grace, 554
+tests); individual performance P1s below remain queued
+optimisations for v0.1.2. Newly found formula-semantics
+and label-vocabulary P1s go to the v0.1.2 queue and do not
+reset the v0.1.1 freeze. Freeze = two consecutive probe
+rounds inside this boundary with no new A-level blocker
+(A-line clean 08:22/08:52/09:22 rounds; B/C findings in
+those rounds are vocabulary/performance queue items).
+
 ## Open (roadmap, not release blockers)
 
 - [ ] P2 (2026-12-26 freeze probe): division-composed
@@ -873,7 +888,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (551 tests at the current freeze-round
+  rounds since (554 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

@@ -33,6 +33,7 @@ import os
 from functools import lru_cache
 import re
 import sys
+import threading
 import time
 import unicodedata
 import zipfile
@@ -40,7 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # Single source of truth for the check codes: CI asserts the
 # README table, the codes actually emitted, and every
@@ -3908,8 +3909,14 @@ MAX_FIELD_CHARS = 4 * 1024 * 1024  # single CSV field cap;
 # over-cap is exit 2, never an OOM (128x Excel's 32767
 # cell-text limit, so legal long notes still parse)
 TIME_BUDGET_SECONDS = 55
+# Checkpoint deadline checks cover the known loops, but a
+# loop that misses every checkpoint (or one uninterruptible
+# XML parse) must still not hang forever: a watchdog thread
+# hard-exits 2 this many seconds after the budget expires.
+WATCHDOG_GRACE_SECONDS = 5
 
 _DEADLINE = None
+_WATCHDOG_TOKEN = 0
 
 
 class _BudgetExceeded(ValueError):
@@ -3925,6 +3932,60 @@ def _check_deadline():
         raise _BudgetExceeded(
             "checking exceeded the 55s time budget; "
             "refusing to report a partial clean")
+
+
+def _cancel_watchdog():
+    global _WATCHDOG_TOKEN
+    _WATCHDOG_TOKEN += 1
+
+
+def _watchdog_fire(token, fmt, name, _exit=os._exit):
+    """Hard exit 2 when the budget + grace passes with the
+    watchdog still armed: the checker is stuck in a loop
+    with no deadline checkpoint, so no partial clean and
+    no hang. A cancelled/superseded token never fires."""
+    if token != _WATCHDOG_TOKEN:
+        return
+    message = ("checking exceeded the 55s time budget; "
+               "refusing to report a partial clean")
+    if fmt == "json":
+        _emit(json.dumps(
+            {"schema_version": 1,
+             "file": _sanitize_terminal(name),
+             "error": message, "findings": [],
+             "summary": {"sheets": 0, "cells": 0, "errors": 0,
+                         "warnings": 0}},
+            indent=2, ensure_ascii=False) + "\n")
+    else:
+        try:
+            print(f"gridgumshoe: {message}", file=sys.stderr,
+                  flush=True)
+        except (OSError, AttributeError, ValueError):
+            pass
+    _exit(2)
+
+
+def _start_watchdog(fmt, name, _exit=os._exit):
+    """Arm the hard-cap watchdog for this main() run. The
+    thread is a daemon and the token is cancelled when
+    main() returns, so in-process callers are never killed
+    after a finished run."""
+    global _WATCHDOG_TOKEN
+    _WATCHDOG_TOKEN += 1
+    token = _WATCHDOG_TOKEN
+    wake = (_DEADLINE or time.monotonic()) \
+        + WATCHDOG_GRACE_SECONDS
+
+    def _run():
+        delay = wake - time.monotonic()
+        if delay > 0:
+            time.sleep(delay)
+        _watchdog_fire(token, fmt, name, _exit=_exit)
+
+    thread = threading.Thread(target=_run, daemon=True,
+                              name="gridgumshoe-watchdog")
+    thread.start()
+    return thread
 
 def _decode_csv(raw: bytes) -> str:
     # Excel "Unicode Text" export is UTF-16 with a BOM; decoding it
@@ -6136,14 +6197,36 @@ def _section_hides(sec: str) -> bool:
     return False
 
 
+@lru_cache(maxsize=1024)
+def _format_analysis(code: str):
+    """Parsed number format, cached per formatCode: a long
+    formatCode shared by many styled cells must not be
+    rescanned per cell (a ~2,000-char code cost ~0.5ms/cell,
+    so wide styled rows dodged the load deadline). Returns
+    (hides_all, section_hides, conditions, zero_white)."""
+    sections = _split_format_sections(code)
+    hides = tuple(_section_hides(sec) for sec in sections)
+    hides_all = hides[0] if len(sections) == 1 else all(hides)
+    cond_re = re.compile(
+        r"\[\s*(>=|<=|<>|>|<|=)\s*(-?\d+(?:\.\d+)?)\s*\]")
+    conditions = []
+    for sec in sections:
+        m = cond_re.search(re.sub(r'"[^"]*"', "", sec))
+        conditions.append(
+            (m.group(1), float(m.group(2))) if m else None)
+    zero_white = False
+    if len(sections) >= 3:
+        zero_white = bool(re.search(
+            r"\[\s*(?:white|color\s*2)\s*\]",
+            re.sub(r'"[^"]*"', "", sections[2]), re.IGNORECASE))
+    return hides_all, hides, tuple(conditions), zero_white
+
+
 def _format_hides(code: str) -> bool:
     """;;; variants and [White] formats hide every value."""
     if not code:
         return False
-    sections = _split_format_sections(code)
-    if len(sections) == 1:
-        return _section_hides(sections[0])
-    return all(_section_hides(sec) for sec in sections)
+    return _format_analysis(code)[0]
 
 
 def _format_hides_value(code: str, value) -> bool:
@@ -6156,18 +6239,12 @@ def _format_hides_value(code: str, value) -> bool:
     and is not flagged; a [White] zero section is."""
     if not code or value is None or isinstance(value, bool):
         return False
-    if _format_hides(code):
+    hides_all, hides, conditions, zero_white = \
+        _format_analysis(code)
+    if hides_all:
         return True
-    sections = _split_format_sections(code)
-    cond_re = re.compile(
-        r"\[\s*(>=|<=|<>|>|<|=)\s*(-?\d+(?:\.\d+)?)\s*\]")
-    conditions = []
-    for sec in sections:
-        m = cond_re.search(re.sub(r'"[^"]*"', "", sec))
-        conditions.append(
-            (m.group(1), float(m.group(2))) if m else None)
     if any(conditions):
-        for sec, cond in zip(sections, conditions):
+        for hide, cond in zip(hides, conditions):
             if cond is None:
                 continue
             op, limit = cond
@@ -6176,28 +6253,22 @@ def _format_hides_value(code: str, value) -> bool:
                    "=": value == limit,
                    "<>": value != limit}[op]
             if hit:
-                return _section_hides(sec)
-        for sec, cond in zip(sections, conditions):
+                return hide
+        for hide, cond in zip(hides, conditions):
             if cond is None:
-                return _section_hides(sec)
+                return hide
         return False
-    if len(sections) == 1:
-        return _section_hides(sections[0])
+    if len(hides) == 1:
+        return hides[0]
     if value == 0:
-        if len(sections) >= 3:
-            sec = sections[2]
+        if len(hides) >= 3:
             # Blank zero section = accounting dash convention;
             # only a [White] zero section hides a real zero.
-            return bool(re.search(
-                r"\[\s*(?:white|color\s*2)\s*\]",
-                re.sub(r'"[^"]*"', "", sec), re.IGNORECASE))
-        sec = sections[0]
-    elif value > 0:
-        sec = sections[0]
-    else:
-        sec = sections[1]
-    return _section_hides(sec)
-
+            return zero_white
+        return hides[0]
+    if value > 0:
+        return hides[0]
+    return hides[1]
 
 def _format_currency(code: str) -> str | None:
     """Currency named by a number format: "$"#,##0, [$$-409], €."""
@@ -23380,6 +23451,7 @@ def _emit(text: str) -> bool:
 def _fail(path: Path, fmt: str, message: str) -> int:
     global _DEADLINE
     _DEADLINE = None
+    _cancel_watchdog()
     # Machine consumers get a parseable error object on stdout, not
     # an empty stream; humans still get the message on stderr.
     message = _sanitize_terminal(message)
@@ -23398,7 +23470,7 @@ def _fail(path: Path, fmt: str, message: str) -> int:
     return 2
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     # Reports contain ✅, — and sheet names in any language; a
     # Windows console defaulting to cp1252 must not crash on them.
     for stream in (sys.stdout, sys.stderr):
@@ -23502,6 +23574,7 @@ def main(argv: list[str] | None = None) -> int:
                      f"not a regular file: {args.file}")
     global _DEADLINE
     _DEADLINE = time.monotonic() + TIME_BUDGET_SECONDS
+    _start_watchdog(args.format, args.file.name)
     try:
         sheets = load(args.file)
     except (ValueError, KeyError, ElementTree.ParseError, OSError,
@@ -23553,6 +23626,15 @@ def main(argv: list[str] | None = None) -> int:
     threshold = {"error": {"error"}, "warning": {"error", "warning"}}
     return 1 if any(f.severity in threshold[args.fail_on]
                     for f in findings) else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    finally:
+        # A finished run must never be hard-exited by its
+        # own watchdog (in-process callers included).
+        _cancel_watchdog()
 
 
 if __name__ == "__main__":

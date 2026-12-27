@@ -364,9 +364,9 @@ jobs:
       - name: Release zip allowlist (exact, mechanical)
         if: runner.os == 'Linux' && matrix.python-version == '3.12'
         env:
-          VERSION: "0.1.0"
+          VERSION: "0.1.1"
         run: |
-          git archive --format=zip --prefix=gridgumshoe-0.1.0/ --output=/tmp/gg.zip HEAD
+          git archive --format=zip --prefix=gridgumshoe-0.1.1/ --output=/tmp/gg.zip HEAD
           python .github/scripts/zip_allowlist.py /tmp/gg.zip "$VERSION" HEAD
   action-no-setup:
     # No setup-python: the action must probe past the
