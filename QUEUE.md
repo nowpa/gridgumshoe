@@ -133,6 +133,28 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 08:52 found 6 new P1 (freeze
+  stays reset; 08:22 C x1 fixed this round, 550 tests;
+  CI/CodeQL/Scorecard on 4543a94 all success). A clean
+  round (~2,300 formula cases, both directions). B x3:
+  HK 貿易及其他應收款項總額 deducts receivables
+  (correct 280 flags -220, wrong -220 passes; 合計
+  variant and 應付款項總額 fine; en Total trade and
+  other receivables/payables unchecked); Loss for the
+  year/period adds expenses (correct -200 flags 2200,
+  wrong 2200 passes; Profit for the year, Loss before
+  tax, Net loss fine); HK 總值 totals unchecked
+  （資產總值/負債總值/權益總值/流動資產總值/負債及
+  權益總值 and 简中 资产总值， wrong 9999 passes;
+  總額 variants checked). C x3 (perf, timeout 70, no
+  exit 2): DV value check iterates every sqref column
+  per rule (20k rules x A1:XFD1, 9.9KB; deadline only
+  checked on valued cells); _refs_in words x qualified
+  spans quadratic with no deadline (900 unused defined
+  names x Data!A1+...+Data!A800, 57.7KB; cell-formula
+  variant also slow); defined name containing ROW()
+  bypasses memoisation, recomputing a 100k SUMPRODUCT
+  grid per cell (500 cells =Big, 7.8KB).
 - [ ] Probe 2026-12-27 08:22 found 4 new P1 (freeze
   stays reset; 07:52 A x2 fixed this round, 548 tests;
   CI on b5cfe19 red only on the README/CHANGELOG/QUEUE
@@ -148,12 +170,12 @@ the billing-blocked private CI decision (nowpa).
   liabilities and Equity attributable to owners /
   Shareholders' funds / 股東資金 unchecked en/HK
   (9999 passes; zh 借款總額 already checked).
-  C x1 (perf, timeout 70, no exit 2): double-count
-  overlapping-terms pair loop is O(T^3) -- each pair
-  rebuilds _sumlike_ids() instead of reusing _sumlike,
-  no deadline in loop (single cell SUM(B1..B1499),
-  4.6KB; 1024 cells x SUM(B1..B185), 11.7KB; also
-  _sum_bounds pair loop wants a deadline).
+  C x1 fixed 08:52 round (550 tests): double-count
+  overlapping-terms pair loop was O(T^3) -- each pair
+  rebuilt _sumlike_ids() instead of reusing _sumlike;
+  now reuses the set and both pair loops check the
+  deadline (1024 cells x SUM(B1)+...+SUM(B185) now
+  ~41s, was timeout 70 with no exit 2).
 - [ ] Probe 2026-12-27 07:52 found 8 new P1 (freeze
   stays reset; A x2 fixed 08:22 round, 548 tests, B/C remain). A x2: *IF/*IFS criteria 0 does
   not match blanks (COUNTIF(A1:A3,0) with blank+0 cached

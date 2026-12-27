@@ -13530,3 +13530,41 @@ class ProbeRound20261227_0752A(unittest.TestCase):
         self.assertIn("stale-or-wrong-total", self.errors(
             self.formula(
                 rows, 'NETWORKDAYS(45292,45296,"x")', 4)))
+
+
+class ProbeRound20261227_0822C(unittest.TestCase):
+    """08:22 C: overlapping-terms double-count pair loop
+    rebuilt _sumlike_ids() per pair (O(T^3)); 1024 cells x
+    SUM(B1)+...+SUM(B185) timed out with no exit 2."""
+
+    def test_many_sum_terms_not_cubic(self):
+        import time
+        formula = "+".join(f"SUM(B{i})" for i in range(1, 401))
+        rows = "".join(
+            f'<row r="{r}"><c r="A{r}"><f>{formula}</f>'
+            f"<v>400</v></c>"
+            f'<c r="B{r}"><v>1</v></c></row>'
+            for r in range(1, 17))
+        rows += "".join(
+            f'<row r="{r}"><c r="B{r}"><v>1</v></c></row>'
+            for r in range(17, 401))
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "dc.xlsx"
+            make_xlsx(p, "<worksheet><sheetData>" + rows +
+                      "</sheetData></worksheet>")
+            start = time.monotonic()
+            self.assertEqual(cs.main([str(p)]), 0)
+            self.assertLess(time.monotonic() - start, 20)
+
+    def test_overlapping_terms_still_flagged(self):
+        rows = "".join(
+            f'<row r="{r}"><c r="B{r}"><v>1</v></c></row>'
+            for r in range(1, 16))
+        rows += ('<row r="1"><c r="C1">'
+                 "<f>SUM(B1:B10)+SUM(B5:B15)</f>"
+                 "<v>21</v></c></row>")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "dc.xlsx"
+            make_xlsx(p, "<worksheet><sheetData>" + rows +
+                      "</sheetData></worksheet>")
+            self.assertEqual(cs.main([str(p)]), 1)

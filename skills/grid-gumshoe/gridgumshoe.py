@@ -17036,6 +17036,7 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                         break
             if _dc_labelled is None:
                 for _i in range(len(_terms)):
+                    _check_deadline()
                     for _j in range(_i + 1, len(_terms)):
                         _a, _b = _terms[_i][0], _terms[_j][0]
                         if _terms[_i][1] == _terms[_j][1]:
@@ -17046,10 +17047,12 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                                          if len(_terms[_j]) > 2
                                          else True):
                             continue  # A1+A1 is doubling
-                        if not (_terms[_i][1]
-                                in _sumlike_ids()
-                                or _terms[_j][1]
-                                in _sumlike_ids()):
+                        # Reuse _sumlike: rebuilding the set
+                        # per pair made this loop O(T^3) (1024
+                        # cells x SUM(B1)+...+SUM(B185) timed
+                        # out with no exit 2).
+                        if not (_terms[_i][1] in _sumlike
+                                or _terms[_j][1] in _sumlike):
                             continue
                         _si = _terms[_i][4] if len(
                             _terms[_i]) > 4 else None
@@ -17155,12 +17158,16 @@ def check_sheet(sheet: Sheet) -> list[Finding]:
                             _dc = True
                 if not _dc and len(_all_bounds) >= 2:
                     for _i in range(len(_all_bounds)):
+                        _check_deadline()
                         for _j in range(_i + 1, len(_all_bounds)):
                             _a, _b = _all_bounds[_i], _all_bounds[_j]
                             if _a[0] <= _b[1] and _b[0] <= _a[1] \
                                     and _a[2] <= _b[3] \
                                     and _b[2] <= _a[3]:
                                 _dc = True
+                                break
+                        if _dc:
+                            break
                 if _dc:
                     add("warning", "double-counted-subtotal",
                         cell.ref,

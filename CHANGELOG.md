@@ -11,6 +11,14 @@
 
 ### Fixed
 
+- Resource guards (550 tests): the overlapping-terms
+  double-count pair loop rebuilt the sum-like term set
+  for every pair, making it O(T^3) in the number of
+  terms (1024 cells of `SUM(B1)+...+SUM(B185)` timed out
+  with no exit 2); it now reuses the precomputed set,
+  and both double-count pair loops check the 55s
+  deadline so over-budget input exits 2 instead of
+  hanging.
 - Formula semantics (548 tests): blank cells are 0
   under numeric `*IF`/`*IFS` criteria (`COUNTIF(range,0)`
   counts blanks, `"<=0"`/`"<1"` match them, `"<>0"` does
