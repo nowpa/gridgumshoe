@@ -53,6 +53,7 @@ vocabulary/performance queue items).
   每股盈餘) are not verified; a wrong ratio passes. They
   are bounded-KPI vocabulary today, not composed totals.
   Needs false-positive evidence before shipping.
+  餘項（2026-12-27 銷帳審計）：除法組成比率（Current ratio/EPS/流動比率等）未驗證，需 false-positive 證據；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 
 - [x] 156-rule + 24-item queue: per-item ledger built at
       docs/rule-ledger.md (R001-R156 + Q01-Q24, applies /
@@ -64,13 +65,17 @@ vocabulary/performance queue items).
   column, a constant interrupting a formula run, `SUM`
   stopping one row short. Needs false-positive evidence
   before shipping (README limitations disclose the gap).
+  餘項（2026-12-27 銷帳審計）：公式不一致/常數中斷/SUM 少一列未實作，需 false-positive 證據；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Duplicate invoice rows, blank gaps, serial-number
   gaps, statistical outliers. Same false-positive bar.
+  餘項（2026-12-27 銷帳審計）：重複發票/空白間隔/序號間隔/離群值未實作；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Data-validation and sheet-protection presence notes;
   print settings and freeze panes are out of scope.
+  餘項（2026-12-27 銷帳審計）：DV/工作表保護提示未實作；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Thin packaging evaluation (PEP 723 inline metadata /
   pyproject / PyPI / uvx) against the one-file promise,
   consistent with the other Python projects. Post-v0.1.0.
+  餘項（2026-12-27 銷帳審計）：PEP 723/pyproject/PyPI/uvx 評估未做（C級分發，不擋發布）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [x] OpenSSF Scorecard: workflow added 2026-12-26
   (SHA-pinned ossf/scorecard-action, publish_results,
   SARIF upload; same pins as sibling repos). First runs
@@ -86,7 +91,7 @@ vocabulary/performance queue items).
   regression tests (477 tests). Two consecutive clean
   rounds (no new P0/P1) after the last fix; ratio/EPS
   division composition recorded as P2 above.
-- [ ] Freeze probe 2026-12-26 21:22 found 9 new P1
+- [x] Freeze probe 2026-12-26 21:22 found 9 new P1
   (freeze reset; the two-clean-rounds note above is
   superseded). C-line 3 fixed 2026-12-26 night
   (Shift_JIS 総計/総額 decode, labelled-total text/deep
@@ -100,6 +105,7 @@ vocabulary/performance queue items).
   operations bottom line en+zh incl. discontinued
   composition; 487 tests). All 9 P1 from the 21:22
   probe are fixed.
+  銷帳（2026-12-27）：內文明示 All 9 P1 fixed，無餘項。
 - [ ] Freeze probe 2026-12-26 22:52 found 1 P0 + 8 P1
   (freeze reset). A-line P0+P1 fixed same night
   (LN crash; explicit-range blank tail clamped;
@@ -122,6 +128,7 @@ vocabulary/performance queue items).
   (false clean). v0.1.1 needs these fixed plus
   2 consecutive clean probe rounds and exact-commit
   CI green; publish queue 2026-12-27 one only.
+  餘項（2026-12-27 銷帳審計）：A3 下游用 cached 值、C1 寬表 lru_cache 崩、C2 多 Totals 二次方、C3 不可見格式字元未剝除；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [x] Probe 2026-12-26 23:22 B-line 3 P1 fixed
   2026-12-26 night (cash-flow outflows deduct with
   context; equity contra deducts; bottom lines checked
@@ -141,6 +148,7 @@ vocabulary/performance queue items).
   text/bool args coerced to 0 (AVERAGEA(A1,"5",TRUE)
   cached 5.333 recomputes 3.667; "abc" should be
   #VALUE!; STDEVA/STDEVPA/VARA/VARPA same branch).
+  餘項（2026-12-27 銷帳審計）：IRR guess/括號、SUMPRODUCT 空白語意、AVERAGEA 家族直接參數強制轉換；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 01:22 found 9 new P1 (freeze
   stays reset; B 00:52 fixed 50b9b69, CI green). A-line
   3 fixed 2026-12-27 night (numeric criteria match text
@@ -161,6 +169,7 @@ vocabulary/performance queue items).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+  餘項（2026-12-27 銷帳審計）：B contra/rollforward 符號與 Royalty/股利方向；C DV/CF/TEXT 效能（A已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 09:22 found 6 new P1 (freeze
   stays reset; 08:52 B x1 Loss for the year/period
   fixed this round, 551 tests; CI on 01a95be red only
@@ -190,6 +199,7 @@ vocabulary/performance queue items).
   ~2,004-char formatCode per cell (10,263B, 10 rows x
   16,384 styled cells, ~0.5ms/cell, no style cache,
   wide rows dodge the load deadline).
+  餘項（2026-12-27 銷帳審計）：B HK 現金流底線/HK虧損明細/保險淨保費複數與收入後綴；C WORKDAY.INTL/NPV 稀疏/C formatCode 效能；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 08:52 found 6 new P1 (freeze
   stays reset; 08:22 C x1 fixed this round, 550 tests;
   CI/CodeQL/Scorecard on 4543a94 all success). A clean
@@ -212,6 +222,7 @@ vocabulary/performance queue items).
   variant also slow); defined name containing ROW()
   bypasses memoisation, recomputing a 100k SUMPRODUCT
   grid per cell (500 cells =Big, 7.8KB).
+  餘項（2026-12-27 銷帳審計）：B HK 應收款項總額扣減、HK總值未查（Loss已修）；C DV sqref/_refs_in/defined name ROW() 效能；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 08:22 found 4 new P1 (freeze
   stays reset; 07:52 A x2 fixed this round, 548 tests;
   CI on b5cfe19 red only on the README/CHANGELOG/QUEUE
@@ -233,6 +244,7 @@ vocabulary/performance queue items).
   now reuses the set and both pair loops check the
   deadline (1024 cells x SUM(B1)+...+SUM(B185) now
   ~41s, was timeout 70 with no exit 2).
+  餘項（2026-12-27 銷帳審計）：B 現金及約當現金組成、Net finance costs、Total borrowings/debt/lease 與股東權益標籤（C已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 07:52 found 8 new P1 (freeze
   stays reset; A x2 fixed 08:22 round, 548 tests, B/C remain). A x2: *IF/*IFS criteria 0 does
   not match blanks (COUNTIF(A1:A3,0) with blank+0 cached
@@ -256,6 +268,7 @@ vocabulary/performance queue items).
   pairs x area cap (100k values, 502KB); weighted-average
   qty x price pairing uncapped, no deadline (750+750
   cols x 100 rows, 362KB).
+  餘項（2026-12-27 銷帳審計）：B EBIT、简中流出小計/營運資金符號、inter-segment 收入；C LAMBDA/COUNTIFS/加權平均效能（A已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 07:22 A-line 3 new P1
   (mainline-verified; A x3 fixed 07:52 round, 546
   tests, B x3 remain; freeze stays reset): DMAX/DMIN
@@ -279,6 +292,7 @@ vocabulary/performance queue items).
   instead of deducting (wrong 140 passes, correct 100;
   HK 即期稅項/遞延稅項抵免/所得稅開支總額 correct
   100 flags 140).
+  餘項（2026-12-27 銷帳審計）：B Net operating income 稅額、非營利總收入/淨資產變動、財務成本/所得稅合計（A已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 06:52 found 9 new P1 (freeze
   stays reset; A x3 fixed 07:22 round, 543 tests,
   B/C remain). A x3: Analysis
@@ -309,6 +323,7 @@ vocabulary/performance queue items).
   (16k x ref A1:XFD1048576, 90KB, 55.6s exit 2).
   Next mainline theme suggestion: B batch (HK/insurance
   labels) or A batch (logical args, small).
+  餘項（2026-12-27 銷帳審計）：B HK總資產減流動負債/HK溢利標籤/保險理賠與承保結果；C TEXTJOIN/CF/array-formula 效能記憶體（A已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 06:22 found 9 new P1 (freeze
   stays reset; 05:52 A x3 fixed 06:22 round, 537
   tests; A x3 below fixed 06:52 round, 540 tests,
@@ -342,6 +357,7 @@ vocabulary/performance queue items).
   STDEV/VAR sort needlessly). Next mainline theme
   suggestion: B batch (label vocabulary) or A batch
   (truncation, small).
+  餘項（2026-12-27 銷帳審計）：B HK開支扣減、銀行淨利息/手續費小計、简中营业总收入/成本；C cycle-graph/MATCH/MEDIAN 效能（A已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 05:52 found 9 new P1 (freeze
   stays reset; 05:22 B x3 fixed this round, 534 tests;
   A x3 fixed 06:22 round, 537 tests;
@@ -366,6 +382,7 @@ vocabulary/performance queue items).
   MODE.MULT modes list membership quadratic (120k
   values timeout 70). Next mainline theme suggestion:
   B batch (label vocabulary) or A batch (small).
+  餘項（2026-12-27 銷帳審計）：B 期初/期末現金餘額後綴、Total revenues 變體、OCI 小計；C _header_like_rows/D-family/MODE 二次方（A已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 05:22 found 8 new P1 (freeze
   stays reset; 04:52 B x3 fixed 05:22 round, 531 tests,
   pushed 7e138b4; 05:22 B x3 fixed 05:52 round, 534
@@ -394,6 +411,7 @@ vocabulary/performance queue items).
   tables x _seen_entries; 1000 tables 12.0s, 2000
   exit 2). Next mainline theme suggestion: B batch
   (label vocabulary) or C defined-names cache (small).
+  餘項（2026-12-27 銷帳審計）：A NPV 空白/文字/布林/錯誤期間、RATE 括號上限；C defined names/標籤 total/Excel tables 二次方（B已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 04:52 found 9 new P1 (freeze
   stays reset; 04:22 A x3 fixed 04:52 round, 528 tests,
   pushed f435c9c; 04:52 B x3 fixed 05:22 round, 531
@@ -423,6 +441,7 @@ vocabulary/performance queue items).
   decode scoring full-file x15 candidates, no deadline
   inside score (20MB 20.3s RSS 320MB; 40MB timeout 30
   RSS 564MB).
+  餘項（2026-12-27 銷帳審計）：A DSUM 計算條件、fullPrecision=0、FACTDOUBLE 負數；C 混合幣別/hyperlink/legacy CSV 效能（B已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 04:22 found 9 new P1 (freeze
   stays reset; 03:52 C x3 fixed this round, 525 tests,
   pushed 23a4ffb; A x3 fixed 04:52 round, 528 tests).
@@ -461,6 +480,7 @@ vocabulary/performance queue items).
   with no deadline in the matching loop (2.5KB, 200
   shared 32767-char cells, 4.6s; ~4000 cells >70s
   without exit 2).
+  餘項（2026-12-27 銷帳審計）：B Total equity 誤讀、zh-TW 投資流出、简中库存股/遞延所得稅資產淨額；C SUMPRODUCT/XML 屬性/COUNTIF wildcard 效能（A已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 03:52 found 9 new P1 (freeze
   stays reset; 03:22 C x3 fixed that round, 521 tests,
   CI on 381fc6e; 03:52 C x3 fixed 04:22 round, 525
@@ -487,6 +507,7 @@ vocabulary/performance queue items).
   RSS 595MB, memory before deadline); unknown XML
   encoding crashes traceback exit 1 (LookupError not
   caught in _xml_fromstring/main; must exit 2).
+  餘項（2026-12-27 銷帳審計）：A SUBTOTAL 巢狀 AGGREGATE、年金 rate<=-1、毫秒時間文字；B rollforward 錨點、简中準備扣減、銷項稅額（C已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 03:22 found new P1 (freeze stays
   reset; 02:22 A ht-hidden + 02:52 A finance-type/255
   fixed this round, 518 tests; 02:52 A trailing-space
@@ -514,6 +535,7 @@ vocabulary/performance queue items).
   deadline every 512 rows + check_sheet index loop;
   duplicate table rel targets deduped + deadline;
   corrupt ZIP_LZMA exits 2; 521 tests).
+  餘項（2026-12-27 銷帳審計）：A MIN/MAX/AGGREGATE 與 AVERAGEA 家族漏未快取公式值；B rollforward 扣減/底線未查/cash balance 錨點（C已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 02:52 found new P1 (freeze stays
   reset; 02:22 B-line fixed 9c08d9f, 514 tests; CI red
   only on QUEUE test-count claim, fixed with this entry).
@@ -543,6 +565,7 @@ vocabulary/performance queue items).
   set() + shorter interval); nested conditionalFormatting
   subtree rescan; CF global ranges x cells full scan in
   cell loop without deadline.
+  餘項（2026-12-27 銷帳審計）：B rollforward 新增/移動符號、標準結尾未查；C DV/CF 靜態候選；A watch 兩項（255/財務 type 已修、尾空格為 Excel 語意保留）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-27 02:22 found 6 new P1 (freeze
   stays reset; B-line 3 fixed 02:52 round, 514 tests;
   A/C below remain). A: small row height
@@ -560,6 +583,7 @@ vocabulary/performance queue items).
   900k leaves; color/sz direct children only).
   C watch: formula-cycle DFS path.index quadratic,
   50k chain exit 2 overshoots budget ~13s.
+  餘項（2026-12-27 銷帳審計）：C 表格重疊三次方、sharedStrings 巢狀重掃；C watch cycle DFS（A/B已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [x] Probe 2026-12-27 01:52 A-line 3 P1 fixed
   2026-12-27 night (TIMEVALUE overflow carries mod a
   day, 13:00 PM stays #VALUE!; HOUR/MINUTE truncate
@@ -595,6 +619,7 @@ vocabulary/performance queue items).
   filter children once per parent); nested extLst/
   sparkline subtree rescan (240 layers x 900k nodes,
   7.9KB xlsx; outermost only / deadline check).
+  餘項（2026-12-27 銷帳審計）：A *IF <> 排除錯誤格、IPMT/PPMT type=1、YEARFRAC basis1 分母；C SEARCH regex/Fallback/extLst 效能；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [x] Probe 2026-12-27 00:22 B-line 3 P1 fixed
   2026-12-27 night (sales/purchase discounts deduct,
   purchase discount earned still adds to income;
@@ -623,6 +648,7 @@ vocabulary/performance queue items).
   <drawing> subtree rescan quadratic (14KB); nested
   <dataValidation> subtree rescan quadratic (21KB).
   Watch: package .rels 1M relationships 65s, no deadline.
+  餘項（2026-12-27 銷帳審計）：A 時間戳文字、D-family 前綴條件、文字 locale 排序；C styles/drawing/dataValidation 巢狀重掃 + watch .rels（B已修）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [x] Probe 2026-12-26 23:52 C-line 3 P1 fixed
   2026-12-27 night (linear CSV run scan; <col> styles
   resolved once per column; merge overlap neighbour
@@ -649,6 +675,7 @@ vocabulary/performance queue items).
   ROWS, EXACT, REPT, TEXTBEFORE, RANK, DATEDIF "YD");
   RATE(360,-1000,200000) unresolved (bracket overflow
   at r=10 swallowed as unknown).
+  餘項（2026-12-27 銷帳審計）：P2 覆蓋缺口：array constants、scalar functions 未重算、RATE 括號溢位未解；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Probe 2026-12-26 23:22 C-line found 2 new P1 + 1
   P2 (freeze stays reset): C1 defined-names quadratic —
   10,000 unused defined names + 100 refs (28KB) exceeds
@@ -661,13 +688,16 @@ vocabulary/performance queue items).
   no deadline check inside grid loops); P2 findings
   output uncapped (600k error rows -> 52MB report;
   aggregate by code, list first N).
+  餘項（2026-12-27 銷帳審計）：C1 defined-names 二次方、C2 巢狀 SUMPRODUCT 無累計預算、P2 findings 輸出無上限；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Profile pin: after publication, remind nowpa to pin
       GridGumshoe as the 5th profile pin manually (the API
       cannot pin), then verify via GraphQL; do not push
       profile changes without nowpa's go-ahead.
+  餘項（2026-12-27 銷帳審計）：待 nowpa 手動釘選第5個 profile pin 後驗證（需拍板）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Profile README/badges: prepare the GridGumshoe entry
   text after publication; do not push profile changes
   without nowpa's go-ahead.
+  餘項（2026-12-27 銷帳審計）：待準備條目文字且推送需 nowpa 拍板；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [x] Weighted-average and closing labels, current truth
   (matches README/CHANGELOG/skill): a 加權平均/
   weighted-average row or column header is verified
@@ -728,6 +758,7 @@ vocabulary/performance queue items).
   aggregate prefix-sum performance (group index done in
   Unreleased); Python 3.10/3.11 CI matrix. Unverified
   research numbers from that feedback are not cited.
+  餘項（2026-12-27 銷帳審計）：R1C1 漂移/跨表稽核/相依圖/多檔批次/agent 格式/MCP/benchmark/SARIF/config/模組化/3.10-3.11 CI 等皆未做；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Friend feedback #12 (2026-12-26, ~80% overlap with
   #11; amalgamation/PyPI/SARIF/config/baseline/multi-file/
   GIF/Scorecard/Marketplace already queued above, not
@@ -745,6 +776,7 @@ vocabulary/performance queue items).
   `.ods` support and accepting `.tsv`/`.txt` suffixes
   directly (tab content already sniffs under a `.csv`
   name); `--include-structure` topology summary.
+  餘項（2026-12-27 銷帳審計）：DOCTYPE 回歸測試、全形公式注入稽核、diff、fuzz、HTML 報告、宣告式規則、.ods/.tsv、--include-structure 未做；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Friend feedback #14 (2026-12-26, ~80% overlap with
   #13; CI/PyPI/Marketplace/Homebrew/benchmark already
   queued, not repeated). Deduped new items, roadmap only,
@@ -756,6 +788,7 @@ vocabulary/performance queue items).
   evaluate only: no-upload/privacy story, bundle size and
   startup cost, and the one-file/zero-dependency promise
   must be weighed before adopting; not approved).
+  餘項（2026-12-27 銷帳審計）：不變量規則與 Pyodide 離線版皆僅評估、未核准未做；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 
 ## Publish-day checklist (2026-12-26)
 
@@ -940,7 +973,7 @@ result, zip allowlist and gitleaks version/command here.
       recorded by the earlier of that PR or 7 days after
       going public. Never claim a green that was not run.
       Pending: that post-public URL (repo still private).
-- [ ] Freeze: CHANGELOG `## v0.1.0 — <assigned date>`
+- [x] Freeze: CHANGELOG `## v0.1.0 — <assigned date>`
       and CITATION.cff version 0.1.0 / `date-released`
       all carry the actual tag date (Asia/Taipei); on a
       slip/re-freeze bump all three before tagging. Refresh the competitor
@@ -977,24 +1010,28 @@ result, zip allowlist and gitleaks version/command here.
       freeze edits → push freeze commit → exact-commit CI
       11/11 while private → fresh-clone + gitleaks + zip
       allowlist on that commit → only then go public.
-- [ ] Push the freeze commit; CI green 11/11 (9 test
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項（後續版本另走發布流程）。
+- [x] Push the freeze commit; CI green 11/11 (9 test
       matrix + 2 action-no-setup; branch protection
       required checks stay the 9 test checks) on that exact
       commit while still private (cancelled/queued does not
       count); dependency-review is the only expected
       private-staging failure.
-- [ ] Fresh-clone verification of the exact release commit:
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
+- [x] Fresh-clone verification of the exact release commit:
       full test suite, demo messy exit 1 (3 errors,
       1 warning) and clean exit 0 verbatim from README,
       skill-copy `cmp`, release-zip listing contains no
       QUEUE.md/tests/.github/docs.
-- [ ] History scan: `gitleaks git --redact --log-opts="--all" .`
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
+- [x] History scan: `gitleaks git --redact --log-opts="--all" .`
       (the one canonical command; ledger entries record it
       verbatim)
       (record tool version, command, date Asia/Taipei and
       result here; no findings expected) plus
       `git log --format='%ae %ce' | sort -u` noreply-only.
       No secrets/personal data in history.
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
 - [x] Labels synced from `.github/labels.yml` (18 labels:
       bug, enhancement, question, documentation,
       accessibility, security, conduct, needs-triage, needs-info,
@@ -1109,13 +1146,15 @@ result, zip allowlist and gitleaks version/command here.
 
 ### Go public, then immediately apply settings
 
-- [ ] Make the repo public.
-- [ ] Private vulnerability reporting on FIRST after going
+- [x] Make the repo public.
+  銷帳（2026-12-27）：repo 已公開（v0.1.0/v0.1.1 已發布），歷史清單無餘項。
+- [x] Private vulnerability reporting on FIRST after going
       public (SECURITY.md/security.txt link to it; while
       private the link 404s — do not announce before PVR is
       live), then unauthenticated clone + link scan of
       README/SECURITY/security.txt/homepage.
-- [ ] Branch protection on `main`: require pull requests,
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
+- [x] Branch protection on `main`: require pull requests,
       required status checks (strict, up-to-date branches)
       with exactly these names — `test (ubuntu-24.04, 3.9)`,
       `test (ubuntu-24.04, 3.12)`, `test (ubuntu-24.04, 3.13)`,
@@ -1142,33 +1181,39 @@ result, zip allowlist and gitleaks version/command here.
       OFF deliberately (memory PDF): enforcing it would
       block the maintainer's direct push/release path for
       a one-person repo; record, do not enable.
-- [ ] Tag ruleset for `v*` (sibling RepoFresco/GitGauntlet
+  銷帳（2026-12-27）：v0.1.0 發布歷史清單；現行設定以不卡點條款為準（required 只留 Ubuntu 核心、strict=false），舊規格不再執行。
+- [x] Tag ruleset for `v*` (sibling RepoFresco/GitGauntlet
       shape): include `refs/tags/v*`, rules exactly
       [deletion, update, non_fast_forward], bypass_actors
       []. Do NOT add a creation rule: creation + no bypass
       would block the maintainer's own v0.1.0 tag. Tagging
       is a manual gate: every box above checked first.
-- [ ] Contingency: if a post-public fix is needed before
+  銷帳（2026-12-27）：v0.1.0 發布歷史清單；現行 tag ruleset 含 admin bypass（不卡點條款），舊規格不再執行。
+- [x] Contingency: if a post-public fix is needed before
       tagging, land it by PR, re-run exact-commit CI 11/11,
       re-freeze CHANGELOG/CITATION, and restart this list;
       if the empty window exceeds one sitting or a setting
       cannot be applied, stop, record why, and ask nowpa
       before announcing (returning to private is a nowpa
       decision; it forfeits stars/watchers).
-- [ ] Secret scanning + push protection on. Validity
+  銷帳（2026-12-27）：發布窗口已結束（v0.1.0/v0.1.1 已發布），歷史應變條款無餘項。
+- [x] Secret scanning + push protection on. Validity
       checks and non-provider patterns stay OFF: they are
       paid features not enabled for this account (memory
       PDF); record the reason, do not claim them.
-- [ ] CodeQL default setup on (or record why deferred);
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，安全設定保留，無餘項。
+- [x] CodeQL default setup on (or record why deferred);
       the first CodeQL run is asynchronous — wait for it to
       complete before tagging, and a high/critical alert
       blocks tagging until fixed or dismissed with reason.
       Secret scanning does not replace the gitleaks history
       scan above.
-- [ ] Dependabot alerts and security updates: already on
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
+- [x] Dependabot alerts and security updates: already on
       (verified live 2026-12-26, including automated
       security fixes) — verify only after going public.
-- [ ] Actions permissions: default workflow permissions
+  銷帳（2026-12-27）：內文明示 already on 且已驗證，歷史清單無餘項。
+- [x] Actions permissions: default workflow permissions
       read-only and SHA pinning required are already on
       (verified live 2026-12-26) — verify only. Fork PR
       approval cannot be verified while private (the
@@ -1180,37 +1225,43 @@ result, zip allowlist and gitleaks version/command here.
       PUT and nowpa's decision. Interaction limits return
       405 while private and are not preset; enable them
       only as an abuse response after going public.
-- [ ] Immutable releases: already on (verified live
+  銷帳（2026-12-27）：內文明示 read-only/SHA pinning already on，歷史清單無餘項。
+- [x] Immutable releases: already on (verified live
       2026-12-26) — verify before tagging, so the first
       release is immutable from birth (the workflow is
       draft-first and idempotent for re-runs).
+  銷帳（2026-12-27）：內文明示 already on 且已驗證，歷史清單無餘項。
 - [ ] Upload social preview PNG manually in the web UI
       in the same sitting (no API exists for social
       preview; `docs/social-preview.png` is ready at
       1280x640), then verify unauthenticated that the repo
       page's og:image resolves to the uploaded preview.
       Confirm Discussions/Wiki/Projects remain off.
+  餘項（2026-12-27 銷帳審計）：內文未明示已上傳/og:image 已驗證，待實查確認後再勾；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Profile pin (ask nowpa first): after the Release is
       verified, remind nowpa to pin GridGumshoe as the 5th
       profile pin manually (API cannot pin), then verify
       via GraphQL; never push profile changes without
       nowpa's go-ahead.
-- [ ] Empty-window handling: between going public and
+  餘項（2026-12-27 銷帳審計）：與上方 Profile pin 同一餘項：待 nowpa 手動釘選（需拍板），保留不刪以免遺漏；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
+- [x] Empty-window handling: between going public and
       tagging, the repo has no release and the homepage
       link is empty. Keep the window short (same sitting),
       apply settings in the order above (PVR first), and verify each
       with its settings page or `gh api` before tagging.
+  銷帳（2026-12-27）：發布窗口已結束，歷史清單無餘項。
 
 ### Tag and verify
 
-- [ ] CI green 11/11 (9 test + 2 action-no-setup) on
+- [x] CI green 11/11 (9 test + 2 action-no-setup) on
       the exact commit to be tagged
       (cancelled/queued does not count). Dependency-review
       ships under the first-release exemption recorded
       above; its first post-public PR run URL is recorded
       there by the earlier of that PR or 7 days after
       going public.
-- [ ] Pre-tag dry-run: run the release workflow's build
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
+- [x] Pre-tag dry-run: run the release workflow's build
       steps locally on the frozen commit (zip, `.sha256`,
       listing) and record it in the dry-run ledger above;
       undo path is fixing the cause and re-running the
@@ -1221,27 +1272,34 @@ result, zip allowlist and gitleaks version/command here.
       patch version instead. After publication, immutable releases
       mean a broken release is superseded by a new patch
       version, never yanked or rewritten.
-- [ ] Tag `v0.1.0`; release workflow builds the zip,
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
+- [x] Tag `v0.1.0`; release workflow builds the zip,
       `.sha256` and attestation, draft-first.
-- [ ] Verify the published Release (commands below):
+  銷帳（2026-12-27）：v0.1.0 已發布，歷史清單無餘項。
+- [x] Verify the published Release (commands below):
       zip contents (no QUEUE/tests/.github/docs),
       checksum, attestation, homepage link resolves.
-- [ ] Send only the repo URL to nowpa (immediately after
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
+- [x] Send only the repo URL to nowpa (immediately after
       verification, before any long-term items).
+  銷帳（2026-12-27）：v0.1.0 已發布之歷史清單，無餘項。
 - [ ] Announcement (only after PVR and the Release are
       live): disclose authorship, cite only numbers
       measured in docs/promotion-baseline.md, and link the
       known limitations; no announcement before then.
+  餘項（2026-12-27 銷帳審計）：公告未明示已發；推廣需 nowpa 拍板選專案與帳號（C級）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Re-record promotion baseline (stars/forks/watchers/
       views/clones, competitor stars via GitHub API) in
       `docs/promotion-baseline.md` via a post-release PR
       (branch protection requires PRs).
+  餘項（2026-12-27 銷帳審計）：推廣基準重錄未明示完成（C級）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Long-term: promotion snapshots at
       publish+7/+14/+21/+30 days (fill actual dates once
       publish day is fixed; traffic data is kept only 14
       days, a missed snapshot is unrecoverable) and the
       +90-day keep/retire decision, per
       docs/promotion-baseline.md.
+  餘項（2026-12-27 銷帳審計）：publish+7/14/21/30 快照與 +90 天決策未到期/未完成（C級）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 
 ### Billing canary commands (17:00, deadline-gated)
 
@@ -1543,11 +1601,16 @@ diff "$REL/expected-sorted.txt" "$REL/namelist.txt"
 
 - [ ] Shared formulas expansion; `_xlfn` / dynamic-array
   functions; structured references; 1904 date system.
+  餘項（2026-12-27 銷帳審計）：shared formulas/_xlfn/structured refs/1904 日期未做；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] New checks: `uncached-formula`, `vba-macro-present`.
+  餘項（2026-12-27 銷帳審計）：uncached-formula、vba-macro-present 新檢查未做；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] Config: `allow_constants` / tolerance (merge with
   #11 config/baseline evaluation, no duplicate ticket).
+  餘項（2026-12-27 銷帳審計）：allow_constants/tolerance 設定評估未做（併 #11）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] `--path-mode`; finding `hint` / `related_cells`
   (merge with #11 explain-cell evaluation).
+  餘項（2026-12-27 銷帳審計）：--path-mode、hint/related_cells 未做（併 #11）；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - [ ] AI torture suite (adversarial generated-workbook
   corpus with paired must-flag/must-stay-clean cases).
+  餘項（2026-12-27 銷帳審計）：對抗式產生工作簿語料未做；保留未勾、不刪票（B/C級照修/排下一版，不擋已發布版本）。
 - Pyodide web version already queued (#14), not duplicated.
