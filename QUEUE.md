@@ -133,6 +133,35 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 09:22 found 6 new P1 (freeze
+  stays reset; 08:52 B x1 Loss for the year/period
+  fixed this round, 551 tests; CI on 01a95be red only
+  on the QUEUE freeze-round test count, stale at 548,
+  fixed to 551 this round; CodeQL/Scorecard success).
+  A clean round (~2,600 formula cases incl. LibreOffice
+  oracle fuzz, both directions). B x3: HK cash-flow
+  bottom lines 經營/投資/融資活動所得/所用現金淨額
+  add outflows (correct 650/-300/200 flag 950/500/600,
+  wrong values pass; en/TW variants fine); HK 虧損
+  detail rows add under 除稅前溢利 （應佔聯營/合營
+  公司虧損、預期信貸虧損撥備、出售物業廠房設備
+  虧損、匯兌虧損、投資物業公允價值虧損； correct
+  400 flags 600, wrong 600 passes; 溢利/撥回 and
+  en/TW loss rows fine); insurance net premium plural
+  and 收入-suffix variants unchecked (Net written/
+  earned premiums, 自留保費收入， 淨保費收入 wrong
+  9999 passes; singular Net written premium and bare
+  自留保費 checked). C x3 (perf, timeout 70, no
+  exit 2): WORKDAY.INTL day loop, no deadline/cache
+  (4,850B, 600 cells x 3x WORKDAY.INTL(45000,36500,
+  "1111110"), ~255k iterations/call; NETWORKDAYS.INTL
+  same family); NPV over sparse million-row grid
+  rebuilt per call (2,533B, 200 cells x 2x
+  NPV(0,A1:A1000000), ~0.2s/call, no deadline/cache;
+  XNPV same family); _format_hides_value rescans a
+  ~2,004-char formatCode per cell (10,263B, 10 rows x
+  16,384 styled cells, ~0.5ms/cell, no style cache,
+  wide rows dodge the load deadline).
 - [ ] Probe 2026-12-27 08:52 found 6 new P1 (freeze
   stays reset; 08:22 C x1 fixed this round, 550 tests;
   CI/CodeQL/Scorecard on 4543a94 all success). A clean
@@ -141,9 +170,9 @@ the billing-blocked private CI decision (nowpa).
   (correct 280 flags -220, wrong -220 passes; 合計
   variant and 應付款項總額 fine; en Total trade and
   other receivables/payables unchecked); Loss for the
-  year/period adds expenses (correct -200 flags 2200,
-  wrong 2200 passes; Profit for the year, Loss before
-  tax, Net loss fine); HK 總值 totals unchecked
+  year/period fixed 09:22 round (551 tests; expense
+  vocabulary listed only "Profit for the ..." in two
+  places, correct -200 now passes, wrong 2200 flags); HK 總值 totals unchecked
   （資產總值/負債總值/權益總值/流動資產總值/負債及
   權益總值 and 简中 资产总值， wrong 9999 passes;
   總額 variants checked). C x3 (perf, timeout 70, no
@@ -844,7 +873,7 @@ result, zip allowlist and gitleaks version/command here.
 
 - Freeze status 2026-12-26: NOT frozen. The latest ledger
   entry above covers d71ae21 only (232 tests); freeze-probe
-  rounds since (548 tests at the current freeze-round
+  rounds since (551 tests at the current freeze-round
   commit) have local evidence only, no exact-commit CI
   evidence (Billing, below). CI runs through d7a7af8
   (51885409794) failed at job start with 0 steps: GitHub

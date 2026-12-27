@@ -11,6 +11,12 @@
 
 ### Fixed
 
+- Labelled totals (551 tests): "Loss for the year" /
+  "Loss for the period" added expense lines instead of
+  deducting them (Revenue 1000 - Operating expenses
+  1200 flagged the correct -200 as 2200 and passed the
+  wrong 2200); the expense-direction vocabulary listed
+  only "Profit for the ..." in two places.
 - Resource guards (550 tests): the overlapping-terms
   double-count pair loop rebuilt the sum-like term set
   for every pair, making it O(T^3) in the number of

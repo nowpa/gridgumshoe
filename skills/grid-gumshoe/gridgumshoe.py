@@ -1173,7 +1173,7 @@ def _direction_override(total_text, row_text):
             return True
         return False
     if re.search(r"net\s+(?:income|profit)|operating\s+"
-                 r"(?:income|profit)|pretax|pre[-\s]?tax|before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax|taxation)|after\s+(?:income\s+)?tax|profit\s+for\s+the\s+(?:period|year)|continuing\s+operations|繼續營業|持續經營|comprehensive\s+(?:income|loss)|"
+                 r"(?:income|profit)|pretax|pre[-\s]?tax|before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax|taxation)|after\s+(?:income\s+)?tax|(?:profit|loss)\s+for\s+the\s+(?:period|year)|continuing\s+operations|繼續營業|持續經營|comprehensive\s+(?:income|loss)|"
                  r"gross\s+profit|淨利|營業利益|稅前|稅後|除稅|毛利|綜合損益", total) \
             and re.fullmatch(
                 r"rent|wages?|salaries|salary|utilities|"
@@ -1530,7 +1530,7 @@ def _expense_deducts(total_text, row_text) -> bool:
                  r"(?:profit|loss)\s+from\s+operations|pretax|pre[-\s]?tax|"
                  r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+before\s+(?:provision\s+for\s+)?(?:income\s+)?(?:tax|taxation)|"
                  r"(?:income(?:\s*\(loss\))?|loss|earnings|profit)\s+from\s+continuing\s+operations|continuing\s+operations\s*,\s*net\s+of\s+tax|繼續營業|持續經營|"
-                 r"(?:income|profit|loss|earnings)\s+after\s+(?:income\s+)?tax|profit\s+for\s+the\s+(?:period|year)|"
+                 r"(?:income|profit|loss|earnings)\s+after\s+(?:income\s+)?tax|(?:profit|loss)\s+for\s+the\s+(?:period|year)|"
                  r"comprehensive\s+(?:income|loss)|綜合損益|"
                  r"net\s+(?:income|profit|loss)|"
                  r"net\s+earnings|ebit|income\s+from\s+operations|"

@@ -13568,3 +13568,29 @@ class ProbeRound20261227_0822C(unittest.TestCase):
             make_xlsx(p, "<worksheet><sheetData>" + rows +
                       "</sheetData></worksheet>")
             self.assertEqual(cs.main([str(p)]), 1)
+
+
+class ProbeRound20261227_0852B(unittest.TestCase):
+    """08:52 B: Loss for the year/period added expenses
+    (correct -200 flagged as 2200, wrong 2200 passed);
+    Profit for the year already deducted."""
+
+    def run_csv(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "t.csv"
+            p.write_text(text, encoding="utf-8")
+            return cs.check(cs.load(p))
+
+    def test_loss_for_year_period_deducts_expenses(self):
+        for label in ("Loss for the year", "Loss for the period"):
+            for expense in ("Operating expenses", "Rent",
+                            "Finance costs", "Depreciation"):
+                ok = self.run_csv(
+                    f"item,amount\nRevenue,1000\n{expense},1200\n"
+                    f"{label},-200\n")
+                self.assertEqual(ok, [], (label, expense))
+                bad = self.run_csv(
+                    f"item,amount\nRevenue,1000\n{expense},1200\n"
+                    f"{label},2200\n")
+                self.assertIn(("total-mismatch", "B4"),
+                              codes(bad), (label, expense))
