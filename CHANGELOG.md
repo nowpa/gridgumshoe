@@ -11,6 +11,17 @@
 
 ### Fixed
 
+- Formula semantics (546 tests): `DMAX`/`DMIN` return 0
+  when no record matches (or the field holds no numbers)
+  instead of erroring (`DAVERAGE`/`DVAR` still error);
+  `XNPV` requires a positive rate (0/negative is #NUM!),
+  blank/text/logical entries in values or dates are
+  #VALUE! instead of being skipped and re-paired, date
+  serials truncate to integers, and size mismatch /
+  pre-first dates are #NUM!; `DATEVALUE` rejects
+  impossible days (`2024-02-30` is #VALUE!, only
+  `DATE()` rolls over; fictitious `1900-02-29` stays
+  serial 60).
 - Formula semantics (543 tests): Analysis ToolPak
   scalar arguments reject logicals instead of coercing
   TRUE to 1 (`EDATE`/`EOMONTH`/`WEEKNUM`/`MROUND`/

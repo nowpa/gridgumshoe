@@ -133,9 +133,33 @@ the billing-blocked private CI decision (nowpa).
   refs x cfRule cross revalidation (1.8KB, 20k x 20k);
   TEXT() format-literal restore quadratic, uncached
   (1.4KB, 400x LEN(TEXT(1,$A$1))).
+- [ ] Probe 2026-12-27 07:52 found 8 new P1 (freeze
+  stays reset; 07:22 A x3 fixed this round, 546 tests,
+  CI on 50a72ec green). A x2: *IF/*IFS criteria 0 does
+  not match blanks (COUNTIF(A1:A3,0) with blank+0 cached
+  2 flags, wrong 1 passes; SUMIF 500 flags 300; "<=0"/
+  "<1" likewise); NETWORKDAYS/WORKDAY(.INTL) holidays
+  range containing text errors instead of ignoring it
+  (correct 4 / 45299 flag). B x3: EBIT/息税前利润 adds
+  finance income and deducts finance costs (correct 450
+  flags 350, wrong 350 passes; simplified likewise);
+  simplified cash-flow 流出小计 negated (correct 900
+  flags -900, -900 passes) and indirect-method working-
+  capital signs all add in en/HK (Increase in receivables
+  / Decrease in payables must deduct; correct 600 flags
+  1000); inter-segment revenue does not deduct in
+  en/zh-Hant/zh-Hans/HK (correct 1000 flags 1200, wrong
+  1200 passes; bare Eliminations already deducts).
+  C x3 (perf, timeout 70, no exit 2): LAMBDA exponential
+  recursion has depth cap only, no call budget/deadline,
+  target re-parsed per call (Fib(22), 1.5KB); COUNTIFS
+  100 pairs x whole-column sparse path bypasses the
+  pairs x area cap (100k values, 502KB); weighted-average
+  qty x price pairing uncapped, no deadline (750+750
+  cols x 100 rows, 362KB).
 - [ ] Probe 2026-12-27 07:22 A-line 3 new P1
-  (mainline-verified with cached-value xlsx; freeze
-  stays reset; C pending at queue time): DMAX/DMIN
+  (mainline-verified; A x3 fixed 07:52 round, 546
+  tests, B x3 remain; freeze stays reset): DMAX/DMIN
   with no numeric match error instead of 0 (correct
   cached 0 flags); XNPV rate <= 0 computes instead of
   #NUM! (XNPV(0,...) cached 10 passes), blank/text

@@ -11612,7 +11612,11 @@ class _Evaluator:
             if fn == "DCOUNT":
                 return float(len(numbers))
             if not numbers:
-                if fn in ("DSUM", "DPRODUCT"):
+                # DMAX/DMIN return 0 when no record matches
+                # (or the field holds no numbers), like
+                # MAX/MIN over an empty set; DAVERAGE and
+                # the DVAR/DSTDEV family still error.
+                if fn in ("DSUM", "DPRODUCT", "DMAX", "DMIN"):
                     return 0.0
                 raise _KnownError(f"{fn} of no numbers")
             _map = {"DSUM": "SUM", "DAVERAGE": "AVERAGE",
@@ -12455,17 +12459,56 @@ class _Evaluator:
                 raise _KnownError("XNPV arity")
             rate = self.number_no_logical(
                 self.eval(args[0]))
-            if rate <= -1:
-                raise _KnownError("XNPV rate domain")
-            values = self.aggregate_numbers(
-                args[1:2], materialize=True)
-            dates = self.aggregate_numbers(
-                args[2:3], materialize=True)
+            # Excel requires a positive rate: 0 and
+            # negatives are #NUM!, not undiscounted sums.
+            if rate <= 0:
+                raise _KnownError("XNPV rate domain",
+                                  kind="num")
+            def _xnpv_series(arg):
+                # Values/dates pair positionally: a blank,
+                # text or logical entry is #VALUE!, never
+                # skipped (skipping re-pairs later entries
+                # with the wrong dates).
+                value = self.eval(arg)
+                if isinstance(value, _Range):
+                    out = []
+                    for row in self.range_grid(
+                            value.bounds,
+                            sheet=value.sheet):
+                        for cell in row:
+                            if cell is not None and \
+                                    cell.is_error:
+                                raise _KnownError(
+                                    "error in XNPV series",
+                                    kind="na" if str(
+                                        cell.value).strip(
+                                        ).upper() == "#N/A"
+                                    else "error")
+                            number = self.cell_number(
+                                cell, sheet=value.sheet)
+                            if number is None:
+                                raise _KnownError(
+                                    "XNPV nonnumeric entry")
+                            out.append(number)
+                    return out
+                if isinstance(value, tuple):
+                    return [self.number_no_logical(v)
+                            for v in value]
+                return [self.number_no_logical(value)]
+            values = _xnpv_series(args[1])
+            # Numbers in dates are truncated to integers.
+            dates = [math.trunc(d)
+                     for d in _xnpv_series(args[2])]
             if not values or len(values) != len(dates):
-                raise _KnownError("XNPV shape")
+                raise _KnownError("XNPV shape", kind="num")
+            max_serial = 2957003 if self.sheet.date1904 \
+                else 2958465
+            if any(d < 0 or d > max_serial for d in dates):
+                raise _KnownError("XNPV invalid date")
             d0 = dates[0]
             if any(d < d0 for d in dates):
-                raise _KnownError("XNPV date before first")
+                raise _KnownError("XNPV date before first",
+                                  kind="num")
             return sum(v / (1 + rate) ** ((d - d0) / 365)
                        for v, d in zip(values, dates))
         if fn == "RATE":
@@ -13287,9 +13330,17 @@ class _Evaluator:
                                  text):
                         raise _Unknown("DATEVALUE locale")
                     raise _KnownError("DATEVALUE parse")
-                return serial_ymd(int(m.group(1)),
-                                  int(m.group(2)),
-                                  int(m.group(3)))
+                year, month, day = (int(m.group(1)),
+                                    int(m.group(2)),
+                                    int(m.group(3)))
+                # DATEVALUE rejects impossible days
+                # (2024-02-30 is #VALUE!); only DATE()
+                # rolls over. The fictitious 1900-02-29
+                # stays valid via month_last.
+                if year < 1 or not 1 <= month <= 12 or not (
+                        1 <= day <= month_last(year, month)):
+                    raise _KnownError("DATEVALUE invalid day")
+                return serial_ymd(year, month, day)
             if fn == "ISOWEEKNUM":
                 serial = serial_of(self.eval(args[0]))
                 if fictitious and serial <= 60:

@@ -13355,3 +13355,101 @@ class ProbeRound20261227Night0652A(unittest.TestCase):
         self.check("MROUND(2.5,1)", 3, 2)
         self.check("MROUND(-2.5,-1)", -3, -2)
         self.check("MROUND(7,2)", 8, 6)
+
+
+class ProbeRound20261227_0722A(unittest.TestCase):
+    """07:22 probe A-line P1s: DMAX/DMIN errored instead
+    of 0 on no match, XNPV computed at rate <= 0, skipped
+    blank/text pairs (re-pairing later entries) and kept
+    fractional date serials, and DATEVALUE rolled invalid
+    days over instead of #VALUE!."""
+
+    book = FreezeRound20261226A.book
+    parts = FreezeRound20261226A.parts
+    formula = FreezeRound20261226LookupBlank.formula
+    errors = FreezeRound20261226LookupBlank.errors
+
+    def check(self, rows, formula, good, bad):
+        self.assertNotIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, formula, good)), formula)
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, formula, bad)), formula)
+
+    def test_dmax_dmin_no_match_is_zero(self):
+        rows = (
+            '<row r="1">'
+            '<c r="A1" t="inlineStr"><is><t>Fruit</t></is></c>'
+            '<c r="B1" t="inlineStr"><is><t>Qty</t></is></c>'
+            '</row>'
+            '<row r="2">'
+            '<c r="A2" t="inlineStr"><is><t>apple</t></is></c>'
+            '<c r="B2"><v>10</v></c></row>'
+            '<row r="3">'
+            '<c r="A3" t="inlineStr"><is><t>pear</t></is></c>'
+            '<c r="B3"><v>20</v></c></row>'
+            '<row r="5">'
+            '<c r="A5" t="inlineStr"><is><t>Fruit</t></is></c>'
+            '</row>'
+            '<row r="6">'
+            '<c r="A6" t="inlineStr"><is><t>cherry</t></is></c>'
+            '</row>'
+            '<row r="7">'
+            '<c r="A7" t="inlineStr"><is><t>apple</t></is></c>'
+            '</row>')
+        # No matching record: 0, not an error.
+        self.check(rows, "DMAX(A1:B3,2,A5:A6)", 0, 10)
+        self.check(rows, "DMIN(A1:B3,2,A5:A6)", 0, 10)
+        # Matching records still judge normally (criteria
+        # A5:A7 matches cherry or apple).
+        self.check(rows, "DMAX(A1:B3,2,A5:A7)", 10, 20)
+        # DAVERAGE of no numbers still errors.
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "DAVERAGE(A1:B3,2,A5:A6)", 0)))
+
+    def test_xnpv_rate_pairs_and_date_truncation(self):
+        rows = ('<row r="1"><c r="A1"><v>-100</v></c>'
+                '<c r="B1"><v>46027</v></c></row>'
+                '<row r="2"><c r="A2"><v>121</v></c>'
+                '<c r="B2"><v>46757.9</v></c></row>')
+        # Fractional date serial truncates: 730 days at
+        # 10% discounts 121 to exactly 100.
+        self.check(rows, "XNPV(0.1,A1:A2,B1:B2)", 0, 1)
+        # Rate 0 / negative is #NUM!, not a plain sum.
+        for formula, cached in [("XNPV(0,A1:A2,B1:B2)", 21),
+                                ("XNPV(-0.5,A1:A2,B1:B2)", 21)]:
+            self.assertIn("stale-or-wrong-total", self.errors(
+                self.formula(rows, formula, cached)), formula)
+        # Blank or text entries are #VALUE!, never skipped
+        # and re-paired with the next date.
+        blank = ('<row r="1"><c r="A1"><v>-100</v></c>'
+                 '<c r="B1"><v>46027</v></c></row>'
+                 '<row r="2"><c r="B2"><v>46392</v></c></row>'
+                 '<row r="3"><c r="A3"><v>110</v></c>'
+                 '<c r="B3"><v>46757</v></c></row>')
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(blank, "XNPV(0.1,A1:A3,B1:B3)", 0)))
+        text = blank.replace(
+            '<row r="2"><c r="B2">',
+            '<row r="2"><c r="A2" t="inlineStr">'
+            '<is><t>n/a</t></is></c><c r="B2">')
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(text, "XNPV(0.1,A1:A3,B1:B3)", 0)))
+        # Size mismatch and pre-first dates are #NUM!.
+        self.assertIn("stale-or-wrong-total", self.errors(
+            self.formula(rows, "XNPV(0.1,A1:A2,B1)", 0)))
+
+    def test_datevalue_invalid_day_errors(self):
+        rows = '<row r="1"><c r="A1"><v>1</v></c></row>'
+        self.check(rows, 'DATEVALUE("2024-02-29")', 45351,
+                   45352)
+        # The fictitious 1900-02-29 stays valid (serial 60).
+        self.check(rows, 'DATEVALUE("1900-02-29")', 60, 61)
+        for formula, rolled in [
+                ('DATEVALUE("2024-02-30")', 45352),
+                ('DATEVALUE("2024-04-31")', 45413),
+                ('DATEVALUE("2024-01-00")', 45291),
+                ('DATEVALUE("1900-02-30")', 61)]:
+            self.assertIn("stale-or-wrong-total", self.errors(
+                self.formula(rows, formula, rolled)), formula)
+        # DATE() itself still rolls over by design.
+        self.check(rows, "DATE(2024,2,30)", 45352, 45351)
